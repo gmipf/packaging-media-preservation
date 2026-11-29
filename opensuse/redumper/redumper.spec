@@ -11,7 +11,7 @@
 %global _build_id_links none
 
 Name:           redumper
-Version:        775
+Version:        776
 Release:        0
 Summary:        A low-level byte-perfect CD disc dumper
 
@@ -140,6 +140,9 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper
 %{bash_completions_dir}/redumper
 
 %changelog
+* Sun Nov 29 2026 gmipf <gmipf64@gmail.com> - 776-0
+- Automated sync to upstream redumper release b776.
+
 * Wed Nov 25 2026 gmipf <gmipf64@gmail.com> - 775-0
 - Automated sync to upstream redumper release b775.
 
