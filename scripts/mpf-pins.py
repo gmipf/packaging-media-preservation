@@ -30,21 +30,36 @@ fails the build instead of shipping under the wrong version.
       digest; watch-mpf-rolling has something to take or to report · 1 cannot
       tell (GitHub unreadable, the recipes inconsistent).
   mpf-pins.py take <sha> <net> <cfg> <dir>
-      take the zips of MPF commit <sha>: only once MPF's "Build and Test" run
-      for that commit has completed with success, and only if every zip was
+      take the zips of MPF commit <sha>, the six Linux ones and the four macOS
+      ones of mpf-cli and mpf-check: only once MPF's "Build and Test" run for
+      that commit has completed with success, and only if every zip was
       uploaded while that run ran. Downloads them into <dir>, checks each
       against the sha256 digest GitHub lists, measures which glibc the bundled
       libGrindCore needs against the wrappers' EL8 guard (grind_glibc in
-      ubuntu/mpf/debian/mpf-wrapper.in), then writes the pins.
+      ubuntu/mpf/debian/mpf-wrapper.in), then writes the Linux pins.
       0 written · 3 written, but the guard asks for more glibc than MPF now
       needs (a session lowers or removes it) · 75 not yet: MPF's run is still
       going, or the tag moved while this read the release · 1 refused, nothing
       written · 2 usage.
+  mpf-pins.py mirror <dir>
+      copy the four macOS zips `take` left in <dir> to this repository's
+      release mpf-osx-<mpfsnap> (mpfsnap, mpfnet and mpfcfg from the Fedora
+      spec, so run it after the spec is bumped). Formula/mpf.rb names these
+      copies: MPF's own URL serves whatever MPF built last, so a checksum on it
+      breaks with every MPF build. A file missing from the release (an earlier
+      run died) is uploaded; one that is there with other bytes is never
+      replaced. 0 the release holds exactly these four files · 1 refused.
+  mpf-pins.py prune
+      delete the oldest mpf-osx-* releases, keeping the newest {keep} and every
+      one Formula/mpf.rb names. 0 done · 1 refused, nothing deleted.
 
 Debian carries one pin the specs do not. MPF.Check for linux-x64 is the .orig
 tarball there, so dpkg-source has unpacked it before debian/rules runs and the
 zip itself is not in the tree: debian/rules checks the MPF.Check binary from it
 instead (MPF_SHA256_Check_x64_binary).
+
+The macOS zips are not pinned in a recipe: Formula/mpf.rb names this
+repository's copies, and scripts/brew-sync.py writes their sha256 there.
 """
 import hashlib
 import json
@@ -55,6 +70,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -78,6 +94,13 @@ KEYS = [(t, r) for t, _, _ in TOOLS for r in RIDS]
 SPEC_KEY = {t: k for t, k, _ in TOOLS}
 BUNDLE = {t: b for t, _, b in TOOLS}
 DEB_BINARY = ("Check", "x64")  # in Debian the .orig tarball: pinned by its binary
+# The macOS zips the Homebrew formula installs (no GUI in the tap).
+OSX_KEYS = [(t, r) for t in ("Check", "CLI") for r in RIDS]
+OWN = "gmipf/packaging-media-preservation"
+FORMULA = "Formula/mpf.rb"
+MIRROR_RE = re.compile(r"mpf-osx-[0-9]{14}\.[0-9a-f]{8}")
+MIRROR_KEEP = 10
+SNAP_RE = re.compile(r"^%global[ \t]+mpfsnap[ \t]+([0-9]{14}\.[0-9a-f]{8})[ \t]*$", re.M)
 
 SPEC_RE = re.compile(r"^%global[ \t]+mpfsha_(check|cli|gui)_(x64|arm64)[ \t]+(\S*)[ \t]*$", re.M)
 MACRO_RE = re.compile(r"^%global[ \t]+mpf(net|cfg)[ \t]+(\S+)[ \t]*$", re.M)
@@ -88,6 +111,10 @@ WAIT, REFUSED, OBSOLETE, CHANGED = 75, 1, 3, 10
 
 def asset(tool, rid, net, cfg):
     return f"MPF.{tool}_{net}_linux-{rid}_{cfg}.zip"
+
+
+def osx_asset(tool, rid, net, cfg):
+    return f"MPF.{tool}_{net}_osx-{rid}_{cfg}.zip"
 
 
 def error(msg):
@@ -276,6 +303,54 @@ class GitHub:
         return h.hexdigest()
 
 
+class Mirror:
+    """This repository's own releases, which `mirror` and `prune` write; tests pass their own."""
+
+    def __init__(self, repo=OWN):
+        self.repo = repo
+
+    def _call(self, method, url, data=None, ctype="application/json"):
+        if data is not None and not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "packaging-media-preservation-mpf-pins"})
+        if data is not None:
+            req.add_header("Content-Type", ctype)
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:
+            req.add_header("Authorization", f"Bearer {token}")
+        with urllib.request.urlopen(req, timeout=600) as r:
+            body = r.read()
+        return json.loads(body) if body else None
+
+    def releases(self):
+        out, page = [], 1
+        while True:
+            got = self._call("GET", f"https://api.github.com/repos/{self.repo}/releases?per_page=100&page={page}")
+            out += got
+            if len(got) < 100:
+                return out
+            page += 1
+
+    def create(self, tag, title, notes):
+        return self._call("POST", f"https://api.github.com/repos/{self.repo}/releases", {
+            "tag_name": tag, "target_commitish": "main", "name": title, "body": notes,
+            "make_latest": "false"})
+
+    def upload(self, rel, path):
+        name = urllib.parse.quote(path.name)
+        return self._call("POST", f"https://uploads.github.com/repos/{self.repo}/releases/{rel['id']}/assets"
+                          f"?name={name}", path.read_bytes(), "application/zip")
+
+    def delete_asset(self, a):
+        self._call("DELETE", f"https://api.github.com/repos/{self.repo}/releases/assets/{a['id']}")
+
+    def delete(self, rel):
+        self._call("DELETE", f"https://api.github.com/repos/{self.repo}/releases/{rel['id']}")
+        self._call("DELETE", f"https://api.github.com/repos/{self.repo}/git/refs/tags/{rel['tag_name']}")
+
+
 def _when(stamp):
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
@@ -315,8 +390,8 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
 
     by_name = {a.get("name"): a for a in gh.release().get("assets", [])}
     probs, want = [], {}
-    for t, r in KEYS:
-        name = asset(t, r, net, cfg)
+    names = [asset(t, r, net, cfg) for t, r in KEYS] + [osx_asset(t, r, net, cfg) for t, r in OSX_KEYS]
+    for name in names:
         a = by_name.get(name)
         if a is None:
             probs.append(f"{name}: not on the release")
@@ -330,11 +405,11 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
         digest = _digest(a)
         if digest is None:
             probs.append(f"{name}: GitHub lists no sha256 digest for it")
-        want[(t, r)] = (name, a.get("browser_download_url"), digest)
+        want[name] = (a.get("browser_download_url"), digest)
     if not probs:
         outdir.mkdir(parents=True, exist_ok=True)
-        for t, r in KEYS:
-            name, link, digest = want[(t, r)]
+        for name in names:
+            link, digest = want[name]
             got = gh.download(link, outdir / name)
             if got != digest:
                 probs.append(f"{name}: downloaded sha256 {got} is not the digest GitHub lists ({digest})")
@@ -352,8 +427,9 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
     if guard is None:
         error(f"{TEMPLATE} has no grind_glibc= line: the EL8 guard cannot be checked. Not taken.")
         return REFUSED
-    needs = {k: need_of(outdir / want[k][0], BUNDLE[k[0]]) for k in KEYS}
-    blind = [want[k][0] for k, v in needs.items() if v is None]
+    linux = {k: asset(*k, net, cfg) for k in KEYS}
+    needs = {k: need_of(outdir / linux[k], BUNDLE[k[0]]) for k in KEYS}
+    blind = [linux[k] for k, v in needs.items() if v is None]
     if blind:
         error(f"No libGrindCore.so with a GLIBC_2.x need found in {', '.join(blind)} (MPF {short}). "
               f"MPF compresses its logs with it, and the wrappers' guard (grind_glibc={guard} in "
@@ -361,7 +437,7 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
               f"Not taken.")
         return REFUSED
     top = max(needs.values())
-    shown = ", ".join(f"{want[k][0]} 2.{v}" for k, v in needs.items())
+    shown = ", ".join(f"{linux[k]} 2.{v}" for k, v in needs.items())
     if top > guard:
         gap = f"2.{guard}" if top - 1 == guard else f"2.{guard} to 2.{top - 1}"
         error(f"libGrindCore in MPF {short} needs glibc 2.{top}, but the wrappers' guard assumes "
@@ -371,9 +447,10 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
               f"texts that name 2.{guard} (docs/how-it-works.md, docs/descriptions/). Measured: {shown}.")
         return REFUSED
 
-    write(root, {k: want[k][2] for k in KEYS},
-          member_sha(outdir / want[DEB_BINARY][0], BUNDLE[DEB_BINARY[0]]))
-    print(f"Pinned the six zips of MPF {short} (run {url}); libGrindCore needs glibc 2.{top}.")
+    write(root, {k: want[linux[k]][1] for k in KEYS},
+          member_sha(outdir / linux[DEB_BINARY], BUNDLE[DEB_BINARY[0]]))
+    print(f"Pinned the six Linux zips of MPF {short} and took its four macOS zips (run {url}); "
+          f"libGrindCore needs glibc 2.{top}.")
     if top < guard:
         todo = (f"remove the MPF-GLIBC-GUARD blocks from {TEMPLATE}" if top <= EL8_GLIBC
                 else f"lower grind_glibc in {TEMPLATE} to {top}")
@@ -461,6 +538,102 @@ def fetchable(gh, root):
     return 0
 
 
+def file_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def mirror(m, root, outdir):
+    """Give this repository's release mpf-osx-<mpfsnap> exactly the four macOS zips in outdir."""
+    spec = (root / FEDORA).read_text()
+    macros = dict(MACRO_RE.findall(spec))
+    snaps = SNAP_RE.findall(spec)
+    marker = root / MARKER
+    commit = marker.read_text().strip() if marker.is_file() else ""
+    if set(macros) != {"net", "cfg"} or len(snaps) != 1 or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        error(f"{FEDORA} names no single mpfsnap / mpfnet / mpfcfg, or {MARKER} holds no commit: which "
+              f"release the formula will name cannot be told. Nothing mirrored.")
+        return REFUSED
+    tag = f"mpf-osx-{snaps[0]}"
+    files = {}
+    for t, r in OSX_KEYS:
+        path = outdir / osx_asset(t, r, macros["net"], macros["cfg"])
+        if not path.is_file():
+            error(f"{path.name} is not in {outdir}: `take` fetches it with the Linux zips. Nothing mirrored.")
+            return REFUSED
+        files[path.name] = (path, file_sha(path))
+
+    rel = next((x for x in m.releases() if x.get("tag_name") == tag), None)
+    if rel is None:
+        rel = m.create(tag, f"mpf {snaps[0]} -- macOS builds", (
+            f"Build input, not a download for users. Byte-identical copies of the macOS zips "
+            f"{REPO} published under its rolling tag for commit {commit} (snapshot {snaps[0]}). MPF "
+            f"replaces the files under rolling with every build, so a checksum on its own URL would "
+            f"break with the next one; {FORMULA} names these copies instead. Each file's sha256 "
+            f"equals the digest MPF's release listed for it (scripts/mpf-pins.py take)."))
+        print(f"Created the release {tag}.")
+    elif rel.get("draft"):
+        error(f"The release {tag} is a draft: this script never makes one, so someone did by hand. "
+              f"Nothing mirrored.")
+        return REFUSED
+    have = {a.get("name"): a for a in rel.get("assets", [])}
+    extra = sorted(set(have) - set(files))
+    if extra:
+        error(f"The release {tag} holds files this script does not put there: {', '.join(extra)}. "
+              f"Nothing mirrored.")
+        return REFUSED
+    for name, (path, _) in files.items():
+        a = have.get(name)
+        if a is not None and a.get("state") != "uploaded":
+            print(f"{name}: an unfinished upload ('{a.get('state')}') from an earlier run, replaced.")
+            m.delete_asset(a)
+            a = None
+        if a is None:
+            m.upload(rel, path)
+            print(f"{name}: uploaded.")
+    # What GitHub lists now, not what the uploads answered.
+    rel = next((x for x in m.releases() if x.get("tag_name") == tag), {})
+    listed = {a.get("name"): a for a in rel.get("assets", [])}
+    probs = []
+    for name, (_, digest) in files.items():
+        got = _digest(listed.get(name))
+        if (listed.get(name) or {}).get("state") != "uploaded":
+            probs.append(f"{name}: not fully uploaded")
+        elif got is None:
+            probs.append(f"{name}: GitHub lists no sha256 digest for it")
+        elif got != digest:
+            probs.append(f"{name}: the release holds sha256 {got}, MPF built {digest}")
+    if sorted(listed) != sorted(files):
+        probs.append(f"the release lists {sorted(listed)}")
+    if probs:
+        error(f"The release {tag} does not hold the four macOS zips `take` checked. It is never "
+              f"overwritten: a session finds out why, deletes it, and the next run makes it again.\n  "
+              + "\n  ".join(probs))
+        return REFUSED
+    print(f"The release {tag} holds the four macOS zips of MPF {commit[:8]}, byte for byte.")
+    return 0
+
+
+def prune(m, root, keep=MIRROR_KEEP):
+    """Delete the oldest mpf-osx-* releases: keep the newest `keep` and every one the formula names."""
+    named = set(re.findall(r"/releases/download/(" + MIRROR_RE.pattern + r")/", (root / FORMULA).read_text()))
+    if not named:
+        error(f"{FORMULA} names no mpf-osx-* release, so which one users still download cannot be "
+              f"told. Nothing pruned.")
+        return REFUSED
+    ours = sorted((x for x in m.releases() if MIRROR_RE.fullmatch(x.get("tag_name", ""))),
+                  key=lambda x: x["tag_name"])
+    old = [x for x in ours[:max(len(ours) - keep, 0)] if x["tag_name"] not in named]
+    for x in old:
+        m.delete(x)
+        print(f"Deleted the release {x['tag_name']}.")
+    print(f"{len(ours) - len(old)} mpf-osx-* release(s) kept, {len(old)} deleted.")
+    return 0
+
+
 def main(argv):
     if argv[:1] == ["check"] and len(argv) == 1:
         probs = check(ROOT)
@@ -475,7 +648,11 @@ def main(argv):
         return fetchable(GitHub(), ROOT)
     if argv[:1] == ["take"] and len(argv) == 5 and re.fullmatch(r"[0-9a-f]{40}", argv[1]):
         return take(GitHub(), ROOT, argv[1], argv[2], argv[3], pathlib.Path(argv[4]))
-    print(__doc__, file=sys.stderr)
+    if argv[:1] == ["mirror"] and len(argv) == 2:
+        return mirror(Mirror(), ROOT, pathlib.Path(argv[1]))
+    if argv == ["prune"]:
+        return prune(Mirror(), ROOT)
+    print(__doc__.replace("{keep}", str(MIRROR_KEEP)), file=sys.stderr)
     return 2
 
 

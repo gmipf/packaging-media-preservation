@@ -159,8 +159,10 @@ jobs:
             echo "MPF's Linux zips moved from ${spec_net}/${spec_cfg} to ${NET}/${CFG}"
           fi
 
-          # Take the six zips only from MPF's own run for exactly this commit, and
-          # pin each by sha256 in all three recipes (scripts/mpf-pins.py; its
+          # Take the six Linux zips only from MPF's own run for exactly this
+          # commit, and pin each by sha256 in all three recipes, together with
+          # the four macOS zips of mpf-cli and mpf-check under the same checks
+          # (mirrored below for the Homebrew formula; scripts/mpf-pins.py; its
           # header has the measurement). MPF moves the rolling tag BEFORE it
           # uploads, so for some minutes the tag names a commit whose zips are not
           # there yet; and every later rebuild fetches whatever is there then. The
@@ -256,6 +258,18 @@ jobs:
           git add fedora/mpf/*.bash-completion opensuse/mpf/*.bash-completion ubuntu/mpf/debian/completions
           bash scripts/obs/gen-deb.sh mpf
           git add opensuse/mpf/mpf.dsc opensuse/mpf/debian.tar.gz opensuse/mpf/_service
+
+          # macOS lane. MPF's own URL for a zip serves whatever MPF built last, so
+          # Formula/mpf.rb names copies in a release of this repository instead,
+          # tag mpf-osx-<mpfsnap>. Copy the four macOS zips `take` checked there
+          # (byte for byte; a file already there with other bytes is never
+          # replaced, and stops this run), then let brew-sync point the formula at
+          # them and download each for its sha256. Both BEFORE the commit: a
+          # failed upload commits nothing, and the next run finds what is already
+          # there and adds the rest.
+          python3 scripts/mpf-pins.py mirror "$RUNNER_TEMP/mpf-zips"
+          python3 scripts/brew-sync.py --write mpf
+          git add Formula/mpf.rb
           git add "$SPEC" "$MARKER" "$UB/debian/changelog" "$UB/debian/control" "$UB/debian/rules" opensuse/mpf/mpf.spec
           if git diff --cached --quiet; then
             echo "Spec and marker unchanged after rewrite — exiting clean"
@@ -311,6 +325,16 @@ jobs:
         if: steps.sync.outputs.trigger_failed == '1'
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+      # The mirror keeps the newest mpf-osx-* releases (and whichever one
+      # Formula/mpf.rb names); a Mac whose tap is older than that is updated by
+      # Homebrew itself before it installs. After the push, so a failed prune
+      # never holds back a bump: red here, and the next bump prunes again.
+      - name: Prune old macOS mirror releases
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/mpf-pins.py prune
 
       # MPF-GLIBC-GUARD expiry. Below glibc 2.<grind_glibc> the wrappers keep log
       # compression off and refuse MPF's log archives, because the libGrindCore
@@ -386,3 +410,15 @@ jobs:
       actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
+
+  # Build and test the bumped formula on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not run
+  # on this commit by itself. always(): the checks after the push (glibc guard,
+  # Dreamdump path, prune) can turn the watch job red without undoing the bump.
+  # If the push itself failed, this tests main as it is -- redundant, harmless.
+  brew:
+    needs: watch
+    if: always() && needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main

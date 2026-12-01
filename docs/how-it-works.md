@@ -132,7 +132,9 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   the zips only once MPF's own "Build and Test" run for exactly that
   commit has succeeded, and only if every zip was uploaded during that
   run and matches the sha256 GitHub lists for it (`scripts/mpf-pins.py`).
-  It writes each sha256 into both specs and `debian/rules`, and every
+  The four macOS zips of mpf-cli and mpf-check are taken under the same
+  checks; a build without them is not taken at all (see macOS below).
+  It writes each Linux sha256 into both specs and `debian/rules`, and every
   build checks the zips against it before unpacking: a zip MPF uploaded
   later fails the build instead of shipping under the old version. So
   that a refresh or rebuild in the hours before the watcher runs cannot
@@ -326,7 +328,7 @@ The workflows in `.github/workflows/`:
 | workflow | what it does |
 |---|---|
 | `watch-redumper-releases.yml` | hourly watcher for redumper's `b<N>` tags |
-| `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag |
+| `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag; mirrors its macOS zips for the formula |
 | `watch-dic-releases.yml` | hourly watcher for DiscImageCreator master commits and its three helpers |
 | `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |

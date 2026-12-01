@@ -55,6 +55,8 @@ def zip_with(member, payload):
 CONTENT = {k: b"zip:" + p.asset(*k, NET, CFG).encode() for k in p.KEYS}
 CONTENT[p.DEB_BINARY] = zip_with("MPF.Check", b"the MPF.Check binary")
 BINARY_SHA = hashlib.sha256(b"the MPF.Check binary").hexdigest()
+# The four macOS zips: taken with the Linux ones, pinned nowhere, mirrored.
+OSX = {p.osx_asset(*k, NET, CFG): b"osx:" + p.osx_asset(*k, NET, CFG).encode() for k in p.OSX_KEYS}
 
 
 def sha(b):
@@ -72,7 +74,11 @@ class FakeGitHub:
         self.assets = [{"name": p.asset(*k, NET, CFG), "state": "uploaded", "updated_at": "2026-11-17T20:11:00Z",
                         "digest": "sha256:" + sha(CONTENT[k]), "browser_download_url": f"dl://{k[0]}/{k[1]}"}
                        for k in p.KEYS]
+        # After the six Linux zips, so assets[0..5] stay those.
+        self.assets += [{"name": n, "state": "uploaded", "updated_at": "2026-11-17T20:12:00Z",
+                         "digest": "sha256:" + sha(b), "browser_download_url": f"dl://{n}"} for n, b in OSX.items()]
         self.served = {f"dl://{k[0]}/{k[1]}": CONTENT[k] for k in p.KEYS}
+        self.served.update({f"dl://{n}": b for n, b in OSX.items()})
         self.downloads = 0
 
     def tag_sha(self):
@@ -163,6 +169,9 @@ check("check: spec macro set twice -> 1",
 
 # --- take: the gate on MPF's run ---------------------------------------------------
 check("take: run done, zips uploaded during it -> pins written", run_take(FakeGitHub()), (0, True, True, []))
+g = FakeGitHub()
+run_take(g)
+check("take: downloads the six Linux and the four macOS zips", g.downloads, 10)
 
 g = FakeGitHub()
 g.run_list[0].update(status="in_progress", conclusion=None, run_started_at="2026-11-17T20:30:00Z")
@@ -214,6 +223,18 @@ g = FakeGitHub()
 g.served["dl://CLI/x64"] = b"something else"
 check("take: download differs from the digest -> refused", run_take(g)[:2], (p.REFUSED, False))
 
+osx_i = {a["name"]: i for i, a in enumerate(FakeGitHub().assets)}
+cli_osx = p.osx_asset("CLI", "arm64", NET, CFG)
+g = FakeGitHub()
+del g.assets[osx_i[cli_osx]]
+check("take: a macOS zip missing -> refused, Linux pins not written either", run_take(g)[:2], (p.REFUSED, False))
+g = FakeGitHub()
+g.assets[osx_i[cli_osx]]["updated_at"] = "2026-11-16T20:08:00Z"
+check("take: a macOS zip from before the run -> refused", run_take(g)[:2], (p.REFUSED, False))
+g = FakeGitHub()
+g.served[f"dl://{cli_osx}"] = b"something else"
+check("take: a macOS download differs from the digest -> refused", run_take(g)[:2], (p.REFUSED, False))
+
 g = FakeGitHub()
 g.tag_after = OTHER
 check("take: tag moved while reading -> wait", run_take(g)[:2], (p.WAIT, False))
@@ -243,7 +264,7 @@ def run_current(gh):
 
 
 g = FakeGitHub()
-for a, k in zip(g.assets, p.KEYS, strict=True):
+for a, k in zip(g.assets[:6], p.KEYS, strict=True):
     a["digest"] = "sha256:" + fed_pins[k]
 check("current: digests are the pins -> 0", run_current(g), 0)
 g.assets[3]["digest"] = "sha256:" + "1" * 64
@@ -261,7 +282,7 @@ class DownGitHub(FakeGitHub):
 def pinned_github():
     """The recipes' own pins on the release, the tag at the marker the scratch copy gets."""
     g = FakeGitHub()
-    for a, k in zip(g.assets, p.KEYS, strict=True):
+    for a, k in zip(g.assets[:6], p.KEYS, strict=True):
         a["digest"] = "sha256:" + fed_pins[k]
     return g
 
@@ -305,6 +326,149 @@ check("fetchable: openSUSE spec names no mpfcfg -> cannot tell",
       run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, "%global mpfcfg ", "%global mpfcfgX ")), p.REFUSED)
 check("fetchable: pins inconsistent -> cannot tell",
       run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, cli_arm, "0" * 64)), p.REFUSED)
+
+
+# --- mirror: this repository's copy of the macOS zips ---------------------------------
+class FakeMirror:
+    """Releases in memory; GitHub's digest is the sha256 of what was uploaded."""
+
+    def __init__(self, releases=()):
+        self.rels = [copy.deepcopy(r) for r in releases]
+        self.calls = []
+        self.next_id = 1000
+
+    def _id(self):
+        self.next_id += 1
+        return self.next_id
+
+    def releases(self):
+        return copy.deepcopy(self.rels)
+
+    def create(self, tag, title, notes):
+        self.calls.append(("create", tag))
+        rel = {"id": self._id(), "tag_name": tag, "draft": False, "assets": []}
+        self.rels.append(rel)
+        return copy.deepcopy(rel)
+
+    def _rel(self, rel_id):
+        return next(r for r in self.rels if r["id"] == rel_id)
+
+    def upload(self, rel, path):
+        self.calls.append(("upload", path.name))
+        a = {"id": self._id(), "name": path.name, "state": "uploaded",
+             "digest": "sha256:" + sha(path.read_bytes())}
+        self._rel(rel["id"])["assets"].append(a)
+        return copy.deepcopy(a)
+
+    def delete_asset(self, a):
+        self.calls.append(("delete_asset", a["name"]))
+        for r in self.rels:
+            r["assets"] = [x for x in r["assets"] if x["id"] != a["id"]]
+
+    def delete(self, rel):
+        self.calls.append(("delete", rel["tag_name"]))
+        self.rels = [r for r in self.rels if r["id"] != rel["id"]]
+
+
+def mirror_root(with_zips=True, mutate=None):
+    root = scratch()
+    (root / p.MARKER).write_text(SHA + "\n")
+    if with_zips:
+        (root / "zips").mkdir()
+        for n, b in OSX.items():
+            (root / "zips" / n).write_bytes(b)
+    if mutate:
+        mutate(root)
+    return root
+
+
+def run_mirror(m, **kw):
+    root = mirror_root(**kw)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return p.mirror(m, root, root / "zips")
+    finally:
+        shutil.rmtree(root)
+
+
+SNAP = p.SNAP_RE.findall((ROOT / p.FEDORA).read_text())[0]
+TAG = f"mpf-osx-{SNAP}"
+
+
+def full_release(rel_id=1, tag=TAG, data=None):
+    data = data or OSX
+    return {"id": rel_id, "tag_name": tag, "draft": False,
+            "assets": [{"id": rel_id * 10 + i, "name": n, "state": "uploaded", "digest": "sha256:" + sha(b)}
+                       for i, (n, b) in enumerate(data.items())]}
+
+
+m = FakeMirror()
+check("mirror: no release yet -> made, four uploads, 0", (run_mirror(m), [c[0] for c in m.calls]),
+      (0, ["create"] + ["upload"] * 4))
+check("mirror: ... the tag is mpf-osx-<mpfsnap of the spec>", m.rels[0]["tag_name"], TAG)
+m = FakeMirror([full_release()])
+check("mirror: release already holds the four -> 0, nothing written", (run_mirror(m), m.calls), (0, []))
+half = full_release()
+del half["assets"][1:]
+m = FakeMirror([half])
+check("mirror: an earlier run died after one upload -> the other three uploaded, 0",
+      (run_mirror(m), [c[0] for c in m.calls]), (0, ["upload"] * 3))
+broken = full_release()
+broken["assets"][2]["state"] = "starter"
+m = FakeMirror([broken])
+check("mirror: an unfinished upload -> replaced, 0",
+      (run_mirror(m), [c[0] for c in m.calls]), (0, ["delete_asset", "upload"]))
+m = FakeMirror([full_release(data={**OSX, cli_osx: b"other bytes"})])
+check("mirror: same tag, other bytes -> refused, nothing overwritten", (run_mirror(m), m.calls), (p.REFUSED, []))
+extra = full_release()
+extra["assets"].append({"id": 99, "name": "notes.txt", "state": "uploaded", "digest": "sha256:" + "1" * 64})
+m = FakeMirror([extra])
+check("mirror: release holds a file of someone else -> refused", (run_mirror(m), m.calls), (p.REFUSED, []))
+draft = dict(full_release(), draft=True)
+m = FakeMirror([draft])
+check("mirror: release is a draft -> refused", (run_mirror(m), m.calls), (p.REFUSED, []))
+nodigest = full_release()
+nodigest["assets"][0]["digest"] = None
+m = FakeMirror([nodigest])
+check("mirror: GitHub lists no digest -> refused (cannot tell)", run_mirror(m), p.REFUSED)
+m = FakeMirror()
+check("mirror: take left no macOS zips -> refused, no release made", (run_mirror(m, with_zips=False), m.calls),
+      (p.REFUSED, []))
+m = FakeMirror()
+check("mirror: spec names no mpfsnap -> refused",
+      (run_mirror(m, mutate=edit(p.FEDORA, "%global mpfsnap ", "%global mpfsnapX ")), m.calls), (p.REFUSED, []))
+
+
+# --- prune: the oldest copies go, the newest and the formula's stay -------------------------
+def run_prune(m, formula_tag, keep=3):
+    root = scratch()
+    try:
+        if formula_tag is not None:
+            (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
+            (root / p.FORMULA).write_text(
+                f'  url "https://github.com/{p.OWN}/releases/download/{formula_tag}/{cli_osx}"\n')
+        else:
+            (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
+            (root / p.FORMULA).write_text("class Mpf < Formula\nend\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            return p.prune(m, root, keep=keep)
+    finally:
+        shutil.rmtree(root)
+
+
+tags = [f"mpf-osx-2026111{d}000000.0123abc{d}" for d in range(6)]
+others = [{"id": 900, "tag_name": "redumper-gui-vendored-1.2.0", "assets": []},
+          {"id": 901, "tag_name": "mpf-osx-notes", "assets": []}]
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(reversed(tags))] + others)
+check("prune: six copies, keep 3 -> the three oldest go, nothing else",
+      (run_prune(m, tags[-1]), sorted(c[1] for c in m.calls)), (0, tags[:3]))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: the formula still names an old copy -> that one stays",
+      (run_prune(m, tags[1]), sorted(c[1] for c in m.calls)), (0, [tags[0], tags[2]]))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags[:2])])
+check("prune: fewer than keep -> nothing deleted", (run_prune(m, tags[1]), m.calls), (0, []))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: formula names no copy -> refused, nothing deleted", (run_prune(m, None), m.calls), (p.REFUSED, []))
 
 print(f"\n{failures} failure(s)")
 sys.exit(1 if failures else 0)

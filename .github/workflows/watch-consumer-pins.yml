@@ -162,6 +162,15 @@ jobs:
           fi
 
           for p in $BUMPED; do git add "fedora/$p" "opensuse/$p" "ubuntu/$p"; done
+          # macOS lane: Formula/redumper-mpf.rb names the same build. Downloads
+          # the new source tarball and both macOS zips for their sha256 -- before
+          # the commit, so a zip upstream lacks stops this run with nothing
+          # committed.
+          case " $BUMPED" in
+            *" redumper-mpf "*)
+              python3 scripts/brew-sync.py --write redumper-mpf
+              git add Formula/redumper-mpf.rb ;;
+          esac
           if git diff --cached --quiet; then
             echo "bump produced no change -- exiting clean"; exit 0
           fi
@@ -224,3 +233,15 @@ jobs:
       actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
+
+  # Build and test the bumped formula on real Macs (see watch-redumper-releases:
+  # a push with the workflow's own token starts no other workflow). It installs
+  # every formula, mpf on top of the new redumper-mpf too. Runs whenever a pin
+  # moved, also when only one without a formula did: one run too many costs less
+  # than a second output to keep right.
+  brew:
+    needs: watch
+    if: needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main
