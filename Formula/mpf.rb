@@ -57,8 +57,8 @@ class Mpf < Formula
     resource("cli").stage { libexec.install "MPF.CLI" }
     resource("check").stage { libexec.install "MPF.Check" }
 
-    redumper = Formula["gmipf/media-preservation/redumper-mpf"].opt_bin/"redumper-mpf"
-    dic = Formula["gmipf/media-preservation/discimagecreator"].opt_bin/"discimagecreator"
+    redumper = formula_opt_bin("gmipf/media-preservation/redumper-mpf")/"redumper-mpf"
+    dic = formula_opt_bin("gmipf/media-preservation/discimagecreator")/"discimagecreator"
     {
       "mpf-cli"   => "MPF.CLI",
       "mpf-check" => "MPF.Check",
@@ -99,6 +99,6 @@ class Mpf < Formula
     mpfver, snapshot = version.to_s.split("-", 2)
     assert_match "#{mpfver}-#{snapshot.split(".").last}", shell_output("#{bin}/mpf-cli version")
     config = (testpath/"Library/Application Support/mpf/config.json").read
-    assert_match Formula["gmipf/media-preservation/redumper-mpf"].opt_bin.to_s, config
+    assert_match formula_opt_bin("gmipf/media-preservation/redumper-mpf").to_s, config
   end
 end
