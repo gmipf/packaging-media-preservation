@@ -109,7 +109,7 @@ COPRR=$(python3 "$REPO/scripts/copr-reconcile.py" 2>&1)
 while IFS= read -r l; do
     case $l in
         ERROR*)      printf '  \033[31m%s\033[0m\n' "$l" ;;
-        would-heal*) printf '  \033[33m%s\033[0m\n' "$l" ;;
+        would-heal*|held*) printf '  \033[33m%s\033[0m\n' "$l" ;;
         ok*)         printf '  \033[32m%s\033[0m\n' "$l" ;;
         *)           printf '  %s\n' "$l" ;;
     esac

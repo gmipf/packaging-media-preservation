@@ -30,6 +30,10 @@ same evaluation Packit uses) against the builds COPR has for that package.
             branch is pushed again (main's tree + the branch's own README)
   reheal    our own earlier re-push of this exact tree produced no build and is
             RETRY_AFTER old: pushed again, and the run is still red
+  held      mpf only, instead of heal/reheal: MPF's rolling release no longer
+            carries the zips main pins, so the build would fail its checksums.
+            Not pushed; with --heal watch-mpf-rolling is started to take MPF's
+            new build (its bump then pushes the trigger itself)
   ERROR     needs a look:
             - a build of main's NEVRA failed or was cancelled (a failed build
               can still have published some chroots, so a rebuild of the same
@@ -38,7 +42,18 @@ same evaluation Packit uses) against the builds COPR has for that package.
             - COPR's latest success is NEWER than main; never retried here
             - our own earlier re-push of this exact tree produced no build and
               is younger than RETRY_AFTER (then: reheal)
+            - mpf held while main's version is RETRY_AFTER old: the watcher is
+              not following MPF; or whether MPF still carries the pinned zips
+              could not be told; or starting the watcher failed
             - COPR or git did not answer (not measurable is not "fine")
+
+Why mpf is held: its recipe names MPF's zips under the moving `rolling` tag,
+and every build checks them against the sha256 pins on main. A re-push after
+MPF published a new rolling build, but before watch-mpf-rolling took it, builds
+main's version from other zips and fails -- and a failed NEVRA is never retried
+here. So mpf is re-pushed only while scripts/mpf-pins.py fetchable says the
+release still carries main's pinned zips: the question obs-trigger.yml asks
+before it refreshes mpf on OBS.
 
 Why reheal exists: from 2026-11-14 ~17:00 to 2026-11-16 ~20:00 UTC Packit
 answered no push from a workflow (watcher pushes and our re-pushes alike), while
@@ -54,10 +69,12 @@ push failed).
 """
 import argparse
 import functools
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -79,6 +96,13 @@ GRACE = 3600
 RETRY_AFTER = 24 * 3600
 IN_FLIGHT = {"importing", "pending", "starting", "running", "waiting"}
 HEAL_SUBJECT = "reconcile:"
+# mpf: re-pushed only while MPF's release carries main's pinned zips (docstring).
+MPF = "mpf"
+MPF_WATCHER = "watch-mpf-rolling.yml"
+# What `mpf-pins.py fetchable` reads, taken from REF like everything here.
+MPF_FILES = ("scripts/mpf-pins.py", "fedora/mpf", "opensuse/mpf", "ubuntu/mpf/debian/rules")
+FETCHABLE, MPF_MOVED = 0, 10
+GH_REPO = os.environ.get("GITHUB_REPOSITORY", "gmipf/packaging-media-preservation")
 
 
 def git(*args):
@@ -180,16 +204,79 @@ def judge(pkg, branch, pkgdir, spec, tmp, now):
                     "and Packit never submitted a COPR build")
             if tip_age < RETRY_AFTER:
                 return "ERROR", f"{lost}; pushed again once that is {RETRY_AFTER // 3600} h old", want
-            return "reheal", lost, want
-    return "heal", f"COPR never got {want} (has {have or 'nothing'}); main changed {(now - changed) // 3600} h ago", want
+            return gate(pkg, "reheal", lost, want, tmp, now - changed)
+    return gate(pkg, "heal", f"COPR never got {want} (has {have or 'nothing'}); "
+                f"main changed {(now - changed) // 3600} h ago", want, tmp, now - changed)
 
 
-def act(state, detail, branch, heal_mode, push):
-    """judge()'s verdict -> (state, detail) this run reports. push() runs at most once.
+def gate(pkg, state, detail, want, tmp, age):
+    """A push is due. For mpf, first: would its build fetch the zips main pins?
+
+    age: seconds since main last changed the package.
+    """
+    if pkg != MPF:
+        return state, detail, want
+    rc, said = mpf_fetchable(tmp)
+    if rc == FETCHABLE:
+        return state, detail, want
+    if rc == MPF_MOVED:
+        if age >= RETRY_AFTER:
+            return "ERROR", (f"{detail}; not pushed: {said} Main has not followed MPF for {age // 3600} h: "
+                             f"{MPF_WATCHER} is not taking MPF's builds"), want
+        return "held", f"{detail}; not pushed: {said}", want
+    return "ERROR", (f"{detail}; not pushed, what its build would fetch cannot be told "
+                     f"(mpf-pins.py fetchable exit {rc}): {said}"), want
+
+
+def mpf_fetchable(tmp):
+    """-> (exit code, words) of scripts/mpf-pins.py fetchable, run on REF's files.
+
+    REF's, never the working tree's: a CI checkout can sit before a watcher's
+    bump, and status.sh runs this from a clone that may lag behind as well. So
+    the script and the recipes it reads come out of REF into a scratch folder.
+    """
+    dest = tempfile.mkdtemp(dir=tmp)
+    tar = subprocess.run(["git", "archive", "--format=tar", REF, "--", *MPF_FILES],
+                         check=True, capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        t.extractall(dest, filter="data")
+    r = subprocess.run([sys.executable, os.path.join(dest, "scripts", "mpf-pins.py"), "fetchable"],
+                       capture_output=True, text=True, timeout=600)
+    return r.returncode, " ".join((r.stdout + r.stderr).replace("::error::", "").split())
+
+
+def start_watcher():
+    """Start watch-mpf-rolling on main (workflow_dispatch); True once GitHub took it."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        print(f"no GH_TOKEN: {MPF_WATCHER} cannot be started", file=sys.stderr)
+        return False
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{GH_REPO}/actions/workflows/{MPF_WATCHER}/dispatches",
+        data=json.dumps({"ref": "main"}).encode(), method="POST",
+        headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                 "User-Agent": "packaging-media-preservation-copr-reconcile"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return 200 <= r.status < 300
+    except OSError as e:  # HTTPError and URLError are OSErrors
+        print(f"starting {MPF_WATCHER}: {e}", file=sys.stderr)
+        return False
+
+
+def act(state, detail, branch, heal_mode, push, wake):
+    """judge()'s verdict -> (state, detail) this run reports. push() / wake() run at most once.
 
     A reheal stays red even when its push went through: the push before it
-    produced nothing, and only a build on COPR ends that finding.
+    produced nothing, and only a build on COPR ends that finding. A held mpf
+    stays green once its watcher started: the watcher's bump is the new trigger.
     """
+    if state == "held":
+        if not heal_mode:
+            return state, detail
+        if not wake():
+            return "ERROR", f"{detail} -> starting {MPF_WATCHER} FAILED"
+        return state, f"{detail} -> {MPF_WATCHER} started to take MPF's new build"
     if state not in ("heal", "reheal"):
         return state, detail
     again = state == "reheal"
@@ -243,7 +330,8 @@ def main():
                 state, detail, want = judge(pkg, branch, pkgdir, spec, tmp, now)
             except Exception as e:  # any failure to measure is a finding, not a pass
                 state, detail = "ERROR", f"could not measure: {type(e).__name__}: {e}"
-            state, detail = act(state, detail, branch, args.heal, functools.partial(heal, pkg, branch, want))
+            state, detail = act(state, detail, branch, args.heal, functools.partial(heal, pkg, branch, want),
+                                start_watcher)
             tally[state] = tally.get(state, 0) + 1
             if state == "ERROR" and os.environ.get("GITHUB_ACTIONS"):
                 print(f"::error::{pkg}: {detail}")

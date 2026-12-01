@@ -12,6 +12,11 @@ name: copr-reconcile
 # that did not answer) turns this run red. So does a re-push that produced
 # nothing; that one is pushed again once it is a day old, and stays red until
 # COPR has the version.
+# mpf is re-pushed only while MPF's rolling release still carries the zips main
+# pins (scripts/mpf-pins.py fetchable, as in obs-trigger.yml): a build from
+# newer zips fails its checksums, and a failed version is never retried. If MPF
+# moved on, watch-mpf-rolling is started instead (actions: write); its bump
+# pushes the trigger itself. Red once main's mpf is a day old and still held.
 # The rules and every state: scripts/copr-reconcile.py.
 
 on:
@@ -29,6 +34,8 @@ on:
 
 permissions:
   contents: write
+  # Only to start watch-mpf-rolling when mpf is held (see the header).
+  actions: write
 
 concurrency:
   group: copr-reconcile
@@ -58,6 +65,9 @@ jobs:
       - name: Compare main with COPR, re-push lost triggers
         env:
           EVENT: ${{ github.event_name }}
+          # MPF's rolling release is read through the API (mpf only), and
+          # watch-mpf-rolling is started with it.
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$EVENT" = push ]; then
             python3 scripts/copr-reconcile.py
