@@ -9,8 +9,9 @@ Packages for optical-disc preservation tools, built straight from upstream:
 - **macOS** in a Homebrew tap in this repository
 
 The Linux packages are built for x86_64 and aarch64. This repository holds only
-the recipes; the tools come from their upstream projects, and nothing is
-re-hosted.
+the recipes; the tools come from their upstream projects. One exception: MPF
+replaces its macOS download with every build, so the Homebrew formula fetches
+byte-identical copies from releases of this repository.
 
 ## Tools
 
@@ -20,12 +21,14 @@ re-hosted.
 | [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator) | disc and floppy dumper | ✅ | ✅ | ✅ | ✅ | ✅ ¹ |
 | [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | — |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
-| [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | — |
+| [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | — |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
-| `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | — |
+| `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
+
+² `mpf-cli` and `mpf-check`; MPF's GUI is not in the tap.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
 (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
@@ -91,7 +94,11 @@ On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too.
 ```sh
 brew tap gmipf/media-preservation https://github.com/gmipf/packaging-media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
+brew install gmipf/media-preservation/mpf
 ```
+
+`mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
+pinned to) and DiscImageCreator along, and points MPF at both on its first run.
 
 The full names are needed because Homebrew loads nothing from a third-party tap
 it has not been told to trust ([Tap Trust](https://docs.brew.sh/Tap-Trust));

@@ -50,12 +50,34 @@ d_next = (d_spec.replace(f["SNAP"], "20991231235959.deadbeef")
 d_ecc = d_spec.replace(f["ECC"], "e" * 40)
 assert r_next != r_spec and d_next != d_spec and d_ecc != d_spec, "fixtures did not apply"
 
+# mpf reads two files as one spec (spec_text): the version, snapshot and file
+# names in mpf.spec, the commit in .rolling-sha.
+M, RM = b.FORMULAE["mpf"], b.FORMULAE["redumper-mpf"]
+os.chdir(ROOT)
+m_rb, m_spec = read("Formula/mpf.rb"), b.spec_text(M)
+rm_rb, rm_spec = read("Formula/redumper-mpf.rb"), b.spec_text(RM)
+fm = b.spec_fields(m_spec, M["fields"])
+m_next = (m_spec.replace(fm["SNAP"], "20991231235959.deadbeef")
+          .replace(fm["COMMIT"], "deadbeef" + "0" * 32))
+m_sha_only = m_spec.replace(fm["COMMIT"], "deadbeef" + "0" * 32)
+m_rebuilt = m_spec.replace(fm["SNAP"], "20991231235959." + fm["COMMIT"][:8])
+RB = b.spec_fields(rm_spec, RM["fields"])["V"]
+rm_next = rm_spec.replace(f"%global rdbuild {RB}\n", f"%global rdbuild {int(RB) + 1}\n")
+assert len({m_spec, m_next, m_sha_only, m_rebuilt}) == 4 and rm_next != rm_spec, "fixtures did not apply"
+
 # --- drift ----------------------------------------------------------------------
 check("drift: redumper as committed", b.drift(R, r_rb, r_spec), [])
 check("drift: discimagecreator as committed", b.drift(D, d_rb, d_spec), [])
 check("drift: redumper spec one build ahead -> all three urls", len(b.drift(R, r_rb, r_next)), 3)
 check("drift: DIC new master commit -> source url and version", len(b.drift(D, d_rb, d_next)), 2)
 check("drift: DIC helper commit moved -> only that url", len(b.drift(D, d_rb, d_ecc)), 1)
+check("drift: mpf as committed", b.drift(M, m_rb, m_spec), [])
+check("drift: redumper-mpf as committed", b.drift(RM, rm_rb, rm_spec), [])
+check("drift: new MPF build -> source, four mirror urls and version", len(b.drift(M, m_rb, m_next)), 6)
+check("drift: MPF rebuilt the same commit -> four mirror urls and version", len(b.drift(M, m_rb, m_rebuilt)), 5)
+check("drift: only .rolling-sha moved -> the source url (the second file is read)",
+      [d.split()[1].split("/")[4] for d in b.drift(M, m_rb, m_sha_only)], ["MPF"])
+check("drift: MPF's redumper pin moved -> all three redumper-mpf urls", len(b.drift(RM, rm_rb, rm_next)), 3)
 
 # --- refusing what it does not understand ----------------------------------------
 stray = d_rb.replace('  def install',
@@ -87,6 +109,16 @@ calls.clear()
 new = b.rewrite(D, d_rb, d_ecc, fetch=fake)
 check("rewrite: DIC helper bump downloads only that url", [u.split("/")[4] for u in calls], ["EccEdc"])
 check("rewrite: DIC other checksums untouched", sum(1 for x in new.split("\n") if ("ab" * 32) in x), 1)
+calls.clear()
+m_new = b.rewrite(M, m_rb, m_next, fetch=fake)
+check("rewrite: mpf in step afterwards", b.drift(M, m_new, m_next), [])
+check("rewrite: mpf binaries come from this repo's mirror release of that build",
+      sorted({u.split("/download/")[1].split("/")[0] for u in calls if "/releases/download/" in u}),
+      ["mpf-osx-20991231235959.deadbeef"])
+check("rewrite: mpf downloads source and four zips", len(calls), 5)
+calls.clear()
+check("rewrite: MPF rebuilt the same commit -> the source keeps its checksum",
+      (b.rewrite(M, m_rb, m_rebuilt, fetch=fake).count("ab" * 32), len(calls)), (4, 4))
 
 # --- revision: a source moved under the same version ----------------------------------
 def revision(text):

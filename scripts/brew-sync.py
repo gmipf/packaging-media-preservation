@@ -32,6 +32,16 @@ when version or `revision` grows, so --write counts `revision` up when it
 rewrote a url under the same version and drops the line when the version moves.
 --check cannot judge the revision (it depends on what came before), only the
 urls and the version.
+
+A formula's "spec" may be several files, read as one text: mpf's commit is in
+fedora/mpf/.rolling-sha, not in the spec (the spec names MPF's rolling tag).
+
+mpf's binaries do not come from MPF's own release. MPF publishes every build
+under one moving `rolling` tag, so a formula naming that download would fail its
+checksum with every new MPF build until watch-mpf-rolling took it. The watcher
+copies the osx zips of each build it takes, byte for byte, to a release of this
+repository (tag mpf-osx-<snapshot>, scripts/mpf-pins.py mirror) before it
+commits, and the formula names that copy.
 """
 import hashlib
 import os
@@ -41,18 +51,49 @@ import sys
 import urllib.request
 
 GH = "https://github.com"
+# redumper's upstream sources, for redumper and for the pinned redumper-mpf.
+REDUMPER_SLOTS = [
+    (r"https://github\.com/superg/redumper/archive/refs/tags/b\d+\.tar\.gz",
+     GH + "/superg/redumper/archive/refs/tags/b{V}.tar.gz"),
+    (r"https://github\.com/superg/redumper/releases/download/b\d+/redumper-b\d+-macos-arm64\.zip",
+     GH + "/superg/redumper/releases/download/b{V}/redumper-b{V}-macos-arm64.zip"),
+    (r"https://github\.com/superg/redumper/releases/download/b\d+/redumper-b\d+-macos-x64\.zip",
+     GH + "/superg/redumper/releases/download/b{V}/redumper-b{V}-macos-x64.zip"),
+]
+# Our copy of MPF's osx zips, one release per MPF build (see the header).
+MPF_MIRROR = GH + "/gmipf/packaging-media-preservation/releases/download/mpf-osx-{SNAP}"
+MPF_MIRROR_RX = r"https://github\.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-[0-9]{14}\.[0-9a-f]{8}"
 FORMULAE = {
     "redumper": {
         "spec": "fedora/redumper/redumper.spec",
         "fields": {"V": r"^Version:\s*(\d+)\s*$"},
         "version": None,  # the url gives it
+        "slots": REDUMPER_SLOTS,
+    },
+    # The build MPF bundles, under its own name (fedora/redumper-mpf/).
+    "redumper-mpf": {
+        "spec": "fedora/redumper-mpf/redumper-mpf.spec",
+        "fields": {"V": r"^%global\s+rdbuild\s+(\d+)\s*$"},
+        "version": None,
+        "slots": REDUMPER_SLOTS,
+    },
+    "mpf": {
+        "spec": ("fedora/mpf/mpf.spec", "fedora/mpf/.rolling-sha"),
+        "fields": {
+            "VER": r"^%global\s+mpfver\s+(\S+)\s*$",
+            "SNAP": r"^%global\s+mpfsnap\s+([0-9]{14}\.[0-9a-f]{8})\s*$",
+            "NET": r"^%global\s+mpfnet\s+(\S+)\s*$",
+            "CFG": r"^%global\s+mpfcfg\s+(\S+)\s*$",
+            "COMMIT": r"^([0-9a-f]{40})\s*$",
+        },
+        "version": "{VER}-{SNAP}",
         "slots": [
-            (r"https://github\.com/superg/redumper/archive/refs/tags/b\d+\.tar\.gz",
-             GH + "/superg/redumper/archive/refs/tags/b{V}.tar.gz"),
-            (r"https://github\.com/superg/redumper/releases/download/b\d+/redumper-b\d+-macos-arm64\.zip",
-             GH + "/superg/redumper/releases/download/b{V}/redumper-b{V}-macos-arm64.zip"),
-            (r"https://github\.com/superg/redumper/releases/download/b\d+/redumper-b\d+-macos-x64\.zip",
-             GH + "/superg/redumper/releases/download/b{V}/redumper-b{V}-macos-x64.zip"),
+            (r"https://github\.com/SabreTools/MPF/archive/[0-9a-f]{40}\.tar\.gz",
+             GH + "/SabreTools/MPF/archive/{COMMIT}.tar.gz"),
+        ] + [
+            (MPF_MIRROR_RX + rf"/MPF\.{tool}_net[0-9.]+_osx-{rid}_(?:debug|release)\.zip",
+             MPF_MIRROR + f"/MPF.{tool}_{{NET}}_osx-{rid}_{{CFG}}.zip")
+            for tool in ("CLI", "Check") for rid in ("arm64", "x64")
         ],
     },
     "discimagecreator": {
@@ -84,6 +125,16 @@ SHA_LINE = re.compile(r'^(\s*)sha256 "([0-9a-f]{64})"\s*$')
 VERSION_LINE = re.compile(r'^(\s*)version "([^"]+)"\s*$')
 REVISION_LINE = re.compile(r'^(\s*)revision (\d+)\s*$')
 LICENSE_LINE = re.compile(r'^(\s*)license ')
+
+
+def spec_text(cfg):
+    """The spec file(s) of a formula as one text."""
+    paths = cfg["spec"] if isinstance(cfg["spec"], tuple) else (cfg["spec"],)
+    parts = []
+    for p in paths:
+        with open(p, encoding="utf-8") as fh:
+            parts.append(fh.read())
+    return "\n".join(parts)
 
 
 def spec_fields(text, fields):
@@ -227,8 +278,7 @@ def main(argv):
             return 2
         cfg = FORMULAE[name]
         path = f"Formula/{name}.rb"
-        with open(cfg["spec"], encoding="utf-8") as fh:
-            spec = fh.read()
+        spec = spec_text(cfg)
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         if mode == "--write":

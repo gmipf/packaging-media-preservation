@@ -193,12 +193,21 @@ See `.packit.yaml` for the per-tool trigger configuration.
 
 ### macOS
 
-The redumper and DiscImageCreator watchers rewrite the Homebrew formula in the
-same commit as the other lanes (`scripts/brew-sync.py`, which takes every version
-from the Fedora spec and downloads each new source for its checksum), then run
-`homebrew.yml` on the result: install from source, `brew test` and `brew audit`
-on macOS 26 (Apple Silicon) and macOS 15 (Intel). It also runs weekly, and
-`scripts/lint.sh` fails whenever a formula names other sources than its spec.
+The redumper, DiscImageCreator, MPF and consumer-pin watchers rewrite the
+Homebrew formulae in the same commit as the other lanes (`scripts/brew-sync.py`,
+which takes every version from the Fedora spec and downloads each new source for
+its checksum), then run `homebrew.yml` on the result: install from source,
+`brew test` and `brew audit` on macOS 26 (Apple Silicon) and macOS 15 (Intel).
+It also runs weekly, and `scripts/lint.sh` fails whenever a formula names other
+sources than its spec.
+
+MPF's macOS zips are the one download not taken from upstream directly. MPF
+publishes every build under its one `rolling` tag, so a checksum on that URL
+would break with MPF's next build. `watch-mpf-rolling` therefore copies the osx
+zips of each build it takes to a release of this repository, tag
+`mpf-osx-<snapshot>`, before it commits (`scripts/mpf-pins.py mirror`): byte for
+byte, checked against the digests MPF's release lists, never overwritten, the
+oldest pruned. The formula names that copy.
 
 ### The texts
 
@@ -281,9 +290,13 @@ Homebrew no longer builds bottles (Tier 3 since September 2026), so every
 dependency would compile from source. DiscImageCreator needs none: it builds
 with its own makefile, from the part of libarchive it carries, against macOS's
 own zlib and frameworks -- not with meson, whose Python pulls in openssl@4 (that
-build failed on an Intel Mac in October 2026). Not available on macOS: Aaru (its device layer does not support
-macOS), dreamdump (Linux and Windows only), and floppy dumping (no tool reaches a
-floppy there). MPF may follow.
+build failed on an Intel Mac in October 2026). MPF (`mpf-cli`, `mpf-check`) is
+MPF's own macOS build, repackaged, with `redumper-mpf` (upstream's macOS build at
+MPF's pin) and the tap's DiscImageCreator; its wrappers seed MPF's user config
+with both, because without one MPF writes its config into the keg, where the
+next upgrade drops it. Not available on macOS: Aaru (its device layer does not
+support macOS), dreamdump (Linux and Windows only), MPF's GUI, and floppy
+dumping (no tool reaches a floppy there).
 
 ## Layout
 
@@ -292,7 +305,7 @@ floppy there). MPF may follow.
 ├── .packit.yaml            # Packit config: one COPR build job per package (Fedora / EPEL)
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
-├── Formula/                # Homebrew tap (redumper, discimagecreator)
+├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
 ├── opensuse/<tool>/        # OBS lane: openSUSE spec + generated .dsc, debian.tar.gz, _service

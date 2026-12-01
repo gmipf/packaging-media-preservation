@@ -23,6 +23,12 @@ Ubuntu (ubuntu/), macOS (Formula/). A line may wrap; continuation lines are
 indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-01
+
+- Added `mpf` and `redumper-mpf` on macOS. `mpf` is MPF's own macOS build of
+  `mpf-cli` and `mpf-check` (no GUI), `redumper-mpf` the redumper build MPF
+  bundles; for Apple silicon and Intel.
+
 ## 2026-11-17
 
 - openSUSE Leap 16.1 for every package on OBS, x86_64 and aarch64. Leap 16.0
