@@ -15,6 +15,17 @@ name: obs-trigger
 # That is why we simply refresh EVERY package instead of routing per tool: it
 # cannot cause a spurious rebuild, and no tool can be forgotten.
 #
+# ONE exception, mpf (2026-12-01). Its recipe names MPF's zips under the moving
+# `rolling` tag, so a refresh downloads whatever MPF uploaded there LAST, and the
+# build then checks it against the sha256 pins. A refresh after MPF published a
+# new rolling build, but before watch-mpf-rolling took it, failed every mpf build
+# on OBS until that watcher ran -- and GitHub starts it hours late (25./26.11.,
+# 01.12.: another watcher's bump refreshed every package). So mpf is refreshed
+# only while the release still carries exactly the pinned zips
+# (`scripts/mpf-pins.py fetchable`); otherwise it is left as it is and
+# watch-mpf-rolling is started instead (job `wake-mpf`), which takes the new
+# build and calls this workflow again.
+#
 # The package list is READ FROM THE REPO (every opensuse/<tool>/ that has a
 # _service), never hardcoded. It used to be a literal list of five names, and that
 # is precisely how redumper-gui and redumper-rgui came to be missing from this lane
@@ -70,6 +81,8 @@ permissions:
 jobs:
   trigger:
     runs-on: ubuntu-latest
+    outputs:
+      wake_mpf: ${{ steps.mpf.outputs.wake }}
     steps:
       - uses: actions/checkout@v5
 
@@ -94,10 +107,49 @@ jobs:
           echo "raw CDN max-age=${ma}s -> waiting $((ma + 30))s before asking OBS to fetch"
           sleep $((ma + 30))
 
+      # OBS reads the recipes from main, so read main too, as it is NOW. The
+      # checkout above is the commit this run was started for: called from a
+      # watcher, that is main BEFORE the watcher's own bump -- the mpf pins
+      # there would call the zips of the build just taken "other zips".
+      - name: Read main as OBS will read it
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin main
+          git checkout -q --detach FETCH_HEAD
+          echo "main is at $(git rev-parse --short HEAD)"
+
+      # Three answers (scripts/mpf-pins.py fetchable): 0 the release carries
+      # the pinned zips -> refresh mpf like every other package; 10 MPF moved
+      # on -> leave mpf as it is on OBS and start watch-mpf-rolling; anything
+      # else (GitHub unreadable, recipes inconsistent) -> leave mpf as it is
+      # and fail this run below: not knowing is not a pass, and a refresh
+      # could break a build that works.
+      - name: May OBS fetch mpf's zips now?
+        id: mpf
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ ! -f opensuse/mpf/_service ]; then
+            echo "no opensuse/mpf/_service -- nothing to decide"
+            exit 0
+          fi
+          rc=0
+          python3 scripts/mpf-pins.py fetchable || rc=$?
+          case $rc in
+            0)  echo "-> mpf is refreshed with the others" ;;
+            10) echo "-> mpf is NOT refreshed; watch-mpf-rolling is started to take MPF's new build"
+                { echo "skip=mpf"; echo "wake=true"; } >> "$GITHUB_OUTPUT" ;;
+            *)  echo "-> mpf is NOT refreshed (cannot tell what a refresh would fetch)"
+                { echo "skip=mpf"; echo "unknown=1"; } >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: Ask OBS to re-run the source services
         env:
           OBS_TOKEN: ${{ secrets.OBS_TOKEN }}
           PROJECT: home:gmipf:media-preservation
+          SKIP: ${{ steps.mpf.outputs.skip }}
+          UNKNOWN: ${{ steps.mpf.outputs.unknown }}
         run: |
           set -euo pipefail
 
@@ -111,6 +163,10 @@ jobs:
           pkgs=$(find opensuse -mindepth 2 -maxdepth 2 -name _service \
                  -printf '%h\n' | xargs -r -n1 basename | sort)
           [ -n "$pkgs" ] || { echo "::error::no opensuse/*/_service found"; exit 1; }
+          if [ -n "${SKIP:-}" ]; then
+            pkgs=$(grep -vxF "$SKIP" <<<"$pkgs") || true
+            echo "Left out: $SKIP (see the step above)"
+          fi
           echo "Packages: ${pkgs//$'\n'/ }"
 
           # RETRY ON 5xx, AND ONLY ON 5xx. Added 2026-07-24 after build.opensuse.org
@@ -163,4 +219,27 @@ jobs:
               rc=1
             fi
           done
+          if [ -n "${UNKNOWN:-}" ]; then
+            echo "::error::mpf was not refreshed: whether MPF's rolling release still carries the pinned zips could not be told (step 'May OBS fetch mpf's zips now?'). OBS keeps building the mpf it has; the next run of this workflow asks again."
+            rc=1
+          fi
           exit $rc
+
+  # Its own job, so the token that can start workflows is never in the same job
+  # as OBS_TOKEN. A workflow that calls this one has to grant `actions: write`
+  # to its calling job: a called workflow gets no permission its caller does not
+  # give, and a job asking for more stops the WHOLE calling workflow from
+  # starting (scripts/lint.sh checks every caller). watch-mpf-rolling queues
+  # behind a run already going (its `concurrency`).
+  wake-mpf:
+    needs: trigger
+    if: always() && needs.trigger.outputs.wake_mpf == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Start watch-mpf-rolling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run watch-mpf-rolling.yml --repo "$GITHUB_REPOSITORY" --ref main

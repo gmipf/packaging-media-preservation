@@ -20,6 +20,15 @@ fails the build instead of shipping under the wrong version.
   mpf-pins.py current <net> <cfg>
       do the zips on the rolling release still match the pins?
       0 yes · 10 no, MPF uploaded others for the same commit · 1 cannot tell.
+  mpf-pins.py fetchable
+      may OBS re-run mpf's source services now (obs-trigger.yml)? They download
+      the zips by name, whatever is on the release at that moment, and the
+      build then checks them against the pins.
+      0 yes: the rolling tag still names the commit we ship and the release
+      still carries the six pinned zips · 10 no: the tag moved (an upload is
+      coming or under way) or a zip is other, missing or listed without a
+      digest; watch-mpf-rolling has something to take or to report · 1 cannot
+      tell (GitHub unreadable, the recipes inconsistent).
   mpf-pins.py take <sha> <net> <cfg> <dir>
       take the zips of MPF commit <sha>: only once MPF's "Build and Test" run
       for that commit has completed with success, and only if every zip was
@@ -55,6 +64,7 @@ FEDORA = "fedora/mpf/mpf.spec"
 OPENSUSE = "opensuse/mpf/mpf.spec"
 RULES = "ubuntu/mpf/debian/rules"
 TEMPLATE = "ubuntu/mpf/debian/mpf-wrapper.in"
+MARKER = "fedora/mpf/.rolling-sha"  # the MPF commit the recipes ship
 REPO = "SabreTools/MPF"
 WORKFLOW = "build_and_test.yml"
 # GitHub cancels a job after six hours; a run "in progress" for longer is stuck.
@@ -70,6 +80,7 @@ BUNDLE = {t: b for t, _, b in TOOLS}
 DEB_BINARY = ("Check", "x64")  # in Debian the .orig tarball: pinned by its binary
 
 SPEC_RE = re.compile(r"^%global[ \t]+mpfsha_(check|cli|gui)_(x64|arm64)[ \t]+(\S*)[ \t]*$", re.M)
+MACRO_RE = re.compile(r"^%global[ \t]+mpf(net|cfg)[ \t]+(\S+)[ \t]*$", re.M)
 RULES_RE = re.compile(r"^MPF_SHA256_(Check|CLI|Avalonia)_(x64|arm64)(_binary)?[ \t]*:=[ \t]*(\S*)[ \t]*$", re.M)
 HEX = re.compile(r"[0-9a-f]{64}")
 WAIT, REFUSED, OBSOLETE, CHANGED = 75, 1, 3, 10
@@ -398,6 +409,58 @@ def current(gh, root, net, cfg):
     return 0
 
 
+def fetchable(gh, root):
+    """May OBS fetch mpf's zips now? Asked by obs-trigger.yml before every refresh.
+
+    OBS's download_files fetches each zip by its name on the rolling release,
+    whatever MPF uploaded there last, and %prep / debian/rules then check it
+    against the pins. A refresh after MPF published a new rolling build but
+    before watch-mpf-rolling took it therefore failed every mpf build on OBS
+    ("checksums did NOT match", 25./26.11. and 01.12.2026) until the watcher
+    ran, which GitHub starts hours late. So the refresh is skipped unless the
+    fetch would get exactly the pinned zips, and the watcher is woken instead.
+    The tag is asked as well as the digests: MPF moves it BEFORE it uploads, so
+    a moved tag means other zips are coming even while the old ones still match.
+    """
+    probs = check(root)
+    if probs:
+        error("The mpf pins are inconsistent:\n  " + "\n  ".join(probs))
+        return REFUSED
+    spec = (root / OPENSUSE).read_text()
+    macros = dict(MACRO_RE.findall(spec))
+    marker = root / MARKER
+    pinned = marker.read_text().strip() if marker.is_file() else ""
+    if set(macros) != {"net", "cfg"} or not re.fullmatch(r"[0-9a-f]{40}", pinned):
+        error(f"{OPENSUSE} names no single %global mpfnet / mpfcfg, or {MARKER} holds no commit "
+              f"({pinned!r}): which zips a refresh fetches cannot be told.")
+        return REFUSED
+    pins = read_spec(spec)[0]
+    try:
+        tag = gh.tag_sha()
+        assets = gh.release().get("assets", [])
+    except (OSError, ValueError, KeyError) as e:
+        error(f"MPF's rolling release could not be read ({e}): whether a refresh would fetch the "
+              f"pinned zips cannot be told.")
+        return REFUSED
+    if tag != pinned:
+        print(f"MPF's rolling tag names {tag[:8]}, the recipes pin {pinned[:8]}: other zips are on the "
+              f"release or on their way.")
+        return CHANGED
+    by_name = {a.get("name"): a for a in assets}
+    off = []
+    for t, r in KEYS:
+        name = asset(t, r, macros["net"], macros["cfg"])
+        a = by_name.get(name)
+        if a is None or a.get("state") != "uploaded" or _digest(a) != pins[(t, r)]:
+            off.append(name)
+    if off:
+        print(f"MPF's rolling tag still names {pinned[:8]}, but these zips on the release are not the "
+              f"pinned ones (other, missing, or listed without a digest): {', '.join(off)}.")
+        return CHANGED
+    print(f"MPF's rolling release still carries the six pinned zips of {pinned[:8]}.")
+    return 0
+
+
 def main(argv):
     if argv[:1] == ["check"] and len(argv) == 1:
         probs = check(ROOT)
@@ -408,6 +471,8 @@ def main(argv):
         return 1 if probs else 0
     if argv[:1] == ["current"] and len(argv) == 3:
         return current(GitHub(), ROOT, argv[1], argv[2])
+    if argv == ["fetchable"]:
+        return fetchable(GitHub(), ROOT)
     if argv[:1] == ["take"] and len(argv) == 5 and re.fullmatch(r"[0-9a-f]{40}", argv[1]):
         return take(GitHub(), ROOT, argv[1], argv[2], argv[3], pathlib.Path(argv[4]))
     print(__doc__, file=sys.stderr)

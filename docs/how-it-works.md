@@ -134,7 +134,10 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   run and matches the sha256 GitHub lists for it (`scripts/mpf-pins.py`).
   It writes each sha256 into both specs and `debian/rules`, and every
   build checks the zips against it before unpacking: a zip MPF uploaded
-  later fails the build instead of shipping under the old version. On
+  later fails the build instead of shipping under the old version. So
+  that a refresh in the hours before the watcher runs cannot fail OBS's
+  mpf builds this way, `obs-trigger` refreshes mpf only while the release
+  still carries the pinned zips, and otherwise starts the watcher. On
   the same download the watcher measures the glibc the bundled
   libGrindCore needs, against the EL8 guard below.
 - **discimagecreator** is packaged from a pinned master commit rather

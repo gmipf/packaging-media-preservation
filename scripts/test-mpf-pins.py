@@ -251,5 +251,60 @@ check("current: one zip re-uploaded -> changed", run_current(g), p.CHANGED)
 g.assets[3]["digest"] = None
 check("current: no digest -> cannot tell", run_current(g), p.REFUSED)
 
+
+# --- fetchable: may obs-trigger.yml let OBS fetch the zips now? -------------------------
+class DownGitHub(FakeGitHub):
+    def release(self):
+        raise OSError("HTTP Error 503: Service Unavailable")
+
+
+def pinned_github():
+    """The recipes' own pins on the release, the tag at the marker the scratch copy gets."""
+    g = FakeGitHub()
+    for a, k in zip(g.assets, p.KEYS, strict=True):
+        a["digest"] = "sha256:" + fed_pins[k]
+    return g
+
+
+def run_fetchable(gh, marker=SHA, mutate=None):
+    root = scratch()
+    try:
+        if marker is not None:
+            (root / p.MARKER).write_text(marker + "\n")
+        if mutate:
+            mutate(root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return p.fetchable(gh, root)
+    finally:
+        shutil.rmtree(root)
+
+
+check("fetchable: tag at the marker, the six pinned zips -> 0", run_fetchable(pinned_github()), 0)
+g = pinned_github()
+g.tag = OTHER
+check("fetchable: tag moved, old zips still there -> changed", run_fetchable(g), p.CHANGED)
+g = pinned_github()
+g.assets[4]["digest"] = "sha256:" + "1" * 64
+check("fetchable: one zip re-uploaded for the same commit -> changed", run_fetchable(g), p.CHANGED)
+g = pinned_github()
+del g.assets[2]
+check("fetchable: one zip gone (upload under way) -> changed", run_fetchable(g), p.CHANGED)
+g = pinned_github()
+g.assets[0]["state"] = "starter"
+check("fetchable: one zip not fully uploaded -> changed", run_fetchable(g), p.CHANGED)
+g = pinned_github()
+g.assets[5]["digest"] = None
+check("fetchable: one zip without a digest -> changed", run_fetchable(g), p.CHANGED)
+check("fetchable: recipes name other zips (net12.0) -> changed",
+      run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, "%global mpfnet         net11.0",
+                                                 "%global mpfnet         net12.0")), p.CHANGED)
+check("fetchable: GitHub unreadable -> cannot tell", run_fetchable(DownGitHub()), p.REFUSED)
+check("fetchable: no marker -> cannot tell", run_fetchable(pinned_github(), marker=None), p.REFUSED)
+check("fetchable: marker not a commit -> cannot tell", run_fetchable(pinned_github(), marker="f9a59f79"), p.REFUSED)
+check("fetchable: openSUSE spec names no mpfcfg -> cannot tell",
+      run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, "%global mpfcfg ", "%global mpfcfgX ")), p.REFUSED)
+check("fetchable: pins inconsistent -> cannot tell",
+      run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, cli_arm, "0" * 64)), p.REFUSED)
+
 print(f"\n{failures} failure(s)")
 sys.exit(1 if failures else 0)

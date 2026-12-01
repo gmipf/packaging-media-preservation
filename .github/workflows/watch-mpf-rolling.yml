@@ -8,13 +8,27 @@ on:
 permissions:
   contents: write
 
+# One run at a time, the next one queued. obs-trigger.yml starts this watcher
+# whenever MPF moved past our pins (2026-12-01), so a started run can meet a
+# scheduled one -- or the run whose obs job started it. Two runs taking the same
+# MPF build would both push build-mpf, and COPR would build the same
+# version-release twice (dnf then refuses the second: other checksum, same name).
+concurrency:
+  group: watch-mpf-rolling
+  cancel-in-progress: false
+
 jobs:
   watch:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.sync.outputs.changed }}
     steps:
+      # main as it is NOW, not the commit this run was queued for: a run that
+      # waited behind another (concurrency, above) must see what that one pushed,
+      # or it takes the same build again.
       - uses: actions/checkout@v5
+        with:
+          ref: main
 
       - name: Sync mpf spec with upstream rolling release
         id: sync
@@ -364,5 +378,11 @@ jobs:
     needs: watch
     # always(): OBS must not be skipped because the COPR trigger failed.
     if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant -- asking for
+    # more would stop this whole workflow from starting.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit

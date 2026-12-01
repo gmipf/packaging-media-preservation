@@ -218,6 +218,12 @@ jobs:
     needs: watch
     # always(): OBS must not be skipped because the COPR trigger failed.
     if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant -- asking for
+    # more would stop this whole workflow from starting.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
 

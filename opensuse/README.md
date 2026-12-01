@@ -332,6 +332,15 @@ Three properties make this safe:
   `obs-trigger` explicitly. A `push` trigger on `opensuse/**` additionally covers
   recipe edits pushed by a human.
 
+One package is the exception to "a no-op trigger is free": **mpf**. Its recipe
+names MPF's zips under the moving `rolling` tag, so a refresh downloads whatever
+MPF uploaded there last, and the build checks it against the sha256 pins. A
+refresh after MPF published a new build, but before `watch-mpf-rolling` took it,
+failed every mpf build on OBS until the watcher ran. So the workflow first asks
+`scripts/mpf-pins.py fetchable`: mpf is refreshed only while the release still
+carries the pinned zips. Otherwise mpf stays as it is on OBS and the workflow
+starts `watch-mpf-rolling`, which takes the new build and asks OBS again.
+
 Setup, once: `osc token --create --operation runservice` and store the printed
 string as the repository secret `OBS_TOKEN`. Without the secret the workflow warns
 and skips rather than failing.

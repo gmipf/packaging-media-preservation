@@ -22,6 +22,10 @@
 #   actionlint      workflows: expressions, contexts, needs/outputs references,
 #                   and shellcheck on every `run:` block (style level -- found 9
 #                   on 2026-10-13, all fixed or disabled with a reason)
+#   workflow perms  every job calling a workflow of this repo grants the token
+#                   permissions that workflow's jobs ask for (workflow-perms.py;
+#                   actionlint does not check it, and GitHub then refuses the
+#                   whole calling workflow at startup)
 #   packit          .packit.yaml against Packit's own schema
 #   rpmlint         the specs of both RPM lanes, errors and warnings; one
 #                   declared exception list (NO_CHECK, below), checked both ways
@@ -133,6 +137,15 @@ fi
 if have actionlint; then
     if actionlint -oneline; then ok "actionlint ($(git ls-files '.github/workflows/*.yml' | wc -l) workflows)"
     else bad "actionlint found the above"; fi
+fi
+
+# --- workflow permissions ----------------------------------------------------
+# A called workflow gets at most what its calling job grants; a job in it that
+# asks for more stops the WHOLE calling workflow at startup -- a watcher that
+# never starts watches nothing. actionlint passes it (measured 2026-12-01).
+if have python3; then
+    if out=$(python3 scripts/workflow-perms.py 2>&1); then ok "$out"
+    else bad "workflow permissions:"; printf '%s\n' "$out" >&2; fi
 fi
 
 # --- packit -----------------------------------------------------------------
