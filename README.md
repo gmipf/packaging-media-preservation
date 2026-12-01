@@ -93,6 +93,7 @@ On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too.
 
 ```sh
 brew tap gmipf/media-preservation https://github.com/gmipf/packaging-media-preservation
+brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
 ```
@@ -100,9 +101,10 @@ brew install gmipf/media-preservation/mpf
 `mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
 pinned to) and DiscImageCreator along, and points MPF at both on its first run.
 
-The full names are needed because Homebrew loads nothing from a third-party tap
-it has not been told to trust ([Tap Trust](https://docs.brew.sh/Tap-Trust));
-after `brew trust gmipf/media-preservation` the short names work too.
+Homebrew loads nothing from a third-party tap it has not been told to trust
+([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line
+trusts that one formula, not the ones it depends on, so without `brew trust`
+the install of `mpf` stops at `redumper-mpf`.
 
 ## Drive access
 
