@@ -12,7 +12,7 @@
 
 Name:           redumper
 Version:        776
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        A low-level byte-perfect CD disc dumper
 
 License:        GPL-3.0-only
