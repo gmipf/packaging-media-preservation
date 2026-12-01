@@ -49,19 +49,28 @@ FILES = [MAIN, PACKAGES, UI_RESX, LINUX_DEVICE] + [f"Aaru/Commands/{f}" for f in
 # Command files an older pin does not have (the generator runs at the pin the
 # spec names, so it has to work across a bump). Skipped when missing; a command
 # Main.cs registers whose class is in none of the files stops the generator.
-OPTIONAL_FILES = {"Aaru/Commands/Image/DpmGraph.cs"}  # image dpm-graph, new in 6.0.0-beta.3
+# (Empty while the pin has every file; 6.0.0-beta.3 added Image/DpmGraph.cs.)
+OPTIONAL_FILES = set()
 
-# Lines that hold for both shapes of the global options (see relocation()):
-# the pin moves from 6.0.0-beta.2 to beta.3 with this generator in place.
+# Since 6.0.0-beta.3 aaru moves the options BaseSettings declares behind the
+# first command (see relocation()): they are offered at every command and
+# before the first one, and the walker steps over them there.
 SMOKE = [
     ("{cmd} ", {"archive", "image", "media", "fmt", "cli", "gui"}, {"-v", "convert"}),
-    ("{cmd} -", {"-h", "--help", "-v", "--version"}, {"-d", "--format"}),
+    ("{cmd} -", {"-h", "--help", "-v", "--version", "--verbose", "--debug", "--logfile", "--pause"},
+     {"-d", "--format"}),
     ("{cmd} image ", {"convert", "cvt", "verify", "write-metadata", "options"}, {"archive", "gui"}),
     ("{cmd} img -", {"-v", "--debug", "--logfile", "--pause"}, {"--format"}),
-    ("{cmd} image convert -", {"--format", "-O", "--fix-subchannel-position"}, {"-d", "--subchannel"}),
-    ("{cmd} i --debug --logfile x.log cvt --", {"--format", "--geometry"}, {"--subchannel"}),
+    ("{cmd} image convert -", {"--format", "-O", "--fix-subchannel-position", "-v", "--debug", "--logfile",
+                               "--pause"}, {"-d", "--subchannel"}),
+    ("{cmd} i --debug --logfile x.log cvt --", {"--format", "--geometry", "--pause"}, {"--subchannel"}),
     # aaru also takes --opt:value; readline splits the word at the colon
-    ("{cmd} i --logfile:x.log cvt --", {"--format", "--geometry"}, {"--subchannel"}),
+    ("{cmd} i --logfile:x.log cvt --", {"--format", "--geometry", "--pause"}, {"--subchannel"}),
+    ("{cmd} --debug --logfile x.log image ", {"convert", "verify"}, {"archive", "gui"}),
+    ("{cmd} -v media ", {"dump", "scan"}, {"gui"}),
+    ("{cmd} --debug ", {"image", "media"}, {"gui", "-v"}),
+    ("{cmd} media dump x y --logfile ", set(), {"--debug", "dump", "-v"}),
+    ("{cmd} m d --logfile x.log --", {"--subchannel", "--no-retry-sectors", "--pause"}, {"--format=x"}),
     ("{cmd} media dump --subchannel ", {"any", "rw", "rw-or-pq", "pq", "none"}, set()),
     ("{cmd} m d --subchannel=r", {"rw", "rw-or-pq"}, {"any"}),
     ("{cmd} media dump --trim ", {"false", "true"}, set()),
