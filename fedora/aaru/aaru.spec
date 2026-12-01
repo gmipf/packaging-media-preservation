@@ -1,5 +1,5 @@
 %global aaruver       6.0.0
-%global aaruprerel    beta.2
+%global aaruprerel    beta.3
 %global aarutag       v%{aaruver}-%{aaruprerel}
 %global aarudir       %{_libdir}/aaru
 
@@ -29,7 +29,7 @@ Name:           aaru
 # before this build, so nothing previously published needs to be
 # sort-overridden.
 Version:        %{aaruver}~%{aaruprerel}
-Release:        3%{?dist}
+Release:        1%{?dist}
 Summary:        Data preservation suite for optical, magnetic and solid-state media
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
@@ -299,6 +299,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru
 
 %changelog
+* Tue Dec 01 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.3-1
+- Automated sync to upstream Aaru v6.0.0-beta.3; Release reset to 1.
+
 * Thu Nov 19 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.2-3
 - Bash completion: keep a word with a colon whole (_init_completion -n :).
   aaru also takes --opt:value, and readline split such a word at the colon,
