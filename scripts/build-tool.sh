@@ -18,8 +18,9 @@
 # What it guarantees
 # ------------------
 #  * Same-NEVRA is impossible: before triggering it compares the spec NEVRA
-#    against the latest already built in COPR and, if ours wouldn't be strictly
-#    newer, AUTO-BUMPS the bare-N Release (e.g. -5 -> -6) and commits that.
+#    against the highest one COPR has built, failed builds included, and, if
+#    ours wouldn't be strictly newer, AUTO-BUMPS the bare-N Release (e.g.
+#    -5 -> -6) and commits that.
 #  * Only the requested tool rebuilds: the build is routed through the per-tool
 #    trigger branch build-<tool> (branch-scoping, [[packit-yaml-cross-trigger]]).
 #
@@ -68,9 +69,30 @@ SPEC_V=$(rpmspec -q --srpm --qf '%{version}\n' "$SPEC" | head -1)
 SPEC_R_FULL=$(rpmspec -q --srpm --qf '%{release}\n' "$SPEC" | head -1)
 SPEC_RBASE=${SPEC_R_FULL%%.*}   # bare-N, drop %{?dist} (.fcNN)
 
-# --- latest succeeded NEVRA already in COPR ----------------------------------
-COPR_VR=$(curl -sg "$API/package?ownername=$OWNER&projectname=$PROJECT&packagename=$PKG&with_latest_succeeded_build=True" \
-  | python3 -c "import sys,json;d=json.load(sys.stdin);b=(d.get('builds') or {}).get('latest_succeeded') or {};print(((b.get('source_package') or {}).get('version')) or '')")
+# --- highest NEVRA COPR has built, in ANY state ------------------------------
+# Not only the latest success: a build that failed on one chroot has still
+# published the others, so building its NEVRA again swaps packages under dnf's
+# feet just the same. redumper 776-1 (2026-11-30) failed on rhel+epel-10-aarch64
+# alone; measured against the latest success (775-1), this script would have
+# rebuilt 776-1. A build whose SRPM was never made carries no version and
+# published nothing. Any API error stops the script here (set -e).
+COPR_VR=$(python3 - "$API" "ownername=$OWNER&projectname=$PROJECT&packagename=$PKG" <<'PY'
+import functools, json, sys, urllib.request
+import rpm
+api, query = sys.argv[1:]
+def get(path, extra):
+    with urllib.request.urlopen(f"{api}/{path}?{query}&{extra}", timeout=60) as r:
+        return json.load(r)
+items = get("build/list", "limit=50&order=id&order_type=DESC")["items"]
+items.append((get("package", "with_latest_succeeded_build=True").get("builds") or {})
+             .get("latest_succeeded") or {})
+seen = {(b.get("source_package") or {}).get("version") for b in items} - {None, ""}
+def cmp(a, b):
+    (av, ar), (bv, br) = a.rsplit("-", 1), b.rsplit("-", 1)
+    return rpm.labelCompare(("0", av, ar), ("0", bv, br))
+print(max(seen, key=functools.cmp_to_key(cmp)) if seen else "")
+PY
+)
 
 echo "spec : $SPEC_V-$SPEC_RBASE"
 echo "copr : ${COPR_VR:-<none>}"
