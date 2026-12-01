@@ -3,11 +3,14 @@ options and arguments from the settings classes under Aaru/Commands.
 
 Spectre gives each option to the command whose settings class declares it.
 The branches (image, media, ...) use the family classes, which only inherit
-BaseSettings, so -v/-d/--logfile/--pause belong to the BRANCH: they work
-between the branch and its subcommand (`aaru image -d convert`) and are
-silently dropped after it. A top-level command (formats) has no branch and
-owns them itself. Flags take an optional true/false; for the ones that
-default to true only `--x false` turns them off, so that is offered.
+BaseSettings, so its options (-v, --debug, --logfile, --pause) belong to the
+BRANCH: they work between the branch and its subcommand (`aaru image --debug
+convert`). A top-level command (formats) has no branch and owns them itself.
+Until 6.0.0-beta.2 aaru dropped them silently after the subcommand. Since
+beta.3 it moves them behind the first command before parsing (relocation()),
+so every command of its own offers them, and so does the start of the line.
+Flags take an optional true/false; for the ones that default to true only
+`--x false` turns them off, so that is offered.
 
 What the source cannot say is a table here, and anything new stops the
 generator: a string option or an argument nobody classified, an attribute
@@ -16,6 +19,7 @@ branch nobody looked at. Values aaru only knows at run time (image formats,
 encodings, filesystem namespaces, -O keys) are not offered; its own listing
 commands print them.
 """
+import hashlib
 import re
 import textwrap
 
@@ -32,26 +36,32 @@ COMMANDS = ["Archive/ArchiveFamily.cs", "Archive/Extract.cs", "Archive/Info.cs",
             "Device/List.cs", "Filesystem/ExtractFiles.cs", "Filesystem/FilesystemFamily.cs",
             "Filesystem/Info.cs", "Filesystem/Ls.cs", "Filesystem/Options.cs", "Formats.cs",
             "Image/Analyze.cs", "Image/Checksum.cs", "Image/Compare.cs", "Image/Convert.cs",
-            "Image/CreateSidecar.cs", "Image/Decode.cs", "Image/Entropy.cs", "Image/ImageFamily.cs",
-            "Image/Info.cs", "Image/Merge.cs", "Image/Options.cs", "Image/Print.cs", "Image/Verify.cs",
-            "Image/WriteMetadata.cs", "ListEncodings.cs", "ListNamespaces.cs", "Media/Dpm.cs",
-            "Media/Dump.cs", "Media/Info.cs", "Media/MediaFamily.cs", "Media/Scan.cs",
+            "Image/CreateSidecar.cs", "Image/Decode.cs", "Image/DpmGraph.cs", "Image/Entropy.cs",
+            "Image/ImageFamily.cs", "Image/Info.cs", "Image/Merge.cs", "Image/Options.cs", "Image/Print.cs",
+            "Image/Verify.cs", "Image/WriteMetadata.cs", "ListEncodings.cs", "ListNamespaces.cs",
+            "Media/Dpm.cs", "Media/Dump.cs", "Media/Info.cs", "Media/MediaFamily.cs", "Media/Scan.cs",
             "MetadataSchema.cs", "Remote.cs"]
 MAIN = "Aaru/Main.cs"
 PACKAGES = "Directory.Packages.props"
 UI_RESX = "Aaru.Localization/UI.resx"
 LINUX_DEVICE = "Aaru.Devices/Linux/Device.cs"
 FILES = [MAIN, PACKAGES, UI_RESX, LINUX_DEVICE] + [f"Aaru/Commands/{f}" for f in COMMANDS]
+# Command files an older pin does not have (the generator runs at the pin the
+# spec names, so it has to work across a bump). Skipped when missing; a command
+# Main.cs registers whose class is in none of the files stops the generator.
+OPTIONAL_FILES = {"Aaru/Commands/Image/DpmGraph.cs"}  # image dpm-graph, new in 6.0.0-beta.3
 
+# Lines that hold for both shapes of the global options (see relocation()):
+# the pin moves from 6.0.0-beta.2 to beta.3 with this generator in place.
 SMOKE = [
     ("{cmd} ", {"archive", "image", "media", "fmt", "cli", "gui"}, {"-v", "convert"}),
-    ("{cmd} -", {"-h", "--help", "-v", "--version"}, {"--verbose"}),
+    ("{cmd} -", {"-h", "--help", "-v", "--version"}, {"-d", "--format"}),
     ("{cmd} image ", {"convert", "cvt", "verify", "write-metadata", "options"}, {"archive", "gui"}),
     ("{cmd} img -", {"-v", "--debug", "--logfile", "--pause"}, {"--format"}),
-    ("{cmd} image convert -", {"--format", "-O", "--fix-subchannel-position"}, {"--debug", "--logfile"}),
-    ("{cmd} i -d --logfile x.log cvt --", {"--format", "--geometry"}, {"--pause"}),
+    ("{cmd} image convert -", {"--format", "-O", "--fix-subchannel-position"}, {"-d", "--subchannel"}),
+    ("{cmd} i --debug --logfile x.log cvt --", {"--format", "--geometry"}, {"--subchannel"}),
     # aaru also takes --opt:value; readline splits the word at the colon
-    ("{cmd} i --logfile:x.log cvt --", {"--format", "--geometry"}, {"--pause"}),
+    ("{cmd} i --logfile:x.log cvt --", {"--format", "--geometry"}, {"--subchannel"}),
     ("{cmd} media dump --subchannel ", {"any", "rw", "rw-or-pq", "pq", "none"}, set()),
     ("{cmd} m d --subchannel=r", {"rw", "rw-or-pq"}, {"any"}),
     ("{cmd} media dump --trim ", {"false", "true"}, set()),
@@ -65,6 +75,7 @@ SMOKE = [
     ("{cmd} cli ", {"version", "xmldoc", "explain", "opencli"}, set()),
     ("{cmd} cli explain ", {"image", "media", "cli"}, set()),
     ("{cmd} cli explain image ", {"convert", "verify"}, {"image"}),
+    ("{cmd} cli explain -", {"--detailed", "--hidden"}, {"--debug", "--logfile"}),
 ]
 
 # Spectre.Console.Cli adds a hidden `cli` branch of its own (no code in the aaru
@@ -87,11 +98,12 @@ SPECTRE = {
 STRING_OPTIONS = {
     "--logfile": "file", "--cicm-xml": "file", "--resume-file": "file", "--aaru-metadata": "file",
     "--ibg-log": "file", "--mhdd-log": "file", "--primary-resume": "file", "--secondary-resume": "file",
-    "--sectors-file": "file", "--output-prefix": "file",
+    "--sectors-file": "file", "--output-prefix": "file", "--dpm-graph": "file",
     "--comments": "text", "--creator": "text", "--drive-manufacturer": "text", "--drive-model": "text",
     "--drive-revision": "text", "--drive-serial": "text", "--media-barcode": "text",
     "--media-manufacturer": "text", "--media-model": "text", "--media-partnumber": "text",
     "--media-serial": "text", "--media-title": "text", "--options": "text", "--geometry": "text",
+    "--no-retry-sectors": "text",
     "--format": "runtime", "--encoding": "runtime", "--namespace": "runtime",
     "--subchannel": "words", "--length": "words",
 }
@@ -105,8 +117,21 @@ ARGUMENTS = {
 NUMBER_TYPES = {"int", "uint", "long", "ulong", "short", "ushort", "byte", "sbyte", "double", "float"}
 KNOWN_ATTRIBUTES = {"CommandOption", "CommandArgument", "LocalizedDescription", "Description", "DefaultValue",
                     "CanBeNull", "NotNull"}
-# Main.cs configuration calls that do not change what the command line takes
-INERT_CONFIG = {"PropagateExceptions", "SetInterceptor", "SetDescription", "WithDescription"}
+# Main.cs configuration calls that do not change what the completion offers.
+# UseStrictParsing (6.0.0-beta.3) turns an option in a place Spectre does not
+# take it into an error instead of dropping it; none is offered in such a place.
+INERT_CONFIG = {"PropagateExceptions", "SetInterceptor", "SetDescription", "WithDescription", "UseStrictParsing"}
+# 6.0.0-beta.3: Main.cs passes the command line through
+# BaseSettings.RelocateGlobalOptions, which moves each option BaseSettings
+# declares itself (GetGlobalOptions) to just after the first word that does not
+# start with "-", so they work anywhere before `--`. Read at beta.3; the digest
+# covers both methods, comments dropped and blanks collapsed, so a change to
+# either stops the generator until someone has read it again.
+BASE = "Aaru/Commands/BaseSettings.cs"
+RELOCATE_CALL = re.compile(r"\bargs\s*=\s*BaseSettings\.RelocateGlobalOptions\(\s*args\s*\)\s*;")
+RELOCATE_METHODS = [r"\bpublic\s+static\s+string\[\]\s+RelocateGlobalOptions\s*\(",
+                    r"\bstatic\s+Dictionary<string,\s*bool>\s+GetGlobalOptions\s*\("]
+RELOCATE_DIGEST = "a974daf5189639ec"
 
 
 def scan(text, keep_strings):
@@ -390,6 +415,27 @@ def registrations(path, text):
     return out, root_version
 
 
+def relocation(main, base):
+    """Whether Main.cs moves BaseSettings' own options behind the first command."""
+    uses = len(re.findall(r"\bRelocateGlobalOptions\b", main))
+    if uses == 0:
+        return False
+    if uses != 1 or not RELOCATE_CALL.search(main):
+        raise ParseError(f"{MAIN}: RelocateGlobalOptions is used in a way this generator does not know")
+    parts = []
+    for sig in RELOCATE_METHODS:
+        m = re.search(sig, base)
+        if not m:
+            raise ParseError(f"{BASE}: no method matching {sig}")
+        _start, end = body(base, m.end())
+        parts.append(" ".join(base[m.start():end + 1].split()))
+    digest = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+    if digest != RELOCATE_DIGEST:
+        raise ParseError(f"{BASE}: RelocateGlobalOptions or GetGlobalOptions changed (digest {digest}): read "
+                         "them, then set RELOCATE_DIGEST")
+    return True
+
+
 def resolve(name, classes, aliases):
     """A class name as Main.cs writes it -> its qualified name."""
     name = aliases.get(name, name)
@@ -400,7 +446,7 @@ def resolve(name, classes, aliases):
 
 
 def extract(src):
-    texts = {f: no_comments(src[f]) for f in FILES if f.endswith(".cs")}
+    texts = {f: no_comments(src[f]) for f in FILES if f.endswith(".cs") and src[f] is not None}
     ui = resx(src[UI_RESX])
     if not ui:
         raise ParseError(f"{UI_RESX}: no strings")
@@ -417,7 +463,7 @@ def extract(src):
     # every command class and settings class of the tree
     commands, settings = {}, {}
     for f in FILES:
-        if not f.startswith("Aaru/Commands/"):
+        if not f.startswith("Aaru/Commands/") or f not in texts:
             continue
         t = texts[f]
         ns = re.search(r"^namespace\s+([\w.]+)\s*;", t, re.M).group(1)
@@ -450,6 +496,19 @@ def extract(src):
     regs, root_version = registrations(MAIN, texts[MAIN])
     nodes = {(): dict(aliases=[], options=[], args=[], hidden=False)}
     family = {}
+    # Moved behind the first command, BaseSettings' own options are taken in
+    # every command of aaru's tree and before the command (not in Spectre's
+    # `cli` branch, which has no BaseSettings).
+    relocate, moved = relocation(texts[MAIN], texts[BASE]), set()
+    if relocate:
+        base_q = [q for q in settings if settings[q][0] == BASE and q.endswith(".BaseSettings")]
+        if len(base_q) != 1 or settings[base_q[0]][1] != "CommandSettings":
+            raise ParseError(f"{BASE}: BaseSettings is not one class deriving from CommandSettings")
+        own = settings[base_q[0]][2]
+        if any("CommandOption" not in attrs for _p, _t, attrs in own):
+            raise ParseError(f"{BASE}: BaseSettings declares an argument")
+        moved = {id(m) for m in own}
+        nodes[()]["options"] = [option(BASE, base_q[0], p, t, a, texts[BASE], ui) for p, t, a in own]
     for path, cls, aliases, call in regs:
         if path in nodes:
             raise ParseError(f"{MAIN}: {' '.join(path)} registered twice")
@@ -461,7 +520,7 @@ def extract(src):
             members = [(f, q, m) for f, q, ms in chain(qual) for m in ms]
         else:
             f, sq = commands[resolve(cls, commands, using_alias)]
-            inherited = family.get(path[:1], set())
+            inherited = family.get(path[:1], set()) - moved
             members = [(ff, q, m) for ff, q, ms in chain(sq) for m in ms if id(m) not in inherited]
         opts, args = [], {}
         for ff, q, (prop, typ, attrs) in members:
@@ -486,7 +545,8 @@ def extract(src):
     gui = re.search(r'args\.Length\s*==\s*1\s*&&\s*args\[0\]\.Equals\("gui"', texts[MAIN]) is not None
     if not gui and '"gui"' in texts[MAIN]:
         raise ParseError(f"{MAIN}: \"gui\" is handled in a way this generator does not know")
-    return dict(spectre=sp.group(1), root_version=root_version, nodes=nodes, gui=gui, devices=prefixes)
+    return dict(spectre=sp.group(1), root_version=root_version, nodes=nodes, gui=gui, devices=prefixes,
+                relocate=relocate)
 
 
 def wrap(words, indent, width=100):
@@ -519,13 +579,20 @@ def render(model, cmd, origin, names):
                      if o["kind"] == "flag" and o["default"]})
     title = f"# bash completion for {cmd}".ljust(64) + "-*- shell-script -*-"
     hidden = [" ".join(p) for p, nd in nodes.items() if nd["hidden"] and len(p) > 1]
+    moved = [n for o in nodes[()]["options"] for n in o["names"]]
+    if model["relocate"]:
+        where = (", ".join(moved[:-1]) + " and " + moved[-1] + " work anywhere before `--`: aaru moves "
+                 "them behind the first command (`aaru media dump ... --logfile dump.log`). Every "
+                 "command but Spectre's `cli` offers them, and so does the start of the line.")
+    else:
+        where = ("-v, -d, --logfile and --pause of a branch go between the branch and its subcommand "
+                 "(`aaru image -d convert ...`); after the subcommand aaru drops them.")
     paras = [
         f"aaru parses with Spectre.Console.Cli {model['spectre']}. Offered although the help "
         "text does not show them: `gui` (only as the sole argument) and the `cli` branch ("
         + ", ".join(p.split()[-1] for p in hidden) + ")"
         + (f", and the options {' '.join(hidden_opts)}." if hidden_opts else "."),
-        ("-v, -d, --logfile and --pause of a branch go between the branch and its subcommand "
-         "(`aaru image -d convert ...`); after the subcommand aaru drops them. A flag that is on "
+        (f"{where} A flag that is on "
          f"by default ({len(tflags)} of them) is turned off with `false`, which is offered after it."),
         "Not offered: the values of " + ", ".join(runtime) + " (aaru builds those lists at run "
         "time; see aaru formats, list-encodings and list-namespaces), the help alias -?, the "
@@ -551,7 +618,9 @@ def render(model, cmd, origin, names):
     for p, nd in nodes.items():
         subs = [w for k in children.get(p, []) for w in [k[-1], *nodes[k]["aliases"]]]
         if p == ():
-            opts = ["-h", "--help"] + (["-v", "--version"] if model["root_version"] else [])
+            # -v alone is --version; before a command, aaru moves it there as --verbose
+            opts = list(dict.fromkeys(["-h", "--help"] + (["-v", "--version"] if model["root_version"] else [])
+                                      + [n for o in nd["options"] for n in o["names"]]))
         else:
             opts = [n for o in nd["options"] for n in o["names"]] + ["-h", "--help"]
         vopts = [n for o in nd["options"] if o["kind"] == "value" for n in o["names"]]
@@ -603,6 +672,14 @@ def render(model, cmd, origin, names):
             f"    for d in {devs}; do\n"
             "        [[ -e $d && $d == \"$cur\"* ]] && COMPREPLY+=(\"$d\")\n    done\n"
             "    ((${#COMPREPLY[@]})) || _filedir\n}\n\n")
+    if model["relocate"]:
+        before = ("                # before the first command: help, version or an error, unless it is\n"
+                  "                # one of the options aaru moves behind the command\n"
+                  f"                [[ -z $node && \" {' '.join(moved)} \" != *[[:space:]]\"${{w%%[=:]*}}\"[[:space:]]* ]]"
+                  " && return")
+    else:
+        before = ("                # before the first command: help, version or an error\n"
+                  "                [[ -z $node ]] && return")
     out += f"""{fn}()
 {{
     local cur prev words cword split
@@ -626,8 +703,7 @@ def render(model, cmd, origin, names):
                 return
                 ;;
             -*)
-                # before the first command: help, version or an error
-                [[ -z $node ]] && return
+{before}
                 [[ $w == *=* ]] && continue
                 {fn}_node "$node"
                 if [[ " $vopts " == *[[:space:]]"$w"[[:space:]]* ]]; then skip=value; else skip=flag; fi

@@ -144,7 +144,8 @@ def targets(pkg, cmd):
             ROOT / "ubuntu" / pkg / "debian" / "completions" / cmd]
 
 
-def fetch(url):
+def fetch(url, missing_ok=False):
+    """The file's text; None for a 404 if missing_ok (not cached)."""
     cache = os.environ.get("MEDIAPRES_COMPLETION_CACHE")
     hit = Path(cache) / hashlib.sha256(url.encode()).hexdigest() if cache else None
     if hit and hit.is_file():
@@ -158,6 +159,8 @@ def fetch(url):
             break
         except OSError as e:  # HTTPError and URLError are OSErrors
             code = getattr(e, "code", None)
+            if code == 404 and missing_ok:
+                return None
             if attempt == 3 or (code is not None and code < 500 and code != 429):
                 die(f"{url}: {e}")
     if hit:
@@ -195,7 +198,11 @@ def generate(c):
     """The completion text for one entry, from the revision its spec pins."""
     mod = importlib.import_module(c["gen"])
     ref = spec_ref(c)
-    src = {f: fetch(RAW[c["host"]].format(repo=c["repo"], ref=ref, path=f)) for f in mod.FILES}
+    # OPTIONAL_FILES: files an older pin does not have yet (None in src); the
+    # generator decides whether one is needed
+    optional = getattr(mod, "OPTIONAL_FILES", set())
+    src = {f: fetch(RAW[c["host"]].format(repo=c["repo"], ref=ref, path=f), missing_ok=f in optional)
+           for f in mod.FILES}
     # libraries the upstream source pins itself (mpf: the NuGet versions in its csproj)
     try:
         for repo, dref, f in mod.deps(src) if hasattr(mod, "deps") else []:
