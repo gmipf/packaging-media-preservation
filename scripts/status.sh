@@ -67,6 +67,32 @@ hr() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 # failure; </dev/null so nothing can ever read this script's stdin.
 obs_get() { curl -fsS -m 30 "${OBS_PUBLIC}$1" </dev/null 2>/dev/null; }
 
+hr "Klon — misst dieser Arbeitsbaum origin/main?"
+# Die Bloecke unten, die Dateien lesen (Upstream-Marker, Debian-Lane, _service,
+# Texte, Doku, MSRV, Vollautomatik), lesen sie aus DIESEM Klon. Die Watcher
+# committen selbst auf main; haengt der Klon hinterher, messen jene Bloecke still
+# einen alten Stand. Gemessen 2026-12-01: der Marker-Block nannte mpf mit
+# f9a59f79, waehrend main schon 51bd9a3f baute (Klon 1 Commit hinter einem
+# Watcher-Bump). Nur COPR-/OBS-Aktualitaet lesen ohnehin origin/main.
+# Erst fetch, dann vergleichen -- ohne fetch ist origin/main selbst der alte Stand.
+if ! git -C "$REPO" fetch -q origin 2>/dev/null; then
+    printf '  \033[33mUNKLAR\033[0m git fetch scheiterte — ob dieser Klon main misst, ist nicht bekannt\n'
+elif ! counts=$(git -C "$REPO" rev-list --left-right --count HEAD...origin/main 2>/dev/null); then
+    printf '  \033[33mUNKLAR\033[0m HEAD und origin/main nicht vergleichbar\n'
+else
+    read -r ahead behind <<<"$counts"
+    if [ "$ahead" = 0 ] && [ "$behind" = 0 ]; then
+        printf '  \033[32mok\033[0m    Klon = origin/main (%s)\n' "$(git -C "$REPO" rev-parse --short HEAD)"
+    else
+        [ "$behind" = 0 ] || printf '  \033[31mFEHLER\033[0m Klon %s Commit(s) HINTER origin/main — die Datei-Bloecke unten messen einen alten Stand\n' "$behind"
+        [ "$ahead" = 0 ] || printf '  \033[31mFEHLER\033[0m Klon %s Commit(s) VOR origin/main (nicht gepusht) — die Datei-Bloecke unten messen, was main nicht hat\n' "$ahead"
+        echo "  -> Erst angleichen (git -C $REPO pull --ff-only bzw. push), dann neu starten."
+    fi
+    if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+        printf '  \033[33m--\033[0m    ungesicherte Aenderungen im Arbeitsbaum — die Datei-Bloecke messen sie mit\n'
+    fi
+fi
+
 hr "COPR — ${COPR_PROJECT}"
 copr-cli monitor "$COPR_PROJECT" \
     --output-format text-row --fields name,chroot,state,build_id 2>/dev/null \
