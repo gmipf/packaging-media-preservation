@@ -49,7 +49,9 @@ fails the build instead of shipping under the wrong version.
       built last, so a checksum on it breaks with every MPF build. A file
       missing from the release (an earlier run died, or the release is older
       than the GUI zips in it) is uploaded; one that is there with other bytes
-      is never replaced. 0 the release holds exactly these six files · 1 refused.
+      is never replaced. GitHub lists new uploads late, so the release is read
+      again for up to {settle} s before a file counts as missing. 0 the release
+      holds exactly these six files · 1 refused.
   mpf-pins.py prune
       delete the oldest mpf-osx-* releases, keeping the newest {keep} and every
       one a formula or cask of this tap names. 0 done · 1 refused, nothing
@@ -73,6 +75,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -107,6 +110,10 @@ MIRROR_RE = re.compile(r"mpf-osx-[0-9]{14}\.[0-9a-f]{8}")
 MIRROR_TEMPLATE = "/releases/download/mpf-osx-#{version.csv.second}/"
 CASK_SNAP_RE = re.compile(r'^[ \t]*version "[^",]+,([0-9]{14}\.[0-9a-f]{8})"[ \t]*$', re.M)
 MIRROR_KEEP = 10
+# GitHub lists a release's new assets late. Run 46950048638 uploaded six (19:18:34Z to 19:19:01Z) and
+# read the release list at 19:19:02Z: none of them in it; a later read had all six, with digests. The
+# check after the uploads waits these seconds between reads before it calls a file missing.
+MIRROR_SETTLE = (5, 10, 15, 30, 60)
 SNAP_RE = re.compile(r"^%global[ \t]+mpfsnap[ \t]+([0-9]{14}\.[0-9a-f]{8})[ \t]*$", re.M)
 
 SPEC_RE = re.compile(r"^%global[ \t]+mpfsha_(check|cli|gui)_(x64|arm64)[ \t]+(\S*)[ \t]*$", re.M)
@@ -553,7 +560,7 @@ def file_sha(path):
     return h.hexdigest()
 
 
-def mirror(m, root, outdir):
+def mirror(m, root, outdir, sleep=time.sleep):
     """Give this repository's release mpf-osx-<mpfsnap> exactly the six macOS zips in outdir."""
     spec = (root / FEDORA).read_text()
     macros = dict(MACRO_RE.findall(spec))
@@ -601,24 +608,37 @@ def mirror(m, root, outdir):
         if a is None:
             m.upload(rel, path)
             print(f"{name}: uploaded.")
-    # What GitHub lists now, not what the uploads answered.
-    rel = next((x for x in m.releases() if x.get("tag_name") == tag), {})
-    listed = {a.get("name"): a for a in rel.get("assets", [])}
-    probs = []
-    for name, (_, digest) in files.items():
-        got = _digest(listed.get(name))
-        if (listed.get(name) or {}).get("state") != "uploaded":
-            probs.append(f"{name}: not fully uploaded")
-        elif got is None:
-            probs.append(f"{name}: GitHub lists no sha256 digest for it")
-        elif got != digest:
-            probs.append(f"{name}: the release holds sha256 {got}, MPF built {digest}")
-    if sorted(listed) != sorted(files):
-        probs.append(f"the release lists {sorted(listed)}")
-    if probs:
-        error(f"The release {tag} does not hold the six macOS zips `take` checked. It is never "
-              f"overwritten: a session finds out why, deletes it, and the next run makes it again.\n  "
-              + "\n  ".join(probs))
+    # What GitHub lists now, not what the uploads answered. A file not (yet) listed in full may
+    # still turn up (MIRROR_SETTLE); other bytes or a foreign file never do.
+    for wait in (*MIRROR_SETTLE, None):
+        rel = next((x for x in m.releases() if x.get("tag_name") == tag), {})
+        listed = {a.get("name"): a for a in rel.get("assets", [])}
+        late, wrong = [], []
+        for name, (_, digest) in files.items():
+            a, got = listed.get(name), _digest(listed.get(name))
+            if a is None:
+                late.append(f"{name}: not listed")
+            elif a.get("state") != "uploaded":
+                late.append(f"{name}: not fully uploaded ('{a.get('state')}')")
+            elif got is None:
+                late.append(f"{name}: GitHub lists no sha256 digest for it")
+            elif got != digest:
+                wrong.append(f"{name}: the release holds sha256 {got}, MPF built {digest}")
+        extra = sorted(set(listed) - set(files))
+        if extra:
+            wrong.append(f"the release also lists {', '.join(extra)}")
+        if wrong or not late or wait is None:
+            break
+        sleep(wait)
+    if wrong:
+        error(f"The release {tag} holds other files than the six macOS zips `take` checked. It is "
+              f"never overwritten: a session finds out why, deletes it, and the next run makes it "
+              f"again.\n  " + "\n  ".join(wrong + late))
+        return REFUSED
+    if late:
+        error(f"GitHub still lists the release {tag} without all six macOS zips, {sum(MIRROR_SETTLE)} s "
+              f"after the uploads. Nothing is committed; the next run uploads what is missing, "
+              f"replaces what is unfinished, and checks again.\n  " + "\n  ".join(late))
         return REFUSED
     print(f"The release {tag} holds the six macOS zips of MPF {commit[:8]}, byte for byte.")
     return 0
@@ -680,7 +700,8 @@ def main(argv):
         return mirror(Mirror(), ROOT, pathlib.Path(argv[1]))
     if argv == ["prune"]:
         return prune(Mirror(), ROOT)
-    print(__doc__.replace("{keep}", str(MIRROR_KEEP)), file=sys.stderr)
+    print(__doc__.replace("{keep}", str(MIRROR_KEEP)).replace("{settle}", str(sum(MIRROR_SETTLE))),
+          file=sys.stderr)
     return 2
 
 

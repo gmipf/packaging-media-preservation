@@ -336,22 +336,37 @@ check("fetchable: pins inconsistent -> cannot tell",
 
 # --- mirror: this repository's copy of the macOS zips ---------------------------------
 class FakeMirror:
-    """Releases in memory; GitHub's digest is the sha256 of what was uploaded."""
+    """Releases in memory; GitHub's digest is the sha256 of what was uploaded.
 
-    def __init__(self, releases=()):
+    lag=n: after a write, the next n reads still list the releases as they were before the first
+    write (run 46950048638 read none of the six it had just uploaded). slept: what mirror waited.
+    """
+
+    def __init__(self, releases=(), lag=0):
         self.rels = [copy.deepcopy(r) for r in releases]
         self.calls = []
         self.next_id = 1000
+        self.lag, self.behind, self.before = lag, 0, None
+        self.slept = []
 
     def _id(self):
         self.next_id += 1
         return self.next_id
 
+    def _write(self):
+        if self.before is None:
+            self.before = copy.deepcopy(self.rels)
+        self.behind = self.lag
+
     def releases(self):
+        if self.behind:
+            self.behind -= 1
+            return copy.deepcopy(self.before)
         return copy.deepcopy(self.rels)
 
     def create(self, tag, title, notes):
         self.calls.append(("create", tag))
+        self._write()
         rel = {"id": self._id(), "tag_name": tag, "draft": False, "assets": []}
         self.rels.append(rel)
         return copy.deepcopy(rel)
@@ -361,6 +376,7 @@ class FakeMirror:
 
     def upload(self, rel, path):
         self.calls.append(("upload", path.name))
+        self._write()
         a = {"id": self._id(), "name": path.name, "state": "uploaded",
              "digest": "sha256:" + sha(path.read_bytes())}
         self._rel(rel["id"])["assets"].append(a)
@@ -368,6 +384,7 @@ class FakeMirror:
 
     def delete_asset(self, a):
         self.calls.append(("delete_asset", a["name"]))
+        self._write()
         for r in self.rels:
             r["assets"] = [x for x in r["assets"] if x["id"] != a["id"]]
 
@@ -390,10 +407,12 @@ def mirror_root(with_zips=True, mutate=None):
 
 def run_mirror(m, **kw):
     root = mirror_root(**kw)
+    out = io.StringIO()
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            return p.mirror(m, root, root / "zips")
+        with contextlib.redirect_stdout(out):
+            return p.mirror(m, root, root / "zips", sleep=m.slept.append)
     finally:
+        m.out = out.getvalue()
         shutil.rmtree(root)
 
 
@@ -413,7 +432,19 @@ check("mirror: no release yet -> made, six uploads, 0", (run_mirror(m), [c[0] fo
       (0, ["create"] + ["upload"] * 6))
 check("mirror: ... the tag is mpf-osx-<mpfsnap of the spec>", m.rels[0]["tag_name"], TAG)
 m = FakeMirror([full_release()])
-check("mirror: release already holds the six -> 0, nothing written", (run_mirror(m), m.calls), (0, []))
+check("mirror: release already holds the six -> 0, nothing written, no wait",
+      (run_mirror(m), m.calls, m.slept), (0, [], []))
+m = FakeMirror(lag=3)
+check("mirror: GitHub lists the new release late (3 reads) -> waits, reads again, 0",
+      (run_mirror(m), [c[0] for c in m.calls], m.slept), (0, ["create"] + ["upload"] * 6, list(p.MIRROR_SETTLE[:3])))
+check("mirror: ... the waits cover at least a minute (run 46950048638 missed uploads 25 s old)",
+      sum(p.MIRROR_SETTLE) >= 60, True)
+m = FakeMirror(lag=len(p.MIRROR_SETTLE) + 1)
+check("mirror: still listed late after every wait -> refused, says the next run checks again",
+      (run_mirror(m), m.slept, "next run uploads what is missing" in m.out, "deletes it" in m.out),
+      (p.REFUSED, list(p.MIRROR_SETTLE), True, False))
+m.lag, m.calls = 0, []
+check("mirror: ... the next run finds the six -> 0, nothing written", (run_mirror(m), m.calls), (0, []))
 half = full_release()
 del half["assets"][1:]
 m = FakeMirror([half])
@@ -429,18 +460,24 @@ m = FakeMirror([broken])
 check("mirror: an unfinished upload -> replaced, 0",
       (run_mirror(m), [c[0] for c in m.calls]), (0, ["delete_asset", "upload"]))
 m = FakeMirror([full_release(data={**OSX, cli_osx: b"other bytes"})])
-check("mirror: same tag, other bytes -> refused, nothing overwritten", (run_mirror(m), m.calls), (p.REFUSED, []))
+check("mirror: same tag, other bytes -> refused at once, nothing overwritten, a session deletes it",
+      (run_mirror(m), m.calls, m.slept, "deletes it" in m.out), (p.REFUSED, [], [], True))
+m = FakeMirror([full_release(data={cli_osx: b"other bytes"})], lag=3)
+check("mirror: other bytes, the five uploads listed late -> refused without waiting for them",
+      (run_mirror(m), m.slept), (p.REFUSED, []))
 extra = full_release()
 extra["assets"].append({"id": 99, "name": "notes.txt", "state": "uploaded", "digest": "sha256:" + "1" * 64})
 m = FakeMirror([extra])
-check("mirror: release holds a file of someone else -> refused", (run_mirror(m), m.calls), (p.REFUSED, []))
+check("mirror: release holds a file of someone else -> refused at once",
+      (run_mirror(m), m.calls, m.slept), (p.REFUSED, [], []))
 draft = dict(full_release(), draft=True)
 m = FakeMirror([draft])
 check("mirror: release is a draft -> refused", (run_mirror(m), m.calls), (p.REFUSED, []))
 nodigest = full_release()
 nodigest["assets"][0]["digest"] = None
 m = FakeMirror([nodigest])
-check("mirror: GitHub lists no digest -> refused (cannot tell)", run_mirror(m), p.REFUSED)
+check("mirror: GitHub lists no digest, after every wait -> refused (cannot tell)",
+      (run_mirror(m), m.slept), (p.REFUSED, list(p.MIRROR_SETTLE)))
 m = FakeMirror()
 check("mirror: take left no macOS zips -> refused, no release made", (run_mirror(m, with_zips=False), m.calls),
       (p.REFUSED, []))
