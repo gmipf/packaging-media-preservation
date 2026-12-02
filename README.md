@@ -103,9 +103,9 @@ brew install gmipf/media-preservation/aaru
 
 `mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
 pinned to) and DiscImageCreator along, and points MPF at both on its first run.
-`aaru` works on image files only, such as checksumming an image or extracting
-its files. It does not reach drives on macOS, so dump with redumper or
-DiscImageCreator.
+`aaru` works on image files only, such as checksumming an image, extracting its
+files or converting it to AaruFormat. It does not reach drives on macOS, so
+dump with redumper or DiscImageCreator.
 
 Homebrew loads nothing from a third-party tap it has not been told to trust
 ([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line

@@ -298,7 +298,10 @@ MPF's pin) and the tap's DiscImageCreator; its wrappers seed MPF's user config
 with both, because without one MPF writes its config into the keg, where the
 next upgrade drops it. Aaru (`aaru`) is upstream's own macOS build of the v6
 pre-release, repackaged, for image files only: its device layer does not support
-macOS (`aaru device list` fails there, measured on both architectures). Its
+macOS (`aaru device list` fails there, measured on both architectures). On
+image files it works: on macOS 26.5 (Intel), installed from the tap, it read an
+ISO 9660 and a FAT12 floppy image, listed and extracted their files byte for
+byte, and converted both to AaruFormat with the same checksum. Its
 `brew test` answers Aaru's first-run privacy questions in a throwaway settings
 file, because without a terminal that first run ends every command with exit
 code 12. Not available on macOS: `aaru5` (Aaru 5.4 has no macOS device layer
