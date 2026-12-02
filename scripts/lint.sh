@@ -349,6 +349,7 @@ else ok "debian/rules executable (${#rules[@]} recipes)"; fi
 # githooks(5) advises.
 if have python3; then
     have dash # test-mpf-wrapper.py runs the wrapper in dash (Debian's /bin/sh) only if it is there
+    have jq   # test-upstream-archived.py: upstream-archived.sh reads the answers with jq
     mapfile -t tests < <(git ls-files 'scripts/test-*.py')
     gitvars=$(git rev-parse --local-env-vars)
     failed=""

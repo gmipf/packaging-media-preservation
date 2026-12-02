@@ -99,8 +99,10 @@ jobs:
   # hook runs too (scripts/lint.sh lists them: whitespace, shellcheck incl.
   # shebang files, xmllint, desktop-file-validate, yamllint, actionlint, packit
   # validate, rpmlint, the cross-lane checks, scripts/test-*.py). Here every tool
-  # is installed, so a rule cannot be skipped -- dash included, which the mpf
-  # wrapper test runs Debian's /bin/sh with. Fedora, because each tool but
+  # is installed, so a rule cannot be skipped -- dash and jq included: the mpf
+  # wrapper test runs Debian's /bin/sh, and upstream-archived.sh reads its
+  # answers with jq (the ubuntu runner has it, this container does not until
+  # it is asked for; measured 2026-12-02). Fedora, because each tool but
   # actionlint comes from its own repositories -- the same versions as on the
   # maintainer's machine, packit included.
   lint:
@@ -118,7 +120,7 @@ jobs:
           install git-core tar gzip /usr/bin/dpkg-parsechangelog /usr/bin/shellcheck
           /usr/bin/xmllint /usr/bin/desktop-file-validate /usr/bin/yamllint /usr/bin/packit
           /usr/bin/rpmlint /usr/bin/groff rpm-build systemd-rpm-macros python3 bash-completion
-          /usr/bin/dash /usr/bin/cmp
+          /usr/bin/dash /usr/bin/cmp /usr/bin/jq
 
       # Not packaged for Fedora. The release binary, pinned by version AND by
       # checksum -- the hash below was read from a download verified against the
