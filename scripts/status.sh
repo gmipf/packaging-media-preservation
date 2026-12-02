@@ -251,7 +251,7 @@ else
     # Bump mit, statt dass ein neuer Name entsteht und der alte verwaist.
 fi
 
-hr "Workflow-Laeufe (letzte 40)"
+hr "Workflow-Laeufe (letzte 80)"
 # Same trap as the OBS block below, but pointing the OTHER way, which is why this
 # one is the dangerous one: when `gh` fails, RUNS is empty, every jq filter below
 # yields nothing, RED comes out empty -- and empty RED prints "keine offenen
@@ -265,7 +265,10 @@ hr "Workflow-Laeufe (letzte 40)"
 #
 # So verify an ANSWER arrived -- a JSON array -- before believing what it implies.
 # An empty array is a real measurement ("no runs"); no array is no measurement.
-if ! RUNS=$(gh run list -R "$GH_REPO" --limit 40 \
+# 80, not 40: since 2026-12-02 every completed homebrew or Brew-watcher run
+# starts a rerun-unacquired run, which is listed as `skipped` when it has
+# nothing to do (measured: 46880906687) -- half the window would be those.
+if ! RUNS=$(gh run list -R "$GH_REPO" --limit 80 \
             --json workflowName,conclusion,createdAt,databaseId 2>/dev/null) \
    || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$RUNS"; then
     echo "  gh nicht erreichbar — Workflow-Zustand UNGEPRUEFT (keine Entwarnung)"
