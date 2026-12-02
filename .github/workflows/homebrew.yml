@@ -57,6 +57,12 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_ENV_HINTS: 1
+      # `brew audit --online` asks the GitHub API about upstream repositories.
+      # Without a token it shares the runner IP's anonymous limit with every
+      # other job on that IP: the cask audit failed with "API rate limit
+      # exceeded" on 2026-12-02 (arm64, run 46935021051). The workflow's own
+      # read-only token gives it a limit of its own.
+      HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,6 +77,9 @@ jobs:
         run: |
           brew --version
           uname -m
+          # The audits' GitHub API budget (an anonymous one would say 60).
+          curl -fsS -H "Authorization: Bearer $HOMEBREW_GITHUB_API_TOKEN" https://api.github.com/rate_limit \
+            | jq -r '"GitHub API: \(.resources.core.remaining) of \(.resources.core.limit) requests left"'
           brew tap gmipf/media-preservation "$GITHUB_WORKSPACE"
           brew trust gmipf/media-preservation
 
