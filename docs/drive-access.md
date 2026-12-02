@@ -69,8 +69,6 @@ account (not an administrator, no root), with the same drive and a mixed-mode
 CD: redumper, redumper-mpf and DiscImageCreator from the tap each reached the
 drive and read through the `D8` command. The test Mac is a virtual machine with
 System Integrity Protection disabled. The logs are in [proofs/](../proofs/).
-Right after a drive appears, macOS may hold it for a few seconds ("Device
-Busy"); try again.
 
 The Redumper-GUI cask was measured the same way on the same day. The redumper
 inside the app (`Redumper GUI.app/Contents/MacOS/redumper`, the build
@@ -86,6 +84,16 @@ MPF.app writes on its first start, ran redumper-mpf from the tap through to its
 end: it read through `D8`, its four track files are identical to those of the
 Redumper GUI dump, and MPF reported a full match in the redump database. Its
 first start needed Open Anyway as well.
+
+If redumper stops about ten seconds after its start with exit code 255 and
+`error: failed to obtain exclusive access (MACH: (iokit/common) Device Busy)`,
+before it has written a log, start it again. Before it reads, redumper asks
+macOS to unmount the disc and waits 10 seconds for that; macOS first asks every
+program that has registered to approve an unmount. On the test Mac the Photos
+widget on the desktop did not answer in time, and redumper stopped; MPF
+reported "Redumper has closed with exit code 255! This may indicate an error."
+The next start read the disc. With the widget removed from the desktop, the
+first start after a restart read it as well.
 
 [redumper's README](https://github.com/superg/redumper#macos) advises keeping
 redumper itself out of Desktop, Documents and
