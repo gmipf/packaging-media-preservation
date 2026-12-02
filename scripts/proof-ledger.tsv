@@ -114,6 +114,10 @@
 # there at all, so that run could not have failed for the reason it was meant
 # to show (2026-12-02, see the proof logs). aaru has no row: its macOS build has
 # no device layer (see the coverage check in proof-status.sh).
+# A cask (Casks/) is sliced the same way: everything but what a version bump
+# moves (version, sha256, url) or what only describes it. Its row carries the
+# name of the dumper inside the app: redumper-gui's is redumper-rgui|macos, the
+# build the Linux lanes ship under that name.
 #
 tool|lane|arch|property|date|mech_hash|evidence|mech_files
 aaru|fedora|x86_64|vendor-cap|2026-07-15|b999c8ae1138c9f5|log:proofs/aaru-fedora-vendor-cap-x86_64.log|fedora/aaru/aaru.spec
@@ -146,3 +150,4 @@ discimagecreator|opensuse|x86_64|node-floppy|-|-|not-yet|opensuse/discimagecreat
 redumper|macos|x86_64|vendor-iokit|2026-12-02|4e7955330d85106b|log:proofs/redumper-macos-vendor-iokit-x86_64.log|Formula/redumper.rb
 redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/redumper-mpf-macos-vendor-iokit-x86_64.log|Formula/redumper-mpf.rb
 discimagecreator|macos|x86_64|vendor-iokit|2026-12-02|18a9d9ba397a5565|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
+redumper-rgui|macos|x86_64|vendor-iokit|2026-12-02|58d3f395007e8708|log:proofs/redumper-rgui-macos-vendor-iokit-x86_64.log|Casks/redumper-gui.rb

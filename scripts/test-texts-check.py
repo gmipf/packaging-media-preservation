@@ -105,6 +105,12 @@ f, _ = t.offline()
 restore()
 check("a formula missing from the brew line", f,
       ["README.md: no `brew install gmipf/media-preservation/discimagecreator` (Formula/discimagecreator.rb)"])
+check("the real tree: a cask is a macOS package", "redumper-gui" in REAL_PACKAGES()["macos"], True)
+with_text("README.md", "--cask gmipf/media-preservation/redumper-gui", "gmipf/media-preservation/redumper-gui")
+f, _ = t.offline()
+restore()
+check("a cask whose brew line lost --cask", f,
+      ["README.md: no `brew install --cask gmipf/media-preservation/redumper-gui` (Casks/redumper-gui.rb)"])
 with_text("docs/how-it-works.md", "obs-health.yml", "obs-health")
 f, _ = t.offline()
 restore()

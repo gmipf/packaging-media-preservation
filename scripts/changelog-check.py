@@ -10,6 +10,7 @@ set the tree builds:
   opensuse/<pkg>/    openSUSE
   ubuntu/<pkg>/      Debian, Ubuntu
   Formula/<pkg>.rb   macOS
+  Casks/<pkg>.rb     macOS
 
 So a new recipe without an "Added" line is red, and so is a recipe that is gone
 while the log still ships it. The watchers never add or drop a package; a person
@@ -42,7 +43,7 @@ RE_RENAME = re.compile(rf"^- Renamed (?P<pairs>{PAIR}(?:{SEP}{PAIR})*) on (?P<la
 
 def where(pkg, distro):
     if distro == "macOS":
-        return f"Formula/{pkg}.rb"
+        return f"Formula/{pkg}.rb or Casks/{pkg}.rb"
     lane = next(d for d, names in LANES.items() if distro in names)
     return f"{lane}/{pkg}/"
 
@@ -148,14 +149,15 @@ def replay(sections):
 
 def tree(root=ROOT):
     """The (package, distribution) pairs the recipes in git build."""
-    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "fedora", "opensuse", "ubuntu", "Formula"],
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "fedora", "opensuse", "ubuntu", "Formula",
+                          "Casks"],
                          capture_output=True, text=True, check=True).stdout
     have = set()
     for f in filter(None, out.split("\0")):
         parts = f.split("/")
         if parts[0] in LANES and len(parts) >= 3:
             have.update((parts[1], d) for d in LANES[parts[0]])
-        elif parts[0] == "Formula" and len(parts) == 2 and parts[1].endswith(".rb"):
+        elif parts[0] in ("Formula", "Casks") and len(parts) == 2 and parts[1].endswith(".rb"):
             have.add((parts[1][:-3], "macOS"))
     return have
 
@@ -197,7 +199,7 @@ def main():
         print(f"git ls-files failed ({e}) -- not measured")
         return 2
     if not have:
-        print("no recipe found in fedora/, opensuse/, ubuntu/ or Formula/ -- the layout moved")
+        print("no recipe found in fedora/, opensuse/, ubuntu/, Formula/ or Casks/ -- the layout moved")
         return 2
     findings = check(text, have)
     for f in findings:

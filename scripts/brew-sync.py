@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""brew-sync.py -- keep Formula/ in step with the Fedora specs.
+"""brew-sync.py -- keep Formula/ and Casks/ in step with the Fedora specs.
 
 Usage:
-  scripts/brew-sync.py --check [<formula> ...]   offline: exit 1 if a formula
-                                                  names other upstream sources
-                                                  than its spec
-  scripts/brew-sync.py --write <formula> ...     rewrite urls and version from
+  scripts/brew-sync.py --check [<name> ...]      offline: exit 1 if a formula
+                                                  or cask names other upstream
+                                                  sources than its spec
+  scripts/brew-sync.py --write <name> ...        rewrite urls and version from
                                                   the spec, download every
                                                   changed source for its sha256,
                                                   and count `revision` up when a
@@ -42,6 +42,8 @@ checksum with every new MPF build until watch-mpf-rolling took it. The watcher
 copies the osx zips of each build it takes, byte for byte, to a release of this
 repository (tag mpf-osx-<snapshot>, scripts/mpf-pins.py mirror) before it
 commits, and the formula names that copy.
+
+A cask (Casks/) is checked the same way; its layout is described at CASKS.
 """
 import hashlib
 import os
@@ -141,7 +143,28 @@ FORMULAE = {
         ],
     },
 }
+# Casks (Casks/<name>.rb) are written the way Homebrew writes them: one url line
+# that names the version and the architecture through #{version} and #{arch},
+# an `arch arm: ..., intel: ...` line, one version line and one sha256 line with
+# a checksum per architecture. So the url line is compared as it stands, a Ruby
+# template ("url"; {FIELD} is a spec field, {{ }} a literal brace), and resolved
+# per architecture only for the download ("download"). A cask has no `revision`:
+# every source change here comes with a new version.
+CASKS = {
+    # Upstream's disk image, which carries the redumper build it pins.
+    "redumper-gui": {
+        "spec": "fedora/redumper-gui/redumper-gui.spec",
+        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
+        "version": "{V}",
+        "url": GH + "/Deterous/Redumper-GUI/releases/download/v#{{version}}/Redumper-GUI-macOS-#{{arch}}.dmg",
+        "download": GH + "/Deterous/Redumper-GUI/releases/download/v{version}/Redumper-GUI-macOS-{arch}.dmg",
+        "arch": {"arm": "arm64", "intel": "x64"},
+    },
+}
 URL_LINE = re.compile(r'^(\s*)url "([^"]+)"\s*$')
+CASK_URL_LINE = re.compile(r'^(\s*)url "([^"]+)"(,\s*verified: "[^"]+")?\s*$')
+ARCH_LINE = re.compile(r'^\s*arch arm: "([^"]+)", intel: "([^"]+)"\s*$')
+CASK_SHA = re.compile(r'^(\s*)sha256 arm:(\s+)"([0-9a-f]{64})",\n(\s*)intel: "([0-9a-f]{64})"[ \t]*$', re.M)
 SHA_LINE = re.compile(r'^(\s*)sha256 "([0-9a-f]{64})"\s*$')
 VERSION_LINE = re.compile(r'^(\s*)version "([^"]+)"\s*$')
 REVISION_LINE = re.compile(r'^(\s*)revision (\d+)\s*$')
@@ -278,32 +301,100 @@ def revise(lines, version_moved, url_moved):
     return lines[:lic[0] + 1] + [f"{indent}revision 1"] + lines[lic[0] + 1:]
 
 
+def expected_cask(cfg, spec_text):
+    """-> (url line, version, {arch: download url}) the spec asks for."""
+    f = spec_fields(spec_text, cfg["fields"])
+    version = cfg["version"].format(**f)
+    downloads = {a: cfg["download"].format(**f, version=version, arch=v) for a, v in cfg["arch"].items()}
+    return cfg["url"].format(**f), version, downloads
+
+
+def parse_cask(cfg, text):
+    """-> (url line index, version line index, sha256 match); refuses any other layout."""
+    lines = text.split("\n")
+    urls = [i for i, line in enumerate(lines) if CASK_URL_LINE.match(line)]
+    if len(urls) != 1:
+        raise ValueError(f"{len(urls)} url lines, expected 1 (one url for both architectures)")
+    arches = [ARCH_LINE.match(line).groups() for line in lines if ARCH_LINE.match(line)]
+    if arches != [(cfg["arch"]["arm"], cfg["arch"]["intel"])]:
+        raise ValueError(f"arch line(s) {arches}, expected one naming {cfg['arch']}")
+    vers = [i for i, line in enumerate(lines) if VERSION_LINE.match(line)]
+    if len(vers) != 1:
+        raise ValueError(f"{len(vers)} version lines, expected 1")
+    shas = list(CASK_SHA.finditer(text))
+    if len(shas) != 1 or len(re.findall(r"^\s*sha256 ", text, re.M)) != 1:
+        raise ValueError("expected exactly one sha256 line, as `sha256 arm: \"…\",` + `intel: \"…\"`")
+    return urls[0], vers[0], shas[0]
+
+
+def drift_cask(cfg, text, spec_text):
+    """List of differences between cask and spec; empty when in step."""
+    want_url, want_version, _ = expected_cask(cfg, spec_text)
+    ui, vi, _ = parse_cask(cfg, text)
+    lines = text.split("\n")
+    out = []
+    have = CASK_URL_LINE.match(lines[ui]).group(2)
+    if have != want_url:
+        out.append(f"url {have} -- spec says {want_url}")
+    have = VERSION_LINE.match(lines[vi]).group(2)
+    if have != want_version:
+        out.append(f"version {have} -- spec says {want_version}")
+    return out
+
+
+def rewrite_cask(cfg, text, spec_text, fetch=sha256_of):
+    """-> new cask text in step with the spec; downloads both architectures when anything moved."""
+    if not drift_cask(cfg, text, spec_text):
+        return text
+    want_url, want_version, downloads = expected_cask(cfg, spec_text)
+    digests = {}
+    for a, url in downloads.items():
+        digests[a] = fetch(url)
+        if not re.fullmatch(r"[0-9a-f]{64}", digests[a]):
+            raise ValueError(f"{url}: no sha256 ({digests[a]!r})")
+    ui, vi, sha = parse_cask(cfg, text)
+    lines = text.split("\n")
+    m = CASK_URL_LINE.match(lines[ui])
+    lines[ui] = f'{m.group(1)}url "{want_url}"{m.group(3) or ""}'
+    lines[vi] = f'{VERSION_LINE.match(lines[vi]).group(1)}version "{want_version}"'
+    new = "\n".join(lines)
+    i, sp, j = sha.group(1), sha.group(2), sha.group(4)
+    new = CASK_SHA.sub(lambda _: f'{i}sha256 arm:{sp}"{digests["arm"]}",\n{j}intel: "{digests["intel"]}"', new, count=1)
+    left = drift_cask(cfg, new, spec_text)
+    if left:
+        raise AssertionError(f"rewrite left drift behind: {left}")
+    return new
+
+
 def main(argv):
     if len(argv) < 2 or argv[1] not in ("--check", "--write"):
         print(__doc__.split("\n\n")[0], file=sys.stderr)
         return 2
-    mode, names = argv[1], argv[2:] or (sorted(FORMULAE) if argv[1] == "--check" else [])
+    mode, names = argv[1], argv[2:] or (sorted(FORMULAE) + sorted(CASKS) if argv[1] == "--check" else [])
     if not names:
-        print("--write needs at least one formula name", file=sys.stderr)
+        print("--write needs at least one formula or cask name", file=sys.stderr)
         return 2
     os.chdir(subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse",
                              "--show-toplevel"], check=True, capture_output=True, text=True).stdout.strip())
-    present = sorted(f[:-3] for f in os.listdir("Formula") if f.endswith(".rb"))
-    if mode == "--check" and present != sorted(FORMULAE):
-        print(f"STALE: Formula/ holds {present}, this script knows {sorted(FORMULAE)}")
-        return 1
+    for folder, known in (("Formula", FORMULAE), ("Casks", CASKS)):
+        present = sorted(f[:-3] for f in os.listdir(folder) if f.endswith(".rb")) if os.path.isdir(folder) else []
+        if mode == "--check" and present != sorted(known):
+            print(f"STALE: {folder}/ holds {present}, this script knows {sorted(known)}")
+            return 1
     rc = 0
     for name in names:
-        if name not in FORMULAE:
-            print(f"unknown formula {name}", file=sys.stderr)
+        if name in FORMULAE:
+            cfg, path, do_drift, do_rewrite = FORMULAE[name], f"Formula/{name}.rb", drift, rewrite
+        elif name in CASKS:
+            cfg, path, do_drift, do_rewrite = CASKS[name], f"Casks/{name}.rb", drift_cask, rewrite_cask
+        else:
+            print(f"unknown formula or cask {name}", file=sys.stderr)
             return 2
-        cfg = FORMULAE[name]
-        path = f"Formula/{name}.rb"
         spec = spec_text(cfg)
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         if mode == "--write":
-            new = rewrite(cfg, text, spec)
+            new = do_rewrite(cfg, text, spec)
             if new != text:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(new)
@@ -312,14 +403,14 @@ def main(argv):
                 print(f"{path}: already in step")
             continue
         try:
-            diffs = drift(cfg, text, spec)
+            diffs = do_drift(cfg, text, spec)
         except ValueError as e:
             diffs = [f"cannot read: {e}"]
         for d in diffs:
             print(f"STALE: {path}: {d} -- run scripts/brew-sync.py --write {name}")
             rc = 1
     if mode == "--check" and rc == 0:
-        print(f"brew-sync --check: {len(names)} formula(e) name the sources their specs name")
+        print(f"brew-sync --check: {len(names)} formula(e) and cask(s) name the sources their specs name")
     return rc
 
 

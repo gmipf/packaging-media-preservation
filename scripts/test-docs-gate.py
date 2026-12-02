@@ -82,6 +82,7 @@ check("not in the last paragraph = no trailer", ok_of([SPEC], "foo: fix\n\nDocs-
 check("a workflow alone", ok_of([".github/workflows/w.yml"], "x\n"), False)
 check(".packit.yaml alone", ok_of([".packit.yaml"], "x\n"), False)
 check("a formula alone", ok_of(["Formula/foo.rb"], "x\n"), False)
+check("a cask alone", ok_of(["Casks/foo.rb"], "x\n"), False)
 check("a debian recipe alone", ok_of(["ubuntu/foo/debian/rules"], "x\n"), False)
 check("a lane README alone is a text, not a recipe", g.classify(["opensuse/README.md"]), ([], ["opensuse/README.md"]))
 check("a script alone", ok_of(["scripts/lint.sh"], "x\n"), True)
@@ -100,6 +101,8 @@ check("points a workflow at how-it-works", any("docs/how-it-works.md" in x for x
 check("points .packit.yaml at the CHANGELOG", any("CHANGELOG.md" in x for x in h), True)
 h = g.hints(["fedora/newpkg/newpkg.spec"], REPO)
 check("a package no text names", h[0], "  `newpkg` is named in: no text at all -- a new package?")
+h = g.hints(["Casks/foo.rb"], REPO)
+check("a cask is named by its package", h, ["  `foo` is named in: README.md"])
 
 # --- the hook: the staged change -------------------------------------------------------
 msgfile = REPO / ".git" / "TEST_MSG"

@@ -1,12 +1,14 @@
 name: homebrew
 
-# The macOS lane. Formula/ on main is a Homebrew tap:
+# The macOS lane. Formula/ and Casks/ on main are a Homebrew tap:
 #   brew tap gmipf/media-preservation https://github.com/gmipf/packaging-media-preservation
 #   brew install gmipf/media-preservation/<formula>
+#   brew install --cask gmipf/media-preservation/<cask>
 # Every formula is installed from source and tested on real macOS, once on Apple
-# Silicon and once on Intel, the two architectures the formulae download for.
-# This proves build and start, not drive access; that is measured by hand in the
-# test-macos VM (x86_64, USB drive passed through).
+# Silicon and once on Intel, the two architectures the formulae download for;
+# every cask is installed, audited, started (its dumper, not its window) and
+# removed again. This proves build and start, not drive access; that is measured
+# by hand in the test-macos VM (x86_64, USB drive passed through).
 #
 # macos-15-intel is GitHub's x86_64 image until August 2027 (changelog
 # 2025-09-19); after that the Intel half needs another label or goes.
@@ -18,14 +20,16 @@ on:
     branches: [main, 'wip/homebrew']
     paths:
       - 'Formula/**'
+      - 'Casks/**'
       - '.github/workflows/homebrew.yml'
   pull_request:
     paths:
       - 'Formula/**'
+      - 'Casks/**'
       - '.github/workflows/homebrew.yml'
-  # The watchers (redumper, DIC, MPF, consumer pins, Aaru) call this after they
-  # bumped a formula: their push, made with the workflow token, starts no
-  # workflow by itself.
+  # The watchers (redumper, DIC, MPF, consumer pins, Aaru, Redumper GUI) call
+  # this after they bumped a formula or cask: their push, made with the workflow
+  # token, starts no workflow by itself.
   workflow_call:
     inputs:
       ref:
@@ -70,16 +74,19 @@ jobs:
           brew tap gmipf/media-preservation "$GITHUB_WORKSPACE"
           brew trust gmipf/media-preservation
 
-      # Only the formulae: the tap is the whole packaging repository, and
+      # Only the formulae and casks: the tap is the whole packaging repository, and
       # `brew style <tap>` would run rubocop, shellcheck and shfmt over every
       # spec and script in it with Homebrew's rules (5501 findings, 2026-10-13).
       - name: brew style
         run: |
           set -euo pipefail
-          names=()
+          names=() casks=()
           for f in Formula/*.rb; do names+=("gmipf/media-preservation/$(basename "$f" .rb)"); done
+          for f in Casks/*.rb; do casks+=("gmipf/media-preservation/$(basename "$f" .rb)"); done
           [ "${#names[@]}" -gt 0 ] || { echo "::error::no formula found -- the layout moved"; exit 1; }
-          brew style "${names[@]}"
+          [ "${#casks[@]}" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
+          brew style --formula "${names[@]}"
+          brew style --cask "${casks[@]}"
 
       - name: Install from source, test, audit
         run: |
@@ -97,3 +104,55 @@ jobs:
           done
           [ "$n" -gt 0 ] || { echo "::error::no formula found -- the layout moved"; exit 1; }
           echo "$n formulae installed, tested and audited on $(uname -m)"
+
+      # A cask is upstream's app, not built here, so there is no `brew test` for
+      # it: each one gets a start of the program inside that reaches the drive.
+      # An unknown cask fails, so a new one cannot pass without one.
+      - name: Install casks, audit, start, remove
+        run: |
+          set -euo pipefail
+          n=0
+          for f in Casks/*.rb; do
+            c=$(basename "$f" .rb)
+            name="gmipf/media-preservation/$c"
+            echo "::group::$name"
+            brew install --cask --verbose "$name"
+            # redumper-gui's depends_on names the macOS its redumper needs, not
+            # the 11.0 in the app's Info.plist, which is what the min_os audit
+            # compares with (it failed there under Homebrew 6.0.18, 2026-12-02).
+            # That one check is skipped for it; the start test below compares
+            # with the redumper binary instead.
+            if [ "$c" = redumper-gui ]; then
+              brew audit --cask --strict --online --except=min_os "$name"
+            else
+              brew audit --cask --strict --online "$name"
+            fi
+            case "$c" in
+              redumper-gui)
+                app="/Applications/Redumper GUI.app/Contents/MacOS/redumper"
+                # The app runs the redumper next to it; it has to be the build
+                # the Linux lanes pin for this GUI (fedora/redumper-rgui).
+                want=$(sed -n 's/^%global rdbuild \([0-9]*\)$/\1/p' fedora/redumper-rgui/redumper-rgui.spec)
+                [ -n "$want" ] || { echo "::error::no rdbuild in fedora/redumper-rgui/redumper-rgui.spec"; exit 1; }
+                out=$("$app" --version)
+                echo "$out"
+                [[ $out == *"build: b$want"* ]] \
+                  || { echo "::error::the app's redumper is not b$want"; exit 1; }
+                # The Info.plist names the GUI's own minimum (11.0); the redumper
+                # inside needs what its LC_BUILD_VERSION says. depends_on has to
+                # name exactly that, so it moves with upstream's build. (awk reads
+                # to the end: an early exit would let pipefail see otool's SIGPIPE.)
+                minos=$(otool -l "$app" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" && !n++ { print $2 }')
+                dep=$(brew info --cask --json=v2 "$name" | jq -r '.casks[0].depends_on.macos[">="][0] // empty')
+                echo "the app's redumper needs macOS ${minos:-?}; the cask declares ${dep:-nothing}"
+                [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
+                  || { echo "::error::depends_on macos does not match the app's redumper"; exit 1; }
+                ;;
+              *) echo "::error::no start test for cask $c in homebrew.yml"; exit 1 ;;
+            esac
+            brew uninstall --cask "$name"
+            echo "::endgroup::"
+            n=$((n + 1))
+          done
+          [ "$n" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
+          echo "$n cask(s) installed, audited, started and removed on $(uname -m)"

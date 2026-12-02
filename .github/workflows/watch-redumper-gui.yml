@@ -208,6 +208,13 @@ jobs:
           bash scripts/obs/gen-deb.sh redumper-gui
           [ "$OLD_PIN" = "$RD" ] || bash scripts/obs/gen-deb.sh redumper-rgui
 
+          # ---- macOS lane: the cask names the same release ----
+          # Upstream's disk image carries its pinned redumper inside the app, so
+          # there is no second pin here. Downloads both images for their sha256
+          # BEFORE the commit: an image upstream has not uploaded yet stops this
+          # run with nothing committed, and the next run tries again.
+          python3 scripts/brew-sync.py --write redumper-gui
+
       - name: Dry-run %prep before committing anything
         if: steps.check.outputs.tag
         env:
@@ -264,7 +271,7 @@ jobs:
           # D2/(c) are one change or they are a bug.
           git add fedora/redumper-gui opensuse/redumper-gui ubuntu/redumper-gui \
                   fedora/redumper-rgui opensuse/redumper-rgui ubuntu/redumper-rgui \
-                  .packit.yaml scripts/rust-targets.tsv
+                  Casks/redumper-gui.rb .packit.yaml scripts/rust-targets.tsv
           if git diff --cached --quiet; then
             echo "nothing changed after the rewrites -- exiting clean"
             exit 0
@@ -355,3 +362,14 @@ jobs:
       actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
+
+  # Install and start the bumped cask on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not run
+  # on this commit by itself. Only after a successful watch job: a failed push
+  # to main leaves nothing new to test.
+  brew:
+    needs: watch
+    if: needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main

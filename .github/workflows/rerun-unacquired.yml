@@ -21,6 +21,7 @@ on:
       - watch-consumer-pins
       - watch-dic-releases
       - watch-mpf-rolling
+      - watch-redumper-gui
       - watch-redumper-releases
     types: [completed]
   # By hand, for a run the trigger missed (attempt = the run's latest).

@@ -11,20 +11,24 @@ removed or renamed), the date comes from the git history.
 
 <!--
 scripts/changelog-check.py reads the "Added", "Removed" and "Renamed" lines and
-compares them with the recipes in fedora/, opensuse/, ubuntu/ and Formula/; it
-runs in scripts/lint.sh, so in CI and in the pre-commit hook. Their form:
+compares them with the recipes in fedora/, opensuse/, ubuntu/, Formula/ and
+Casks/; it runs in scripts/lint.sh, so in CI and in the pre-commit hook. Their
+form:
 
   - Added `pkg`, `pkg` and `pkg` on Fedora, EPEL, openSUSE, Debian and Ubuntu. Free text.
   - Removed `pkg` on Fedora. Free text.
   - Renamed `old` to `new` on Fedora and EPEL. Free text.
 
 Distributions: Fedora and EPEL (fedora/), openSUSE (opensuse/), Debian and
-Ubuntu (ubuntu/), macOS (Formula/). A line may wrap; continuation lines are
-indented. Every other line is free text and is not checked.
+Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
+lines are indented. Every other line is free text and is not checked.
 -->
 
 ## 2026-12-02
 
+- Added `redumper-gui` on macOS. A cask with Redumper-GUI's own app, which
+  carries the redumper build it runs (the one `redumper-rgui` pins on Linux);
+  for Apple silicon and Intel.
 - Added `aaru` on macOS. Aaru's own macOS build of the v6 pre-release, for
   image files only: Aaru does not reach drives on macOS. For Apple silicon and
   Intel.

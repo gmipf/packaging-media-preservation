@@ -72,6 +72,14 @@ System Integrity Protection disabled. The logs are in [proofs/](../proofs/).
 Right after a drive appears, macOS may hold it for a few seconds ("Device
 Busy"); try again.
 
+The Redumper-GUI cask was measured the same way on the same day. The redumper
+inside the app (`Redumper GUI.app/Contents/MacOS/redumper`, the build
+`redumper-rgui` pins on Linux), started from the standard account, read through
+`D8` as well. A dump started from the app's window, from an administrator
+account, ran through to its end. The app's first start had to be allowed once
+under Privacy & Security > Open Anyway, where macOS asked for an administrator's
+name and password.
+
 [redumper's README](https://github.com/superg/redumper#macos) advises keeping
 redumper itself out of Desktop, Documents and
 Downloads, where macOS can refuse it the drive with `failed to create service
@@ -107,9 +115,16 @@ the formula does decide: its `def install`, which builds or unpacks the program
 that reaches the drive and writes its launcher. A version bump keeps such a proof;
 a changed build or launcher voids it. Its red half is the same command, from the
 same account, while a second instance holds the drive: it has to fail visibly.
-Every formula of a tool that has Linux lines
-needs a macOS line. The exception is `aaru`, which has no macOS device layer; its
-formula test fails on the day that changes.
+Every formula of a tool that has Linux lines needs a macOS line. The exception
+is `aaru`, which has no macOS device layer; its formula test fails on the day
+that changes.
+
+A cask builds nothing: it puts upstream's app in place. Its fingerprint is the
+whole cask minus version, sha256 and url and the stanzas that only describe it
+(name, desc, homepage, caveats). A version bump keeps the proof, while a
+different app, architecture, `depends_on` or install step voids it. Every cask
+needs a macOS line, named after the dumper inside the app: `redumper-gui`'s is
+`redumper-rgui`.
 
 **Install the hook once per clone** — otherwise the ledger is a script somebody
 has to remember to run, which is the failure mode it exists to remove:

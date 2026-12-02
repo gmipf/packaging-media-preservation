@@ -22,7 +22,7 @@ byte-identical copies from releases of this repository.
 | [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
-| [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | — |
+| [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | ✅ ⁴ |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
@@ -31,6 +31,9 @@ byte-identical copies from releases of this repository.
 ² `mpf-cli` and `mpf-check`; MPF's GUI is not in the tap.
 
 ³ image files only; Aaru does not reach drives on macOS.
+
+⁴ a cask with Redumper-GUI's own app; the redumper it runs is inside the app,
+the build `redumper-rgui` pins on Linux.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
 (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
@@ -99,6 +102,7 @@ brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
+brew install --cask gmipf/media-preservation/redumper-gui
 ```
 
 `mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
@@ -107,10 +111,14 @@ pinned to) and DiscImageCreator along, and points MPF at both on its first run.
 files or converting it to AaruFormat. It does not reach drives on macOS, so
 dump with redumper or DiscImageCreator.
 
+Redumper-GUI is not notarized by Apple, so macOS refuses to open it at first.
+Allow it once under System Settings > Privacy & Security > Open Anyway; macOS
+then asks for an administrator's name and password.
+
 Homebrew loads nothing from a third-party tap it has not been told to trust
 ([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line
-trusts that one formula, not the ones it depends on, so without `brew trust`
-the install of `mpf` stops at `redumper-mpf`.
+trusts that one formula or cask, not the ones it depends on, so without
+`brew trust` the install of `mpf` stops at `redumper-mpf`.
 
 ## Drive access
 
@@ -118,8 +126,8 @@ At a local desktop session on Linux you need **no sudo and no drive group** to
 dump, measured on real hardware on every distribution: the packages ship the
 udev rules and set `cap_sys_rawio` on the dumping tools for vendor commands such
 as Plextor `D8`. A headless or SSH session has no seat and needs the `cdrom`
-group for optical drives. On macOS neither sudo nor an administrator account
-is needed; name the drive by its BSD name from `diskutil list`.
+group for optical drives. On macOS dumping needs neither sudo nor an
+administrator account; name the drive by its BSD name from `diskutil list`.
 
 Two things look like permission errors and are not: a desktop that auto-mounted
 the disc (`udisksctl unmount -b /dev/sr0` releases it), and Aaru's one-time

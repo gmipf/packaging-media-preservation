@@ -44,7 +44,7 @@ TREE = c.tree()
 DREAMDUMP = "- Added `dreamdump` on Fedora, EPEL, openSUSE, Debian and Ubuntu. The"
 
 # --- the tree as the check sees it ---------------------------------------------
-check("tree: 9 Linux packages x 5 distributions + 5 formulae", len(TREE), 50)
+check("tree: 9 Linux packages x 5 distributions + 5 formulae + 1 cask", len(TREE), 51)
 check("tree: Formula/mpf.rb is macOS", ("mpf", "macOS") in TREE, True)
 check("tree: Formula/redumper-mpf.rb is macOS", ("redumper-mpf", "macOS") in TREE, True)
 check("tree: Formula/aaru.rb is macOS", ("aaru", "macOS") in TREE, True)
@@ -52,6 +52,7 @@ check("tree: ubuntu/<pkg> builds Debian", ("dreamdump", "Debian") in TREE, True)
 check("tree: ubuntu/<pkg> builds Ubuntu", ("dreamdump", "Ubuntu") in TREE, True)
 check("tree: fedora/<pkg> builds EPEL", ("aaru5", "EPEL") in TREE, True)
 check("tree: Formula/<pkg>.rb is macOS", ("discimagecreator", "macOS") in TREE, True)
+check("tree: Casks/<pkg>.rb is macOS", ("redumper-gui", "macOS") in TREE, True)
 check("tree: no formula, no macOS", ("aaru5", "macOS") in TREE, False)
 check("tree: a lane's README is no package", ("README.md", "openSUSE") in TREE, False)
 
@@ -69,6 +70,8 @@ check("a recipe that is gone while the log ships it", has(f, "`redumper-gui`", "
                                                           "ubuntu/redumper-gui/", "Removed or Renamed"), True)
 f = c.check(LOG, TREE - {("redumper", "macOS")})
 check("a formula that is gone", has(f, "`redumper`", "Formula/redumper.rb"), True)
+f = c.check(LOG, TREE - {("redumper-gui", "macOS")})
+check("a cask that is gone", has(f, "`redumper-gui`", "macOS", "Casks/redumper-gui.rb"), True)
 
 # --- red: the log contradicts itself ----------------------------------------------
 f = c.check(edited("## 2026-07-02", "## 2026-07-20"), TREE)

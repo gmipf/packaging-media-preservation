@@ -2,10 +2,10 @@
 """The texts a reader sees, against what this repository ships.
 
   texts-check.py offline
-      Every package is named in each text of its lanes, every formula in the
-      README's brew line, every lane in the README and the GitHub About text,
-      every workflow in docs/how-it-works.md. Runs in scripts/lint.sh, so in CI
-      and in the pre-commit hook.
+      Every package is named in each text of its lanes, every formula and cask
+      in the README's brew lines, every lane in the README and the GitHub About
+      text, every workflow in docs/how-it-works.md. Runs in scripts/lint.sh, so
+      in CI and in the pre-commit hook.
 
   texts-check.py live [--save DIR]
       The descriptions on GitHub (About), COPR and OBS equal their copies in
@@ -51,7 +51,7 @@ LIVE = {
 
 # Which texts must name the packages of which lanes. A lane is a recipe
 # directory: fedora/ (Fedora, EPEL), opensuse/ (openSUSE), ubuntu/ (Debian,
-# Ubuntu), Formula/ (macOS).
+# Ubuntu), Formula/ and Casks/ (macOS).
 NAME_RULES = (
     (("README.md",), ("fedora", "opensuse", "ubuntu")),
     (("docs/how-it-works.md",), ("fedora", "opensuse", "ubuntu", "macos")),
@@ -64,6 +64,7 @@ LANE_WORDS = {"fedora": ("Fedora", "EPEL"), "opensuse": ("openSUSE",),
               "ubuntu": ("Debian", "Ubuntu"), "macos": ("macOS",)}
 LANE_TEXTS = ("README.md", f"{DESCR}/github-about.txt")
 BREW_LINE = "gmipf/media-preservation/{}"      # README: brew install <tap>/<formula>
+CASK_LINE = "--cask gmipf/media-preservation/{}"   # README: brew install --cask <tap>/<cask>
 WORKFLOWS_TEXT = "docs/how-it-works.md"
 
 # The word a text uses for a distribution, next to its version.
@@ -84,15 +85,21 @@ def git_files(root, *paths):
 
 
 def packages(root=ROOT):
-    """Lane -> the package names whose recipes git holds."""
+    """Lane -> the package names whose recipes git holds (macOS: formulae and casks)."""
     lanes = {"fedora": set(), "opensuse": set(), "ubuntu": set(), "macos": set()}
-    for f in git_files(root, "fedora", "opensuse", "ubuntu", "Formula"):
+    for f in git_files(root, "fedora", "opensuse", "ubuntu", "Formula", "Casks"):
         parts = f.split("/")
         if parts[0] in lanes and len(parts) >= 3:
             lanes[parts[0]].add(parts[1])
-        elif parts[0] == "Formula" and len(parts) == 2 and parts[1].endswith(".rb"):
+        elif parts[0] in ("Formula", "Casks") and len(parts) == 2 and parts[1].endswith(".rb"):
             lanes["macos"].add(parts[1][:-3])
     return lanes
+
+
+def brew(root=ROOT, kind="Formula"):
+    """The formulae (kind Formula) or casks (kind Casks) git holds, by name."""
+    return sorted(f.split("/")[1][:-3] for f in git_files(root, kind)
+                  if f.count("/") == 1 and f.endswith(".rb"))
 
 
 def read(root, rel):
@@ -146,7 +153,7 @@ def label(distro, version):
 def offline(root=ROOT):
     lanes = packages(root)
     if not any(lanes.values()):
-        raise Unmeasured("no recipe found in fedora/, opensuse/, ubuntu/ or Formula/ -- the layout moved")
+        raise Unmeasured("no recipe found in fedora/, opensuse/, ubuntu/, Formula/ or Casks/ -- the layout moved")
     findings = []
     for texts, want in NAME_RULES:
         body = "\n".join(read(root, t) for t in texts)
@@ -161,7 +168,9 @@ def offline(root=ROOT):
                 findings += [f"{t}: does not name {w} ({lane}/ builds for it)" for w in words if w not in body]
     readme = read(root, "README.md")
     findings += [f"README.md: no `brew install {BREW_LINE.format(f)}` (Formula/{f}.rb)"
-                 for f in sorted(lanes["macos"]) if BREW_LINE.format(f) not in readme]
+                 for f in brew(root, "Formula") if BREW_LINE.format(f) not in readme]
+    findings += [f"README.md: no `brew install {CASK_LINE.format(c)}` (Casks/{c}.rb)"
+                 for c in brew(root, "Casks") if CASK_LINE.format(c) not in readme]
     flows = [f for f in git_files(root, ".github/workflows") if f.endswith((".yml", ".yaml"))]
     if not flows:
         raise Unmeasured("no workflow found in .github/workflows -- the layout moved")

@@ -174,5 +174,39 @@ check("rewrite: nothing to do downloads nothing", (b.rewrite(R, r_rb, r_spec, fe
 check("rewrite: a fetch that returns no sha256 is an error",
       outcome(b.rewrite, R, r_rb, r_next, fetch=lambda u: "<html>"), "ValueError")
 
+# --- casks: one url template, a version line, one checksum per architecture ---------
+G = b.CASKS["redumper-gui"]
+g_rb, g_spec = read("Casks/redumper-gui.rb"), read(G["spec"])
+GV = b.spec_fields(g_spec, G["fields"])["V"]
+g_next = g_spec.replace(f"Version:        {GV}\n", "Version:        9.8.7\n")
+g_renamed = g_rb.replace("Redumper-GUI-macOS-#{arch}.dmg", "Redumper-GUI-mac-#{arch}.dmg")
+g_onesha = g_rb.replace('sha256 arm:   "', 'sha256 "', 1)
+g_noarch = g_rb.replace('  arch arm: "arm64", intel: "x64"\n', "")
+g_twourl = g_rb.replace("  name ", '  url "https://example.org/x.dmg"\n  name ', 1)
+assert len({g_rb, g_renamed, g_onesha, g_noarch, g_twourl}) == 5 and g_next != g_spec, "fixtures did not apply"
+check("cask drift: redumper-gui as committed", b.drift_cask(G, g_rb, g_spec), [])
+check("cask drift: new GUI release -> the version only (the url names it by #{version})",
+      [d.split()[0] for d in b.drift_cask(G, g_rb, g_next)], ["version"])
+check("cask drift: upstream file name changed in the cask -> url", [d.split()[0] for d in
+      b.drift_cask(G, g_renamed, g_spec)], ["url"])
+check("cask parse refuses a single sha256 for two architectures", outcome(b.drift_cask, G, g_onesha, g_spec),
+      "ValueError")
+check("cask parse refuses a missing arch line", outcome(b.drift_cask, G, g_noarch, g_spec), "ValueError")
+check("cask parse refuses a second url", outcome(b.drift_cask, G, g_twourl, g_spec), "ValueError")
+calls.clear()
+g_new = b.rewrite_cask(G, g_rb, g_next, fetch=fake)
+check("cask rewrite: in step afterwards", b.drift_cask(G, g_new, g_next), [])
+check("cask rewrite: downloads both disk images of the new version",
+      sorted(u.split("/download/")[1] for u in calls),
+      ["v9.8.7/Redumper-GUI-macOS-arm64.dmg", "v9.8.7/Redumper-GUI-macOS-x64.dmg"])
+check("cask rewrite: both checksums replaced, nothing else",
+      (g_new.count("ab" * 32), g_new.count("\n"), g_new.replace("ab" * 32, "").count("sha256")),
+      (2, g_rb.count("\n"), 1))
+calls.clear()
+check("cask rewrite: nothing to do downloads nothing", (b.rewrite_cask(G, g_rb, g_spec, fetch=fake) == g_rb, calls),
+      (True, []))
+check("cask rewrite: a fetch that returns no sha256 is an error",
+      outcome(b.rewrite_cask, G, g_rb, g_next, fetch=lambda u: "<html>"), "ValueError")
+
 print(f"\n{failures} of the cases above disagree" if failures else "\nall cases agree")
 sys.exit(1 if failures else 0)

@@ -144,8 +144,29 @@ mech_slice_formula() {
     ' "$1"
 }
 
-# --- Fingerprint one entry: concatenate its fragment sources (spec, formula ->
-# sliced, everything else -> whole) in listed order, sha256.
+# --- Slice a Homebrew cask (macOS). A cask builds nothing and grants nothing
+# either: it puts upstream's own app in place. What it decides is which program
+# lands where and how it is started -- the artifact stanzas (app, binary, ...),
+# the arch mapping, depends_on, any preflight/postflight block. So the slice is
+# the whole cask MINUS what a version bump moves or what only describes it:
+# comments, blank lines, version, sha256 and url (each with its continuation
+# lines), name, desc, homepage and the caveats text. Exclusion, not a list of
+# stanzas, so a stanza added later counts until someone decides it may not.
+# No artifact stanza -> nothing to prove, and mech_hash refuses (below).
+mech_slice_cask() {
+    awk '
+      heredoc { if ($0 ~ "^[[:space:]]*" tag "[[:space:]]*$") heredoc = 0; next }
+      cont    { if ($0 !~ /,[[:space:]]*$/) cont = 0; next }
+      /^[[:space:]]*(#|$)/                                        { next }
+      /^  caveats[[:space:]]+<<[~-]?[A-Z_]+[[:space:]]*$/          { tag = $NF; sub(/^<<[~-]?/, "", tag)
+                                                                     heredoc = 1; next }
+      /^  (version|sha256|url|name|desc|homepage)[[:space:]]/     { if ($0 ~ /,[[:space:]]*$/) cont = 1; next }
+                                                                   { print }
+    ' "$1"
+}
+
+# --- Fingerprint one entry: concatenate its fragment sources (spec, formula,
+# cask -> sliced, everything else -> whole) in listed order, sha256.
 # A file that is gone, or a formula without `def install`, prints MISSING:<file>
 # and returns 1 -- no fingerprint. Until 2026-12-02 the missing file's NAME was
 # hashed instead: verify then said "DRIFT" (red, but naming the wrong cause; the
@@ -160,17 +181,20 @@ mech_hash() {   # $1 = comma-separated repo-relative files
         abs="$REPO/$f"
         [ -f "$abs" ] || { printf 'MISSING:%s\n' "$f"; return 1; }
         case "$f" in
-            *.rb) [ -n "$(mech_slice_formula "$abs")" ] \
-                      || { printf 'MISSING:%s (no def install)\n' "$f"; return 1; } ;;
+            Formula/*.rb) [ -n "$(mech_slice_formula "$abs")" ] \
+                              || { printf 'MISSING:%s (no def install)\n' "$f"; return 1; } ;;
+            Casks/*.rb)   grep -qE '^  (app|binary|pkg|installer|artifact|suite)[[:space:]]' <<< "$(mech_slice_cask "$abs")" \
+                              || { printf 'MISSING:%s (no artifact stanza)\n' "$f"; return 1; } ;;
         esac
     done
     {
         for f in "${arr[@]}"; do
             abs="$REPO/$f"
             case "$f" in
-                *.spec) mech_slice_spec "$abs" ;;
-                *.rb)   mech_slice_formula "$abs" ;;
-                *)      cat "$abs" ;;
+                *.spec)       mech_slice_spec "$abs" ;;
+                Formula/*.rb) mech_slice_formula "$abs" ;;
+                Casks/*.rb)   mech_slice_cask "$abs" ;;
+                *)            cat "$abs" ;;
             esac
         done
     } | sha256sum | cut -c1-16
@@ -369,7 +393,23 @@ while IFS= read -r fm; do
         || { red "  ✗ Formel ohne macOS-Beweiszeile: $rel"; fail=1; }
 done < <(find "$REPO/Formula" -name '*.rb' 2>/dev/null | sort)
 
-grn "  Abdeckung geprüft: udev-Regeln · Fedora %caps() · Debian setcap · openSUSE %set_permissions · Homebrew-Formeln"
+# 6) every Homebrew cask must be referenced by a macOS row. The demand cannot come
+#    from a Linux row as in 5): a GUI has none there, its dumper has one under the
+#    dumper's own name. On macOS that dumper is inside the cask's app -- Redumper
+#    GUI runs the redumper in its own bundle, the build the Linux lanes ship as
+#    redumper-rgui, so that row is redumper-rgui|macos with this cask as its file.
+#    So every cask is asked. One that reaches no drive itself (a front end for
+#    dumpers installed beside it) is named here, with the reason.
+macos_cask_no_drive=""
+while IFS= read -r ck; do
+    t=$(basename "$ck" .rb); rel=${ck#$REPO/}
+    [[ " $macos_cask_no_drive " == *" $t "* ]] && continue
+    data_rows | awk -F'|' -v f="$rel" '$2 == "macos" { n = split($8, a, ","); for (i = 1; i <= n; i++) if (a[i] == f) h = 1 }
+                                       END { exit !h }' \
+        || { red "  ✗ Cask ohne macOS-Beweiszeile: $rel"; fail=1; }
+done < <(find "$REPO/Casks" -name '*.rb' 2>/dev/null | sort)
+
+grn "  Abdeckung geprüft: udev-Regeln · Fedora %caps() · Debian setcap · openSUSE %set_permissions · Homebrew-Formeln und -Casks"
 
 # ------------------------------------------------------- architecture coverage
 # Which architectures do we SHIP, and which have a drive-access proof? Derived,

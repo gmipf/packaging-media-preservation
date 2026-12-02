@@ -196,12 +196,14 @@ See `.packit.yaml` for the per-tool trigger configuration.
 ### macOS
 
 The redumper, DiscImageCreator, MPF, Aaru and consumer-pin watchers rewrite the
-Homebrew formulae in the same commit as the other lanes (`scripts/brew-sync.py`,
-which takes every version from the Fedora spec and downloads each new source for
-its checksum), then run `homebrew.yml` on the result: install from source,
-`brew test` and `brew audit` on macOS 26 (Apple Silicon) and macOS 15 (Intel).
-It also runs weekly, and `scripts/lint.sh` fails whenever a formula names other
-sources than its spec.
+Homebrew formulae, and the Redumper-GUI watcher its cask, in the same commit as
+the other lanes (`scripts/brew-sync.py`, which takes every version from the
+Fedora spec and downloads each new source for its checksum), then run
+`homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
+every formula is installed from source, tested with `brew test` and audited;
+every cask is installed, audited, its dumper started and checked, and removed
+again. It also runs weekly, and `scripts/lint.sh` fails whenever a formula or
+cask names other sources than its spec.
 
 Since late November 2026 GitHub has often had no Apple Silicon runner free. A
 job it finds none for is cancelled after 15 minutes without running a step, and
@@ -302,9 +304,16 @@ build failed on an Intel Mac in October 2026). MPF (`mpf-cli`, `mpf-check`) is
 MPF's own macOS build, repackaged, with `redumper-mpf` (upstream's macOS build at
 MPF's pin) and the tap's DiscImageCreator; its wrappers seed MPF's user config
 with both, because without one MPF writes its config into the keg, where the
-next upgrade drops it. Aaru (`aaru`) is upstream's own macOS build of the v6
-pre-release, repackaged, for image files only: its device layer does not support
-macOS (`aaru device list` fails there, measured on both architectures). On
+next upgrade drops it. Redumper-GUI (`redumper-gui`, a cask) is upstream's own
+app, unchanged. It runs only the redumper inside its bundle, which is the build
+`redumper-rgui` pins on Linux; `homebrew.yml` checks that build against the pin,
+and `depends_on` against the macOS that redumper needs (12; the app itself says
+11). Apple has not notarized the app, and the cask leaves macOS's quarantine on
+it, so its first start has to be allowed once in System Settings with an
+administrator's password (measured on macOS 26.5.2). Aaru (`aaru`) is
+upstream's own macOS build of the v6 pre-release, repackaged, for image
+files only: its device layer does not support macOS
+(`aaru device list` fails there, measured on both architectures). On
 image files it works: on macOS 26.5 (Intel), installed from the tap, it read an
 ISO 9660 and a FAT12 floppy image, listed and extracted their files byte for
 byte, and converted both to AaruFormat with the same checksum. Its
@@ -322,6 +331,7 @@ MPF's GUI, and floppy dumping (no tool reaches a floppy there).
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
 ├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf, aaru)
+├── Casks/                  # Homebrew tap, apps (redumper-gui)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
 ├── opensuse/<tool>/        # OBS lane: openSUSE spec + generated .dsc, debian.tar.gz, _service
@@ -351,7 +361,7 @@ The workflows in `.github/workflows/`:
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
-| `homebrew.yml` | builds and tests every formula on Apple Silicon and Intel |
+| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) |
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A recipe change says what it means for the texts a reader sees.
 
-A commit that changes a recipe (fedora/, opensuse/, ubuntu/, Formula/),
+A commit that changes a recipe (fedora/, opensuse/, ubuntu/, Formula/, Casks/),
 .packit.yaml or a workflow must also change a text -- README.md, CHANGELOG.md,
 anything under docs/ (the live descriptions included, docs/descriptions/), the
 lane READMEs -- or say in its message why none needs it, as a trailer in the
@@ -31,7 +31,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-RECIPE = re.compile(r"(?:fedora|opensuse|ubuntu|Formula)/|\.packit\.yaml$|\.github/workflows/")
+RECIPE = re.compile(r"(?:fedora|opensuse|ubuntu|Formula|Casks)/|\.packit\.yaml$|\.github/workflows/")
 TEXT = re.compile(r"(?:README\.md|CHANGELOG\.md|docs/.+|(?:opensuse|ubuntu)/[^/]+\.md)$")
 TRAILER = "Docs-unchanged"
 MIN_WORDS = 3
@@ -96,7 +96,7 @@ def hints(recipe, root=ROOT):
         parts = p.split("/")
         if parts[0] in ("fedora", "opensuse", "ubuntu") and len(parts) >= 3:
             pkgs.add(parts[1])
-        elif parts[0] == "Formula" and p.endswith(".rb"):
+        elif parts[0] in ("Formula", "Casks") and p.endswith(".rb"):
             pkgs.add(parts[1][:-3])
     texts = {}
     for t in git("ls-files", "-z", root=root).split("\0"):
