@@ -119,6 +119,10 @@ cask "mpf-gui" do
                "sh", "{{staged_path}}/MPF.app"]
   end
 
+  # .NET unpacks MPF's native libraries there, one folder per MPF build
+  # (measured). MPF's config stays: mpf-cli of the formula mpf reads it too.
+  zap trash: "~/.net/MPF"
+
   caveats <<~EOS
     MPF is not notarized by Apple, so macOS refuses to open it at first.
     Allow it once under System Settings > Privacy & Security >

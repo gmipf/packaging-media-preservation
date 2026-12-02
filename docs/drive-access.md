@@ -80,6 +80,13 @@ account, ran through to its end. The app's first start had to be allowed once
 under Privacy & Security > Open Anyway, where macOS asked for an administrator's
 name and password.
 
+The MPF cask was measured on the same Mac and disc, also that day. A dump
+started from MPF's window, from an administrator account, with the settings
+MPF.app writes on its first start, ran redumper-mpf from the tap through to its
+end: it read through `D8`, its four track files are identical to those of the
+Redumper GUI dump, and MPF reported a full match in the redump database. Its
+first start needed Open Anyway as well.
+
 [redumper's README](https://github.com/superg/redumper#macos) advises keeping
 redumper itself out of Desktop, Documents and
 Downloads, where macOS can refuse it the drive with `failed to create service
