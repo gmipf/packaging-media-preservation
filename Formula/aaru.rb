@@ -72,10 +72,12 @@ class Aaru < Formula
     assert_match(/^#{v}\+\h+$/, shell_output("#{bin}/aaru --version"))
 
     # Eight 2048-byte sectors as a raw disc image: Aaru opens it and prints
-    # the checksum of every byte.
+    # the checksum of every byte. Under GitHub Actions (GITHUB_ACTIONS=true)
+    # it colours each word on its own, also without a terminal; plain text
+    # otherwise. Drop the colour codes before comparing.
     image = testpath/"test.iso"
     image.write "aaru" * 4096
-    assert_match "Disc's Sha1: 961018abada9a1f752ec55fcaa2aeacd9b7af189",
-                 shell_output("#{bin}/aaru image checksum #{image}")
+    out = shell_output("#{bin}/aaru image checksum #{image}").gsub(/\e\[[\d;]*m/, "")
+    assert_match "Disc's Sha1: 961018abada9a1f752ec55fcaa2aeacd9b7af189", out
   end
 end
