@@ -118,8 +118,8 @@ At a local desktop session on Linux you need **no sudo and no drive group** to
 dump, measured on real hardware on every distribution: the packages ship the
 udev rules and set `cap_sys_rawio` on the dumping tools for vendor commands such
 as Plextor `D8`. A headless or SSH session has no seat and needs the `cdrom`
-group for optical drives. On macOS, name the drive by its BSD name from
-`diskutil list` and work outside Desktop, Documents and Downloads.
+group for optical drives. On macOS neither sudo nor an administrator account
+is needed; name the drive by its BSD name from `diskutil list`.
 
 Two things look like permission errors and are not: a desktop that auto-mounted
 the disc (`udisksctl unmount -b /dev/sr0` releases it), and Aaru's one-time

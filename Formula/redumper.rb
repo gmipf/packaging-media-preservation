@@ -41,9 +41,9 @@ class Redumper < Formula
     <<~EOS
       Name the drive by its BSD name, as `diskutil list` shows it:
         redumper disc --drive=disk4
-      (not /dev/disk4). No root is needed. macOS refuses drive access to a
-      program working inside Desktop, Documents or Downloads, so dump into
-      another folder.
+      (not /dev/disk4). Neither root nor an administrator account is needed.
+      For "failed to create service plugin interface ... resource shortage",
+      see the macOS section of redumper's README.
     EOS
   end
 

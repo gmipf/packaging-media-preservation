@@ -53,9 +53,8 @@ device on the system, so it is not a safe substitute.
 ## macOS
 
 Name a drive by its BSD name as `diskutil list` shows it, for example
-`redumper disc --drive=disk4`. No sudo and no capability is needed, but macOS
-refuses drive access to a program working inside Desktop, Documents or
-Downloads.
+`redumper disc --drive=disk4`. No sudo, no capability and no administrator
+account is needed.
 
 Measured in October 2026 on macOS 26.5 (Intel), from an administrator account,
 with a Plextor PX-760A and an audio CD: redumper from the tap read it including
@@ -63,9 +62,23 @@ the vendor `D8` read; DiscImageCreator from the tap dumped all seven tracks
 (exit 0) through the same `D8` read, found the drive's +30 sample offset and
 unmounted the disc itself. Its pregap before track 1 (negative LBAs) was not
 readable there, so the combined `(Track all).img` stayed empty; the per-track
-files and the full image are complete. Not measured yet: a standard account.
+files and the full image are complete.
+
+Measured again in December 2026 on macOS 26.5.2 (Intel), from a standard
+account (not an administrator, no root), with the same drive and a mixed-mode
+CD: redumper, redumper-mpf and DiscImageCreator from the tap each reached the
+drive and read through the `D8` command. The test Mac is a virtual machine with
+System Integrity Protection disabled. The logs are in [proofs/](../proofs/).
 Right after a drive appears, macOS may hold it for a few seconds ("Device
 Busy"); try again.
+
+[redumper's README](https://github.com/superg/redumper#macos) advises keeping
+redumper itself out of Desktop, Documents and
+Downloads, where macOS can refuse it the drive with `failed to create service
+plugin interface, MACH ((iokit/common) resource shortage)`. The tap installs it
+outside those folders. Whether dumping *into* one of them is affected is not
+measured: on the test Mac, macOS asked for no folder permission at all, so a
+refusal could not have shown up there.
 
 ## Two things that look like permission errors and are not
 
@@ -92,7 +105,9 @@ so a `redumper` b731→b732 bump does not cry wolf.
 On macOS nothing in a formula grants access, so there the fingerprint covers what
 the formula does decide: its `def install`, which builds or unpacks the program
 that reaches the drive and writes its launcher. A version bump keeps such a proof;
-a changed build or launcher voids it. Every formula of a tool that has Linux lines
+a changed build or launcher voids it. Its red half is the same command, from the
+same account, while a second instance holds the drive: it has to fail visibly.
+Every formula of a tool that has Linux lines
 needs a macOS line. The exception is `aaru`, which has no macOS device layer; its
 formula test fails on the day that changes.
 

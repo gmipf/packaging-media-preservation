@@ -1,0 +1,71 @@
+proof: redumper | macos | vendor-iokit
+date: 2026-12-02
+lane/VM: test-macos, macOS 26.5.2 (25F84), Intel x86_64 (VM model MacPro7,1),
+         Formula/redumper.rb from this tap; its `def install` is the one this
+         ledger line fingerprints.
+         System Integrity Protection is DISABLED on this VM (`csrutil status`).
+account: proofstd, uid 502, a STANDARD account:
+         `dseditgroup -o checkmember -m proofstd admin`
+           -> "proofstd is NOT a member of admin"
+         groups: staff everyone localaccounts _lpoperator com.apple.sharepoint.group.1
+start:   over ssh, `sudo -u proofstd -H bash /Users/Shared/proof-macos.sh disk8 45`.
+         sudo only switches the account: the script and every dumper it started
+         ran as uid 502, without root (the image files below belong to
+         proofstd:staff).
+drive:   PLEXTOR DVDR PX-760A 1.07 (USB, passed through to the VM) -> BSD name
+         disk8; mixed-mode CD-ROM, 4 tracks (data, audio, audio, data),
+         342905 blocks
+mechanism: none in the recipe. IOKit hands an optical drive to a plain user
+         (SCSITask device interface), without root, a capability or a group.
+         What the formula decides is which program reaches the drive and how it
+         is started, so `def install` is fingerprinted.
+method:  before each run the script waits until the drive shows its disc and no
+         dumper runs, then 10 s more; every run is stopped by SIGINT after 45 s.
+
+--- delivery (as installed from the tap, never hand-touched) ---
+$ command -v redumper -> /usr/local/bin/redumper
+    exec "/usr/local/Cellar/redumper/777/libexec/bin/redumper" "$@"
+first stdout line of the run below: redumper (build: b777)
+
+--- GREEN (ordinary folder, standard account): the D8 vendor read reaches the drive ---
+$ cd /Users/proofstd/proof-redumper
+$ redumper disc --verbose --drive=disk8 --image-path=. --image-name=t
+  inquiry: PLEXTOR - DVDR PX-760A (revision level: 1.07, vendor specific: 08/18/07 15:10)
+  configuration: PLEXTOR (read offset: +30, C2 shift: 295, pre-gap start: -75,
+                 read method: D8, sector order: DATA_C2_SUB)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # lead-in start via D8
+  ... full lead-in -75..-1 read (75 distinct negative LBAs), 0 SCSI errors ...
+- [  1%] LBA:   5443/342905, errors: { SCSIs: 0, C2s: 0, Q: 6 }
+[LBA:   5444] forced stop                                  # the SIGINT after 45 s
+media errors: SCSI: 0 samples, C2: 0 samples, Q: 6
+rc=130 (stopped by the SIGINT)
+files, owner proofstd:staff: t.scram 118996968 B, t.state 29749242 B,
+  t.subcode 4857024 B, t.log, t.toc, t.fulltoc
+counters over the whole run: distinct negative-LBA (D8 lead-in) reads = 75,
+  lines with "SCSIs: [1-9]" = 0
+
+--- RED (counter-check: the identical command while a second instance holds the drive) ---
+holder, started first in /Users/proofstd/proof-redumper-holder, same account:
+  /usr/local/Cellar/redumper/777/libexec/bin/redumper disc --verbose --drive=disk8 --image-path=. --image-name=t
+  configuration: PLEXTOR (... read method: D8 ...)
+  - [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # holder reading
+$ cd /Users/proofstd/proof-redumper-red
+$ redumper disc --verbose --drive=disk8 --image-path=. --image-name=t
+error: failed to unmount drive, status: unknown status (0xf8da0003)
+rc=255 ; that line is the whole output (68 bytes): no inquiry, no D8 line,
+  no image file
+holder stopped by SIGINT afterwards: rc=130
+
+VERDICT: PROVEN for a standard (non-admin) account. Installed from the tap,
+redumper b777 running as uid 502 without root reached the drive and read the
+lead-in through the Plextor vendor D8 command (LBA -75..-1, 0 SCSI errors).
+There is no permission in the recipe to take away, so the RED half is not an A/B
+of a mechanism: it is the same command and account at a moment the drive is not
+available, and it fails visibly (rc 255, no D8 line). The GREEN observation
+could therefore have failed.
+Limits: the Mac is a VM with System Integrity Protection DISABLED, and the
+script was started from an ssh session (on this VM sshd holds Full Disk Access).
+What this proves is the account: standard, no root. It does not cover the
+privacy-controlled folders (Desktop, Documents, Downloads): on this VM macOS
+asked for no folder permission at all, even from Terminal.app, so a run there
+could not have failed for that reason and was not counted.

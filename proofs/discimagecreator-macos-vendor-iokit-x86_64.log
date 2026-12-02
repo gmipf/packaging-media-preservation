@@ -1,0 +1,78 @@
+proof: discimagecreator | macos | vendor-iokit
+date: 2026-12-02
+lane/VM: test-macos, macOS 26.5.2 (25F84), Intel x86_64 (VM model MacPro7,1),
+         Formula/discimagecreator.rb from this tap (20261119133512.6b755f83,
+         built from source by the formula); its `def install` is the one this
+         ledger line fingerprints.
+         System Integrity Protection is DISABLED on this VM (`csrutil status`).
+account: proofstd, uid 502, a STANDARD account:
+         `dseditgroup -o checkmember -m proofstd admin`
+           -> "proofstd is NOT a member of admin"
+         groups: staff everyone localaccounts _lpoperator com.apple.sharepoint.group.1
+start:   over ssh, `sudo -u proofstd -H bash /Users/Shared/proof-macos.sh disk8 45`.
+         sudo only switches the account: the script and every dumper it started
+         ran as uid 502, without root (the files below belong to proofstd:staff).
+drive:   PLEXTOR DVDR PX-760A 1.07 (USB, passed through to the VM) -> BSD name
+         disk8; mixed-mode CD-ROM, 4 tracks (data, audio, audio, data),
+         342905 blocks
+mechanism: none in the recipe. IOKit hands an optical drive to a plain user
+         (SCSITask device interface), without root, a capability or a group.
+         What the formula decides is which program reaches the drive and how it
+         is started, so `def install` is fingerprinted.
+method:  before each run the script waits until the drive shows its disc and no
+         dumper runs, then 10 s more; every run is stopped by SIGINT after 45 s.
+
+--- delivery (as installed from the tap, never hand-touched) ---
+$ command -v discimagecreator -> /usr/local/bin/discimagecreator
+    exec "/usr/local/opt/discimagecreator/libexec/DiscImageCreator.out" "$@"
+banner of the run below: AppVersion [...] AnsiBuild, 20261202T150247
+  (the time stamp of the formula's own build that day)
+
+--- GREEN (ordinary folder, standard account): the D8 vendor read reaches the drive ---
+$ cd /Users/proofstd/proof-dic
+$ discimagecreator cd disk8 t.bin 8
+This drive (DVDR   PX-760A   1.07 08/18/07  15:10     ) supports [OpCode: 0xd8, SubCode: 0]
+  ... SubCode: 1 / 2 / 8                       # Plextor D8 detected
+Checking Pregap sync, msf, mode (LBA) -10000
+  ... (LBA) -4673                              # still reading at the SIGINT after 45 s
+rc=130 (stopped by the SIGINT)
+t_disc.txt, written during the run -- data read through D8:
+  ========== OpCode[0xd8]: SubCode[2]: Track[01..04]: Check CD+G ==========
+  ========== OpCode[0xd8]: SubCode[0]: Check Drive + CD offset ==========
+         Combined Offset(Byte)     32, (Samples)     8
+    -   Drive Offset(Byte)    120, (Samples)    30
+  ========== OpCode[0xd8]: SubCode[2]: Check Drive + CD offset ==========
+    LBA[000000, 0000000]: Sub Channel  Q 41 01 01 00 00 00 00 00 02 00 28 32
+  ========== OpCode[0xd8]: SubCode[8]: Check Drive + CD offset ==========
+files, owner proofstd:staff: t_disc.txt, t_drive.txt, t_mainInfo.txt, t.toc, ...
+counters over the whole output: "GetLastError" = 0, "Operation not permitted" = 0,
+  "doesn't support" = 0
+
+--- RED (counter-check: the identical command while a second instance holds the drive) ---
+holder, started first in /Users/proofstd/proof-dic-holder, same account:
+  /usr/local/opt/discimagecreator/libexec/DiscImageCreator.out cd disk8 t.bin 8
+  This drive (DVDR   PX-760A   1.07 08/18/07  15:10     ) supports [OpCode: 0xd8, SubCode: 0]
+  ... SubCode: 1 / 2 / 8                       # holder reading
+$ cd /Users/proofstd/proof-dic-red
+$ discimagecreator cd disk8 t.bin 8
+Not found the drive: disk8
+Available drive:
+	(no disc) PLEXTOR DVDR   PX-760A
+[F:GetHandle][L:63] GetLastError: 0, Undefined error: 0
+rc=1 ; no OpCode line, no t_disc.txt
+holder stopped by SIGINT afterwards: rc=130
+
+VERDICT: PROVEN for a standard (non-admin) account. Installed from the tap,
+DiscImageCreator running as uid 502 without root found the drive, detected the
+Plextor vendor D8 command and read through it (the OpCode[0xd8] sections of
+t_disc.txt: subchannel data and the drive's +30 sample offset).
+There is no permission in the recipe to take away, so the RED half is not an A/B
+of a mechanism: it is the same command and account at a moment the drive is not
+available, and it fails visibly (rc 1, "Not found the drive"). The GREEN
+observation could therefore have failed.
+Limits: the Mac is a VM with System Integrity Protection DISABLED, and the
+script was started from an ssh session (on this VM sshd holds Full Disk Access).
+What this proves is the account: standard, no root. It does not cover the
+privacy-controlled folders (Desktop, Documents, Downloads): on this VM macOS
+asked for no folder permission at all, even from Terminal.app, so a run there
+could not have failed for that reason and was not counted.
