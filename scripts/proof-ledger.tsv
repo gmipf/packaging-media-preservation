@@ -100,6 +100,16 @@
 # capability stays in the package: removing it on optical evidence alone would
 # break a path nobody has tested.
 #
+# THE macos ROWS (since 2026-12-02): `vendor-iokit`. On macOS nothing in the recipe
+# grants drive access -- IOKit hands an optical drive to a plain user, without
+# root, a capability or a group -- so there is no mechanism file. What the formula
+# does decide is which program reaches the drive and how it is started, so
+# mech_files is the formula and proof-status.sh hashes its `def install` method:
+# a version bump keeps the proof, a changed build or launcher voids it. The RED
+# half cannot be "take the mechanism away" here; it is the same command, same
+# account, run where macOS refuses the drive. aaru has no row: its macOS build has
+# no device layer (see the coverage check in proof-status.sh).
+#
 tool|lane|arch|property|date|mech_hash|evidence|mech_files
 aaru|fedora|x86_64|vendor-cap|2026-07-15|b999c8ae1138c9f5|log:proofs/aaru-fedora-vendor-cap-x86_64.log|fedora/aaru/aaru.spec
 aaru5|fedora|x86_64|vendor-cap|-|-|not-yet|fedora/aaru5/aaru5.spec
@@ -128,3 +138,6 @@ redumper-mpf|opensuse|x86_64|vendor-cap|2026-07-17|5e9f878ba666f767|log:proofs/r
 aaru|opensuse|x86_64|node-floppy|2026-07-15|e6a316029155c287|log:proofs/aaru-opensuse-node-floppy-x86_64.log|opensuse/aaru/70-aaru-floppy.rules,opensuse/aaru/aaru.spec
 aaru5|opensuse|x86_64|node-floppy|2026-07-15|b33098b557096e98|log:proofs/aaru5-opensuse-node-floppy-x86_64.log|opensuse/aaru5/70-aaru5-floppy.rules,opensuse/aaru5/aaru5.spec
 discimagecreator|opensuse|x86_64|node-floppy|-|-|not-yet|opensuse/discimagecreator/70-discimagecreator-floppy.rules,opensuse/discimagecreator/discimagecreator.spec
+redumper|macos|x86_64|vendor-iokit|-|-|not-yet|Formula/redumper.rb
+redumper-mpf|macos|x86_64|vendor-iokit|-|-|not-yet|Formula/redumper-mpf.rb
+discimagecreator|macos|x86_64|vendor-iokit|-|-|not-yet|Formula/discimagecreator.rb

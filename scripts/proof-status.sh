@@ -128,17 +128,48 @@ mech_slice_spec() {
     printf '%s\n' "$slice"
 }
 
-# --- Fingerprint one entry: concatenate its fragment sources (spec -> sliced,
-# everything else -> whole) in listed order, sha256. Missing file -> loud MISS.
+# --- Slice a Homebrew formula (macOS). Nothing in it GRANTS drive access: macOS
+# lets a plain user reach an optical drive through IOKit (SCSITask), without
+# root, a capability or a group. What the formula does decide is WHICH program
+# reaches the drive and how it is started -- `def install` unpacks or builds it
+# and writes the launcher -- so that method is the slice. Its comments and blank
+# lines are left out, so rewording one does not cry wolf; url, sha256 and version
+# sit outside it, so a version bump does not either (the same keying as above).
+# No `def install` -> nothing printed, and mech_hash refuses (below).
+mech_slice_formula() {
+    awk '
+      /^  def install$/                      { on=1 }
+      on && $0 !~ /^[[:space:]]*(#|$)/       { print }
+      on && /^  end$/                        { exit }
+    ' "$1"
+}
+
+# --- Fingerprint one entry: concatenate its fragment sources (spec, formula ->
+# sliced, everything else -> whole) in listed order, sha256.
+# A file that is gone, or a formula without `def install`, prints MISSING:<file>
+# and returns 1 -- no fingerprint. Until 2026-12-02 the missing file's NAME was
+# hashed instead: verify then said "DRIFT" (red, but naming the wrong cause; the
+# "Mechanismus-Datei fehlt" branch could never fire), and --refresh stamped that
+# hash into the ledger, after which the row read "bewiesen & frisch" for a file
+# that did not exist (measured in a throwaway copy). The check comes first and the
+# hashing is unchanged, so every recorded fingerprint stays byte-identical.
 mech_hash() {   # $1 = comma-separated repo-relative files
     local files="$1" f abs
+    IFS=',' read -ra arr <<< "$files"
+    for f in "${arr[@]}"; do
+        abs="$REPO/$f"
+        [ -f "$abs" ] || { printf 'MISSING:%s\n' "$f"; return 1; }
+        case "$f" in
+            *.rb) [ -n "$(mech_slice_formula "$abs")" ] \
+                      || { printf 'MISSING:%s (no def install)\n' "$f"; return 1; } ;;
+        esac
+    done
     {
-        IFS=',' read -ra arr <<< "$files"
         for f in "${arr[@]}"; do
             abs="$REPO/$f"
-            if [ ! -f "$abs" ]; then printf 'MISSING-FILE:%s\n' "$f"; continue; fi
             case "$f" in
                 *.spec) mech_slice_spec "$abs" ;;
+                *.rb)   mech_slice_formula "$abs" ;;
                 *)      cat "$abs" ;;
             esac
         done
@@ -160,7 +191,13 @@ if [ "${1:-}" = "--refresh" ]; then
         # Only compute for a freshly-proven row (mech_hash=AUTO). Leave not-yet
         # rows ('-') and already-recorded proofs untouched -- we do NOT silently
         # re-baseline a standing proof, that would hide the very drift we watch for.
-        if [ "$oldhash" = "AUTO" ]; then h=$(mech_hash "$files"); else h="$oldhash"; fi
+        if [ "$oldhash" = "AUTO" ]; then
+            if ! h=$(mech_hash "$files"); then
+                rm -f "$tmp"
+                red "  ✗ $tool/$lane/$arch/$prop — ${h#MISSING:} fehlt: nichts gestempelt, Ledger unverändert."
+                exit 1
+            fi
+        else h="$oldhash"; fi
         printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$tool" "$lane" "$arch" "$prop" "$date" "$h" "$ev" "$files" >> "$tmp"
     done < "$LEDGER"
     mv "$tmp" "$LEDGER"
@@ -255,9 +292,8 @@ while IFS='|' read -r tool lane arch prop date hash ev files; do
         fi
     fi
 
-    live=$(mech_hash "$files")
-    if [[ "$live" == MISSING-FILE:* ]] || printf '%s' "$live" | grep -q MISSING; then
-        red "  ✗ $tag — Mechanismus-Datei fehlt: $files"; fail=1; continue
+    if ! live=$(mech_hash "$files"); then
+        red "  ✗ $tag — Mechanismus-Datei fehlt: ${live#MISSING:}"; fail=1; continue
     fi
     if [ "$hash" = "AUTO" ]; then
         ylw "  ? $tag — als bewiesen markiert, aber mech_hash=AUTO -> --refresh"; fail=1; continue
@@ -313,7 +349,27 @@ while IFS= read -r s; do
     fi
 done < <(find "$REPO/opensuse" -name '*.spec' | sort)
 
-grn "  Abdeckung geprüft: udev-Regeln · Fedora %caps() · Debian setcap · openSUSE %set_permissions"
+# 5) every Homebrew formula of a tool that reaches drives on Linux (the tool has a
+#    Linux row here) must be referenced by a macOS row. A formula holds no access
+#    mechanism to search for (see mech_slice_formula), so the demand comes from the
+#    tool: a dumper on Linux is a dumper on macOS. mpf, a front end, has no Linux
+#    row and is not asked for a macOS one either -- the same policy as on Linux.
+#    aaru is the one exception: its macOS build has no device layer ("Platform
+#    MacOSX not yet supported", measured 2026-12-02 on both architectures), so the
+#    formula ships an image tool and there is no drive access to prove. Its test in
+#    Formula/aaru.rb fails the day that changes, and then this exemption goes.
+macos_no_drive="aaru"
+linux_tools=$(data_rows | awk -F'|' '$2 != "macos" { print $1 }' | sort -u)
+while IFS= read -r fm; do
+    t=$(basename "$fm" .rb); rel=${fm#$REPO/}
+    [[ $'\n'"$linux_tools"$'\n' == *$'\n'"$t"$'\n'* ]] || continue
+    [ "$t" = "$macos_no_drive" ] && continue
+    data_rows | awk -F'|' -v f="$rel" '$2 == "macos" { n = split($8, a, ","); for (i = 1; i <= n; i++) if (a[i] == f) h = 1 }
+                                       END { exit !h }' \
+        || { red "  ✗ Formel ohne macOS-Beweiszeile: $rel"; fail=1; }
+done < <(find "$REPO/Formula" -name '*.rb' 2>/dev/null | sort)
+
+grn "  Abdeckung geprüft: udev-Regeln · Fedora %caps() · Debian setcap · openSUSE %set_permissions · Homebrew-Formeln"
 
 # ------------------------------------------------------- architecture coverage
 # Which architectures do we SHIP, and which have a drive-access proof? Derived,

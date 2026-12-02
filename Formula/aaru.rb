@@ -79,5 +79,13 @@ class Aaru < Formula
     image.write "aaru" * 4096
     out = shell_output("#{bin}/aaru image checksum #{image}").gsub(/\e\[[\d;]*m/, "")
     assert_match "Disc's Sha1: 961018abada9a1f752ec55fcaa2aeacd9b7af189", out
+
+    # Aaru has no device layer on macOS: `device list` stops with "Platform
+    # MacOSX not yet supported", exit code 12 (6.0.0-beta.3, both
+    # architectures, 2026-12-01). The day this fails, Aaru reaches drives
+    # here, and the caveats, the README and the aaru exemption in
+    # scripts/proof-status.sh have to follow. The message may be wrapped.
+    out = shell_output("#{bin}/aaru device list 2>&1", 12).gsub(/\e\[[\d;]*m/, "")
+    assert_match "Platform MacOSX not yet supported", out.gsub(/\s+/, " ")
   end
 end

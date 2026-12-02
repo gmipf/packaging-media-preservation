@@ -89,6 +89,13 @@ fingerprint from the live tree and shouts when it moved: touch the scriptlet and
 the proof is declared stale. It is keyed on the **mechanism**, never the version,
 so a `redumper` b731→b732 bump does not cry wolf.
 
+On macOS nothing in a formula grants access, so there the fingerprint covers what
+the formula does decide: its `def install`, which builds or unpacks the program
+that reaches the drive and writes its launcher. A version bump keeps such a proof;
+a changed build or launcher voids it. Every formula of a tool that has Linux lines
+needs a macOS line. The exception is `aaru`, which has no macOS device layer; its
+formula test fails on the day that changes.
+
 **Install the hook once per clone** — otherwise the ledger is a script somebody
 has to remember to run, which is the failure mode it exists to remove:
 
