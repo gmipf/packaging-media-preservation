@@ -132,8 +132,8 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   the zips only once MPF's own "Build and Test" run for exactly that
   commit has succeeded, and only if every zip was uploaded during that
   run and matches the sha256 GitHub lists for it (`scripts/mpf-pins.py`).
-  The four macOS zips of mpf-cli and mpf-check are taken under the same
-  checks; a build without them is not taken at all (see macOS below).
+  The six macOS zips of mpf-cli, mpf-check and the GUI are taken under
+  the same checks; a build without them is not taken at all (see macOS below).
   It writes each Linux sha256 into both specs and `debian/rules`, and every
   build checks the zips against it before unpacking: a zip MPF uploaded
   later fails the build instead of shipping under the old version. So

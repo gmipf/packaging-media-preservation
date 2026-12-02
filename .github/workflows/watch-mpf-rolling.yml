@@ -161,10 +161,11 @@ jobs:
 
           # Take the six Linux zips only from MPF's own run for exactly this
           # commit, and pin each by sha256 in all three recipes, together with
-          # the four macOS zips of mpf-cli and mpf-check under the same checks
-          # (mirrored below for the Homebrew formula; scripts/mpf-pins.py; its
-          # header has the measurement). MPF moves the rolling tag BEFORE it
-          # uploads, so for some minutes the tag names a commit whose zips are not
+          # the six macOS zips of mpf-cli, mpf-check and the GUI under the same
+          # checks (mirrored below for the Homebrew formula and the mpf-gui cask;
+          # scripts/mpf-pins.py; its header has the measurement). MPF moves the
+          # rolling tag BEFORE it uploads, so for some minutes the tag names a
+          # commit whose zips are not
           # there yet; and every later rebuild fetches whatever is there then. The
           # script waits for MPF's run to succeed, checks that each zip was
           # uploaded while that run ran and matches the digest GitHub lists, and
@@ -261,7 +262,7 @@ jobs:
 
           # macOS lane. MPF's own URL for a zip serves whatever MPF built last, so
           # Formula/mpf.rb names copies in a release of this repository instead,
-          # tag mpf-osx-<mpfsnap>. Copy the four macOS zips `take` checked there
+          # tag mpf-osx-<mpfsnap>. Copy the six macOS zips `take` checked there
           # (byte for byte; a file already there with other bytes is never
           # replaced, and stops this run), then let brew-sync point the formula at
           # them and download each for its sha256. Both BEFORE the commit: a
@@ -326,9 +327,9 @@ jobs:
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
 
-      # The mirror keeps the newest mpf-osx-* releases (and whichever one
-      # Formula/mpf.rb names); a Mac whose tap is older than that is updated by
-      # Homebrew itself before it installs. After the push, so a failed prune
+      # The mirror keeps the newest mpf-osx-* releases (and whichever one a
+      # formula or cask of the tap names); a Mac whose tap is older than that
+      # is updated by Homebrew itself before it installs. After the push, so a failed prune
       # never holds back a bump: red here, and the next bump prunes again.
       - name: Prune old macOS mirror releases
         if: steps.sync.outputs.changed == 'true'

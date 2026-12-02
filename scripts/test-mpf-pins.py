@@ -55,8 +55,11 @@ def zip_with(member, payload):
 CONTENT = {k: b"zip:" + p.asset(*k, NET, CFG).encode() for k in p.KEYS}
 CONTENT[p.DEB_BINARY] = zip_with("MPF.Check", b"the MPF.Check binary")
 BINARY_SHA = hashlib.sha256(b"the MPF.Check binary").hexdigest()
-# The four macOS zips: taken with the Linux ones, pinned nowhere, mirrored.
+# The six macOS zips: taken with the Linux ones, pinned nowhere, mirrored.
 OSX = {p.osx_asset(*k, NET, CFG): b"osx:" + p.osx_asset(*k, NET, CFG).encode() for k in p.OSX_KEYS}
+check("the macOS zips: Check and CLI (Formula/mpf.rb), Avalonia (Casks/mpf-gui.rb), both arches",
+      sorted(OSX), sorted(f"MPF.{t}_{NET}_osx-{r}_{CFG}.zip" for t in ("Avalonia", "CLI", "Check")
+                          for r in ("arm64", "x64")))
 
 
 def sha(b):
@@ -171,7 +174,7 @@ check("check: spec macro set twice -> 1",
 check("take: run done, zips uploaded during it -> pins written", run_take(FakeGitHub()), (0, True, True, []))
 g = FakeGitHub()
 run_take(g)
-check("take: downloads the six Linux and the four macOS zips", g.downloads, 10)
+check("take: downloads the six Linux and the six macOS zips", g.downloads, 12)
 
 g = FakeGitHub()
 g.run_list[0].update(status="in_progress", conclusion=None, run_started_at="2026-11-17T20:30:00Z")
@@ -228,6 +231,9 @@ cli_osx = p.osx_asset("CLI", "arm64", NET, CFG)
 g = FakeGitHub()
 del g.assets[osx_i[cli_osx]]
 check("take: a macOS zip missing -> refused, Linux pins not written either", run_take(g)[:2], (p.REFUSED, False))
+g = FakeGitHub()
+del g.assets[osx_i[p.osx_asset("Avalonia", "x64", NET, CFG)]]
+check("take: the macOS GUI zip missing -> refused", run_take(g)[:2], (p.REFUSED, False))
 g = FakeGitHub()
 g.assets[osx_i[cli_osx]]["updated_at"] = "2026-11-16T20:08:00Z"
 check("take: a macOS zip from before the run -> refused", run_take(g)[:2], (p.REFUSED, False))
@@ -403,16 +409,20 @@ def full_release(rel_id=1, tag=TAG, data=None):
 
 
 m = FakeMirror()
-check("mirror: no release yet -> made, four uploads, 0", (run_mirror(m), [c[0] for c in m.calls]),
-      (0, ["create"] + ["upload"] * 4))
+check("mirror: no release yet -> made, six uploads, 0", (run_mirror(m), [c[0] for c in m.calls]),
+      (0, ["create"] + ["upload"] * 6))
 check("mirror: ... the tag is mpf-osx-<mpfsnap of the spec>", m.rels[0]["tag_name"], TAG)
 m = FakeMirror([full_release()])
-check("mirror: release already holds the four -> 0, nothing written", (run_mirror(m), m.calls), (0, []))
+check("mirror: release already holds the six -> 0, nothing written", (run_mirror(m), m.calls), (0, []))
 half = full_release()
 del half["assets"][1:]
 m = FakeMirror([half])
-check("mirror: an earlier run died after one upload -> the other three uploaded, 0",
-      (run_mirror(m), [c[0] for c in m.calls]), (0, ["upload"] * 3))
+check("mirror: an earlier run died after one upload -> the other five uploaded, 0",
+      (run_mirror(m), [c[0] for c in m.calls]), (0, ["upload"] * 5))
+m = FakeMirror([full_release(data={n: b for n, b in OSX.items() if "Avalonia" not in n})])
+check("mirror: a release from before the GUI zips -> the two added, 0",
+      (run_mirror(m), sorted(c[1] for c in m.calls)),
+      (0, sorted(p.osx_asset("Avalonia", r, NET, CFG) for r in p.RIDS)))
 broken = full_release()
 broken["assets"][2]["state"] = "starter"
 m = FakeMirror([broken])
@@ -440,20 +450,29 @@ check("mirror: spec names no mpfsnap -> refused",
 
 
 # --- prune: the oldest copies go, the newest and the formula's stay -------------------------
-def run_prune(m, formula_tag, keep=3):
+def run_prune(m, formula_tag, keep=3, casks=None, formula=True):
+    """prune() on a scratch tap: Formula/mpf.rb naming formula_tag, plus Casks/<name>.rb = text."""
     root = scratch()
     try:
+        (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
         if formula_tag is not None:
-            (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
             (root / p.FORMULA).write_text(
                 f'  url "https://github.com/{p.OWN}/releases/download/{formula_tag}/{cli_osx}"\n')
-        else:
-            (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
+        elif formula:
             (root / p.FORMULA).write_text("class Mpf < Formula\nend\n")
+        for name, text in (casks or {}).items():
+            (root / "Casks").mkdir(exist_ok=True)
+            (root / "Casks" / name).write_text(text)
         with contextlib.redirect_stdout(io.StringIO()):
             return p.prune(m, root, keep=keep)
     finally:
         shutil.rmtree(root)
+
+
+def gui_cask(tag, template=p.MIRROR_TEMPLATE):
+    """The url and version lines of a cask that names the copy `tag` through its version."""
+    return (f'  version "3.12.0,{tag.removeprefix("mpf-osx-")}"\n'
+            f'  url "https://github.com/{p.OWN}{template}MPF.Avalonia_{NET}_osx-#{{arch}}_{CFG}.zip"\n')
 
 
 tags = [f"mpf-osx-2026111{d}000000.0123abc{d}" for d in range(6)]
@@ -469,6 +488,25 @@ m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tag
 check("prune: fewer than keep -> nothing deleted", (run_prune(m, tags[1]), m.calls), (0, []))
 m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
 check("prune: formula names no copy -> refused, nothing deleted", (run_prune(m, None), m.calls), (p.REFUSED, []))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: no formula at all -> refused, nothing deleted",
+      (run_prune(m, None, formula=False, casks={"mpf-gui.rb": gui_cask(tags[-1])}), m.calls), (p.REFUSED, []))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: the GUI cask still names an old copy through its version -> that one stays too",
+      (run_prune(m, tags[1], casks={"mpf-gui.rb": gui_cask(tags[0])}), sorted(c[1] for c in m.calls)),
+      (0, [tags[2]]))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: a cask that names no copy (redumper-gui) -> ignored",
+      (run_prune(m, tags[1], casks={"redumper-gui.rb": '  url "https://example.invalid/#{version}.dmg"\n'}),
+       sorted(c[1] for c in m.calls)), (0, [tags[0], tags[2]]))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: a cask names a copy through another template -> refused, nothing deleted",
+      (run_prune(m, tags[1], casks={"mpf-gui.rb": gui_cask(tags[0], "/releases/download/mpf-osx-#{version.csv.last}/")}),
+       m.calls), (p.REFUSED, []))
+m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tags)])
+check("prune: the GUI cask's version has no snapshot -> refused, nothing deleted",
+      (run_prune(m, tags[1], casks={"mpf-gui.rb": gui_cask(tags[0]).replace(",2026", ".2026")}), m.calls),
+      (p.REFUSED, []))
 
 print(f"\n{failures} failure(s)")
 sys.exit(1 if failures else 0)

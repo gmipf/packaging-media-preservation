@@ -30,8 +30,8 @@ fails the build instead of shipping under the wrong version.
       digest; watch-mpf-rolling has something to take or to report · 1 cannot
       tell (GitHub unreadable, the recipes inconsistent).
   mpf-pins.py take <sha> <net> <cfg> <dir>
-      take the zips of MPF commit <sha>, the six Linux ones and the four macOS
-      ones of mpf-cli and mpf-check: only once MPF's "Build and Test" run for
+      take the zips of MPF commit <sha>, the six Linux ones and the six macOS
+      ones of mpf-cli, mpf-check and the GUI: only once MPF's "Build and Test" run for
       that commit has completed with success, and only if every zip was
       uploaded while that run ran. Downloads them into <dir>, checks each
       against the sha256 digest GitHub lists, measures which glibc the bundled
@@ -42,24 +42,27 @@ fails the build instead of shipping under the wrong version.
       going, or the tag moved while this read the release · 1 refused, nothing
       written · 2 usage.
   mpf-pins.py mirror <dir>
-      copy the four macOS zips `take` left in <dir> to this repository's
+      copy the six macOS zips `take` left in <dir> to this repository's
       release mpf-osx-<mpfsnap> (mpfsnap, mpfnet and mpfcfg from the Fedora
-      spec, so run it after the spec is bumped). Formula/mpf.rb names these
-      copies: MPF's own URL serves whatever MPF built last, so a checksum on it
-      breaks with every MPF build. A file missing from the release (an earlier
-      run died) is uploaded; one that is there with other bytes is never
-      replaced. 0 the release holds exactly these four files · 1 refused.
+      spec, so run it after the spec is bumped). Formula/mpf.rb and
+      Casks/mpf-gui.rb name these copies: MPF's own URL serves whatever MPF
+      built last, so a checksum on it breaks with every MPF build. A file
+      missing from the release (an earlier run died, or the release is older
+      than the GUI zips in it) is uploaded; one that is there with other bytes
+      is never replaced. 0 the release holds exactly these six files · 1 refused.
   mpf-pins.py prune
       delete the oldest mpf-osx-* releases, keeping the newest {keep} and every
-      one Formula/mpf.rb names. 0 done · 1 refused, nothing deleted.
+      one a formula or cask of this tap names. 0 done · 1 refused, nothing
+      deleted.
 
 Debian carries one pin the specs do not. MPF.Check for linux-x64 is the .orig
 tarball there, so dpkg-source has unpacked it before debian/rules runs and the
 zip itself is not in the tree: debian/rules checks the MPF.Check binary from it
 instead (MPF_SHA256_Check_x64_binary).
 
-The macOS zips are not pinned in a recipe: Formula/mpf.rb names this
-repository's copies, and scripts/brew-sync.py writes their sha256 there.
+The macOS zips are not pinned in a recipe: Formula/mpf.rb and Casks/mpf-gui.rb
+name this repository's copies, and scripts/brew-sync.py writes their sha256
+there.
 """
 import hashlib
 import json
@@ -94,11 +97,15 @@ KEYS = [(t, r) for t, _, _ in TOOLS for r in RIDS]
 SPEC_KEY = {t: k for t, k, _ in TOOLS}
 BUNDLE = {t: b for t, _, b in TOOLS}
 DEB_BINARY = ("Check", "x64")  # in Debian the .orig tarball: pinned by its binary
-# The macOS zips the Homebrew formula installs (no GUI in the tap).
-OSX_KEYS = [(t, r) for t in ("Check", "CLI") for r in RIDS]
+# The macOS zips the tap installs: Check and CLI in Formula/mpf.rb, Avalonia in Casks/mpf-gui.rb.
+OSX_KEYS = [(t, r) for t, _, _ in TOOLS for r in RIDS]
 OWN = "gmipf/packaging-media-preservation"
 FORMULA = "Formula/mpf.rb"
 MIRROR_RE = re.compile(r"mpf-osx-[0-9]{14}\.[0-9a-f]{8}")
+# A cask cannot name the release literally (`brew audit` wants the version in its url), so it
+# names it through its version "<mpfver>,<mpfsnap>"; prune reads that form and no other.
+MIRROR_TEMPLATE = "/releases/download/mpf-osx-#{version.csv.second}/"
+CASK_SNAP_RE = re.compile(r'^[ \t]*version "[^",]+,([0-9]{14}\.[0-9a-f]{8})"[ \t]*$', re.M)
 MIRROR_KEEP = 10
 SNAP_RE = re.compile(r"^%global[ \t]+mpfsnap[ \t]+([0-9]{14}\.[0-9a-f]{8})[ \t]*$", re.M)
 
@@ -449,7 +456,7 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
 
     write(root, {k: want[linux[k]][1] for k in KEYS},
           member_sha(outdir / linux[DEB_BINARY], BUNDLE[DEB_BINARY[0]]))
-    print(f"Pinned the six Linux zips of MPF {short} and took its four macOS zips (run {url}); "
+    print(f"Pinned the six Linux zips of MPF {short} and took its six macOS zips (run {url}); "
           f"libGrindCore needs glibc 2.{top}.")
     if top < guard:
         todo = (f"remove the MPF-GLIBC-GUARD blocks from {TEMPLATE}" if top <= EL8_GLIBC
@@ -547,7 +554,7 @@ def file_sha(path):
 
 
 def mirror(m, root, outdir):
-    """Give this repository's release mpf-osx-<mpfsnap> exactly the four macOS zips in outdir."""
+    """Give this repository's release mpf-osx-<mpfsnap> exactly the six macOS zips in outdir."""
     spec = (root / FEDORA).read_text()
     macros = dict(MACRO_RE.findall(spec))
     snaps = SNAP_RE.findall(spec)
@@ -572,7 +579,7 @@ def mirror(m, root, outdir):
             f"Build input, not a download for users. Byte-identical copies of the macOS zips "
             f"{REPO} published under its rolling tag for commit {commit} (snapshot {snaps[0]}). MPF "
             f"replaces the files under rolling with every build, so a checksum on its own URL would "
-            f"break with the next one; {FORMULA} names these copies instead. Each file's sha256 "
+            f"break with the next one; {FORMULA} and Casks/mpf-gui.rb name these copies instead. Each file's sha256 "
             f"equals the digest MPF's release listed for it (scripts/mpf-pins.py take)."))
         print(f"Created the release {tag}.")
     elif rel.get("draft"):
@@ -609,20 +616,41 @@ def mirror(m, root, outdir):
     if sorted(listed) != sorted(files):
         probs.append(f"the release lists {sorted(listed)}")
     if probs:
-        error(f"The release {tag} does not hold the four macOS zips `take` checked. It is never "
+        error(f"The release {tag} does not hold the six macOS zips `take` checked. It is never "
               f"overwritten: a session finds out why, deletes it, and the next run makes it again.\n  "
               + "\n  ".join(probs))
         return REFUSED
-    print(f"The release {tag} holds the four macOS zips of MPF {commit[:8]}, byte for byte.")
+    print(f"The release {tag} holds the six macOS zips of MPF {commit[:8]}, byte for byte.")
     return 0
 
 
+def named_mirrors(root):
+    """The mpf-osx-* releases the tap's formulae and casks name, and what could not be read."""
+    named, probs = set(), []
+    if not (root / FORMULA).is_file():
+        probs.append(f"{FORMULA} is missing")
+    for path in sorted((root / "Formula").glob("*.rb")) + sorted((root / "Casks").glob("*.rb")):
+        rel, text = path.relative_to(root), path.read_text()
+        found = set(re.findall(r"/releases/download/(" + MIRROR_RE.pattern + r")/", text))
+        if rel.as_posix() == FORMULA and not found:
+            probs.append(f"{FORMULA} names no mpf-osx-* release")
+        if "mpf-osx-#{" in text:
+            snaps = CASK_SNAP_RE.findall(text)
+            if MIRROR_TEMPLATE not in text or len(snaps) != 1:
+                probs.append(f"{rel} names an mpf-osx-* release through a template, but not as "
+                             f"\"...{MIRROR_TEMPLATE}...\" with one version \"<mpfver>,<mpfsnap>\"")
+            else:
+                found.add(f"mpf-osx-{snaps[0]}")
+        named |= found
+    return named, probs
+
+
 def prune(m, root, keep=MIRROR_KEEP):
-    """Delete the oldest mpf-osx-* releases: keep the newest `keep` and every one the formula names."""
-    named = set(re.findall(r"/releases/download/(" + MIRROR_RE.pattern + r")/", (root / FORMULA).read_text()))
-    if not named:
-        error(f"{FORMULA} names no mpf-osx-* release, so which one users still download cannot be "
-              f"told. Nothing pruned.")
+    """Delete the oldest mpf-osx-* releases: keep the newest `keep` and every one the tap names."""
+    named, probs = named_mirrors(root)
+    if probs:
+        error("Which mpf-osx-* releases users still download cannot be told. Nothing pruned.\n  "
+              + "\n  ".join(probs))
         return REFUSED
     ours = sorted((x for x in m.releases() if MIRROR_RE.fullmatch(x.get("tag_name", ""))),
                   key=lambda x: x["tag_name"])
