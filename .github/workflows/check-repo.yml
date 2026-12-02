@@ -31,17 +31,16 @@ permissions:
   contents: read
 
 jobs:
+  # The Rust floor, the generator copies and every decision test
+  # (scripts/test-*.py) were steps here until 2026-12-02, and the pre-commit
+  # hook ran none of them: a commit could pass it and go red on this job. They
+  # run in scripts/lint.sh now (the lint job below), which finds the tests
+  # instead of listing them. What stays here is what lint.sh does not do on
+  # every commit.
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-
-      # The one number rpm and dpkg cannot deduplicate: the Rust floor is a
-      # literal in FOUR places (fedora spec, opensuse spec, and twice in
-      # debian/control). Until today status.sh guarded exactly one of them, and
-      # nothing wrote any of them. Both halves are fixed; this is the guard.
-      - name: Rust floor — every declaration against rust-targets.tsv
-        run: bash scripts/msrv-sync.sh --check
 
       # Exits 1 on drift or on a mechanism fragment with no ledger row. Runs as a
       # pre-commit hook too; this is the copy that does not depend on a clone
@@ -49,68 +48,13 @@ jobs:
       - name: Proof ledger — drift and coverage
         run: bash scripts/proof-status.sh
 
-      # The check itself runs in status.sh (a dead scheduler would stop a
-      # scheduled check too); its decisions are tested here, offline.
-      - name: schedule-health decision tests
-        run: python3 scripts/test-schedule-health.py
-
-      # The check itself (formulae against specs) runs in lint.sh, below.
-      - name: brew-sync decision tests
-        run: python3 scripts/test-brew-sync.py
-
-      # The check itself (the three recipes carry the same pins) runs in lint.sh.
-      - name: mpf-pins decision tests
-        run: python3 scripts/test-mpf-pins.py
-
-      # The check itself (CHANGELOG.md against the recipes) runs in lint.sh, below.
-      - name: changelog-check decision tests
-        run: python3 scripts/test-changelog-check.py
-
-      # The checks themselves: texts offline in lint.sh, the live texts and the
-      # docs gate in their own jobs below.
-      - name: texts-check decision tests
-        run: python3 scripts/test-texts-check.py
-
-      - name: docs-gate decision tests
-        run: python3 scripts/test-docs-gate.py
-
-      # The check itself runs first in every watcher; this tests its decisions
-      # and that each watcher asks it for every repository it follows.
-      - name: upstream-archived decision and wiring tests
-        run: python3 scripts/test-upstream-archived.py
-
-      # lint.sh checks that both RPM specs carry the template; this runs the
-      # template in dash and bash against stubs (the glibc guard).
-      - name: mpf wrapper behaviour tests
-        run: python3 scripts/test-mpf-wrapper.py
-
       # lint.sh checks the completions offline (copies, pins, recipes, smoke).
       # This half needs the upstream source: regenerate every completion from the
       # revision its spec pins and fail if a committed copy differs -- a
       # generator change that was never run, or a hand edit to all three copies.
+      # The pre-commit hook does the same, but only for a commit that touches them.
       - name: Bash completions are what the generator makes
         run: python3 scripts/completions/gen.py check
-
-      # A generator the Debian lane must carry as a COPY (it cannot fetch by URL)
-      # has to stay byte-identical to the Fedora one, or one lane quietly runs an
-      # older guard. Only the generator SCRIPTS: the manpage templates (*.1.in)
-      # differ on purpose (Debian installs to /usr/lib, uses a symlink, keeps the
-      # license under /usr/share/doc).
-      - name: Shared generator scripts are identical across lanes
-        run: |
-          set -euo pipefail
-          rc=0 n=0
-          for f in fedora/*/*-build.sh fedora/*/*-manpage.sh; do
-            [ -e "$f" ] || continue
-            pkg=$(basename "$(dirname "$f")"); name=$(basename "$f")
-            for c in "opensuse/$pkg/$name" "ubuntu/$pkg/debian/$name"; do
-              [ -e "$c" ] || continue
-              n=$((n + 1))
-              if cmp -s "$f" "$c"; then echo "ok   $c"; else echo "::error::$c differs from $f"; rc=1; fi
-            done
-          done
-          [ "$n" -gt 0 ] || { echo "::error::compared nothing -- the layout moved"; exit 1; }
-          exit $rc
 
   # Every pushed commit that changes a recipe, .packit.yaml or a workflow also
   # changes a text a reader sees, or says why not (`Docs-unchanged:` trailer).
@@ -151,12 +95,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/texts-check.py live
 
-  # Every lint rule, through the script the pre-commit hook runs too
-  # (scripts/lint.sh lists them: whitespace, shellcheck incl. shebang files,
-  # xmllint, desktop-file-validate, yamllint, actionlint, packit validate). Here
-  # every tool is installed, so a rule cannot be skipped. Fedora, because each
-  # tool but actionlint comes from its own repositories -- the same versions as
-  # on the maintainer's machine, packit included.
+  # Every lint rule and every decision test, through the script the pre-commit
+  # hook runs too (scripts/lint.sh lists them: whitespace, shellcheck incl.
+  # shebang files, xmllint, desktop-file-validate, yamllint, actionlint, packit
+  # validate, rpmlint, the cross-lane checks, scripts/test-*.py). Here every tool
+  # is installed, so a rule cannot be skipped -- dash included, which the mpf
+  # wrapper test runs Debian's /bin/sh with. Fedora, because each tool but
+  # actionlint comes from its own repositories -- the same versions as on the
+  # maintainer's machine, packit included.
   lint:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:latest
@@ -172,6 +118,7 @@ jobs:
           install git-core tar gzip /usr/bin/dpkg-parsechangelog /usr/bin/shellcheck
           /usr/bin/xmllint /usr/bin/desktop-file-validate /usr/bin/yamllint /usr/bin/packit
           /usr/bin/rpmlint /usr/bin/groff rpm-build systemd-rpm-macros python3 bash-completion
+          /usr/bin/dash /usr/bin/cmp
 
       # Not packaged for Fedora. The release binary, pinned by version AND by
       # checksum -- the hash below was read from a download verified against the

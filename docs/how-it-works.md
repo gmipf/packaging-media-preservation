@@ -246,7 +246,8 @@ leaves out and why.
 `scripts/lint.sh` checks that the three copies are identical, name the revision
 their spec pins and are installed by every recipe, and loads each one into a
 real bash to answer its smoke lines. `check-repo.yml` regenerates them from the
-source and fails when a committed file differs.
+source and fails when a committed file differs, and so does the pre-commit hook
+for a commit that touches the generator or a completion.
 
 ## Build notes per lane
 

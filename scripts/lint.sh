@@ -50,7 +50,17 @@
 #                   command, at the revision the spec pins, installed by every
 #                   recipe, and each answers its smoke lines in a real bash
 #                   (completions/gen.py lint + smoke; whether they are still what
-#                   the generator makes needs the source: check-repo.yml)
+#                   the generator makes needs the source: check-repo.yml, and
+#                   --hook for a commit that touches them)
+#   Rust floor      every recipe that declares it states the floor
+#                   rust-targets.tsv derives (msrv-sync.sh --check)
+#   generator copies  the build and manpage scripts the openSUSE and Debian
+#                   lanes carry as copies are byte-identical to fedora/'s
+#   decision tests  every scripts/test-*.py: the cases the checks above and the
+#                   watchers' own checks must decide
+#
+# The last three were steps of check-repo.yml's check job alone until 2026-12-02,
+# so a commit could pass this hook and go red on GitHub.
 set -uo pipefail
 
 ROOT=$(git rev-parse --show-toplevel) || exit 2
@@ -270,6 +280,47 @@ if have python3; then
     else bad "bash-completion is not installed -- not measured is not clean"; fi
 fi
 
+# check-repo.yml regenerates every completion from the source its spec pins, on
+# every push (network, about 30 s). The hook does it only for a commit that
+# touches the generator or a completion: a generator change that was never
+# written out, or the same hand edit to all three copies, is what the offline
+# lint above cannot see.
+if [ "$HOOK" = 1 ] && have python3; then
+    touched=$(git diff --cached --name-only -- scripts/completions/ '*.bash-completion' 'ubuntu/*/debian/completions/*')
+    if [ -n "$touched" ]; then
+        if out=$(python3 scripts/completions/gen.py check 2>&1); then ok "$out"
+        else bad "completions against the generator:"; printf '%s\n' "$out" >&2; fi
+    fi
+fi
+
+# --- Rust floor ---------------------------------------------------------------
+# The floor is a literal in four recipes (rpm and debian/control cannot read
+# rust-targets.tsv); msrv-sync.sh writes them and --check compares.
+if out=$(bash scripts/msrv-sync.sh --check 2>&1); then ok "Rust floor: $(head -n1 <<<"$out")"
+else bad "Rust floor:"; printf '%s\n' "$out" >&2; fi
+
+# --- generator copies ---------------------------------------------------------
+# A build or manpage script the openSUSE and Debian lanes carry as a COPY (they
+# cannot fetch it by URL) has to stay byte-identical to the Fedora one, or one
+# lane quietly runs an older guard. Only the scripts: the manpage templates
+# (*.1.in) differ on purpose (Debian installs to /usr/lib, uses a symlink, keeps
+# the license under /usr/share/doc).
+if have cmp; then
+    n=0 differ=""
+    for f in fedora/*/*-build.sh fedora/*/*-manpage.sh; do
+        [ -e "$f" ] || continue
+        pkg=$(basename "$(dirname "$f")") name=$(basename "$f")
+        for c in "opensuse/$pkg/$name" "ubuntu/$pkg/debian/$name"; do
+            [ -e "$c" ] || continue
+            n=$((n + 1))
+            cmp -s "$f" "$c" || differ="$differ $c"
+        done
+    done
+    if [ "$n" -eq 0 ]; then bad "generator copies: compared nothing -- the layout moved"
+    elif [ -n "$differ" ]; then bad "generator copies differ from their fedora/ original:$differ"
+    else ok "generator copies identical to fedora/ ($n copies)"; fi
+fi
+
 # debian/rules travels in debian.tar.gz WITH its mode -- the reason it travels as
 # a tarball at all (gen-deb.sh's header): a 0644 rules is a malformed source
 # package that builds only because older dpkg-source chmods it. Two of nine had
@@ -282,6 +333,36 @@ if [ "${#rules[@]}" -eq 0 ]; then bad "debian/rules: none found -- the layout mo
 elif [ "${#rules[@]}" -ne "$recipes" ]; then bad "debian/rules: ${#rules[@]} found for $recipes recipes"
 elif [ -n "$notx" ]; then bad "debian/rules not executable in git (chmod +x, then regenerate the blob):"; printf '%s\n' "$notx" >&2
 else ok "debian/rules executable (${#rules[@]} recipes)"; fi
+
+# --- decision tests -------------------------------------------------------------
+# Every scripts/test-*.py: the cases the checks above, and the watchers' own
+# checks, must decide. Found, not listed: a new test runs here without an edit to
+# this file. Some of them read the real tree, and one that still counted 47
+# entries in CHANGELOG.md let a commit with two new formulae pass this hook and
+# go red on GitHub (2026-12-01).
+#
+# Several build throwaway git repositories. git exports GIT_INDEX_FILE to the
+# hook, an absolute path for `commit -a` and `commit <path>`, and a test's
+# `git add` then wrote its throwaway files into the commit being made: the
+# commit died on "invalid object ... for 'docs/how-it-works.md'" (measured
+# 2026-12-02). So the tests run without git's repository variables, as
+# githooks(5) advises.
+if have python3; then
+    have dash # test-mpf-wrapper.py runs the wrapper in dash (Debian's /bin/sh) only if it is there
+    mapfile -t tests < <(git ls-files 'scripts/test-*.py')
+    gitvars=$(git rev-parse --local-env-vars)
+    failed=""
+    for t in "${tests[@]}"; do
+        # shellcheck disable=SC2086 # one variable name per word
+        if ! out=$(unset $gitvars; python3 "$t" 2>&1); then
+            failed="$failed $t"
+            printf '%s\n' "$out" | grep -v '^ok' >&2
+        fi
+    done
+    if [ "${#tests[@]}" -lt 10 ]; then bad "decision tests: only ${#tests[@]} found -- the layout moved"
+    elif [ -n "$failed" ]; then bad "decision tests failed:$failed"
+    else ok "decision tests (${#tests[@]} scripts)"; fi
+fi
 
 if [ -n "$skipped" ]; then
     echo "lint: NOT RUN here (not installed):$skipped -- CI runs them" >&2
