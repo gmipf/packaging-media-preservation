@@ -203,6 +203,11 @@ its checksum), then run `homebrew.yml` on the result: install from source,
 It also runs weekly, and `scripts/lint.sh` fails whenever a formula names other
 sources than its spec.
 
+Since late November 2026 GitHub has often had no Apple Silicon runner free. A
+job it finds none for is cancelled after 15 minutes without running a step, and
+the run turns red although nothing was tested. `rerun-unacquired.yml` re-runs
+exactly those jobs, at most twice; a job that ran and failed is never re-run.
+
 MPF's macOS zips are the one download not taken from upstream directly. MPF
 publishes every build under its one `rolling` tag, so a checksum on that URL
 would break with MPF's next build. `watch-mpf-rolling` therefore copies the osx
@@ -347,6 +352,7 @@ The workflows in `.github/workflows/`:
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
 | `homebrew.yml` | builds and tests every formula on Apple Silicon and Intel |
+| `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) |
 
 The Debian-format recipes live in `ubuntu/` — see [`ubuntu/README.md`](../ubuntu/README.md).

@@ -26,6 +26,9 @@
 #                   permissions that workflow's jobs ask for (workflow-perms.py;
 #                   actionlint does not check it, and GitHub then refuses the
 #                   whole calling workflow at startup)
+#   macOS re-runs   every workflow with a macOS job is in rerun-unacquired.yml's
+#                   list (rerun-unacquired.py check): one left out stays red each
+#                   time GitHub has no arm64 runner for it
 #   packit          .packit.yaml against Packit's own schema
 #   rpmlint         the specs of both RPM lanes, errors and warnings; one
 #                   declared exception list (NO_CHECK, below), checked both ways
@@ -156,6 +159,14 @@ fi
 if have python3; then
     if out=$(python3 scripts/workflow-perms.py 2>&1); then ok "$out"
     else bad "workflow permissions:"; printf '%s\n' "$out" >&2; fi
+fi
+
+# --- macOS re-runs ------------------------------------------------------------
+# GitHub cancels a macOS arm64 job it finds no runner for; rerun-unacquired.yml
+# re-runs it, but only for the workflows it lists.
+if have python3; then
+    if out=$(python3 scripts/rerun-unacquired.py check 2>&1); then ok "$out"
+    else bad "macOS re-runs:"; printf '%s\n' "$out" >&2; fi
 fi
 
 # --- packit -----------------------------------------------------------------
