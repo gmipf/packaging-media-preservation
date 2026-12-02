@@ -42,12 +42,12 @@ MPF_ZIPS = $(wildcard MPF.$(1)_*_linux-$(MPF_RID)_*.zip)
 # scripts/mpf-pins.py; lint.sh fails when the three recipes differ.
 # MPF.Check for linux-x64 is the .orig tarball here: dpkg-source has unpacked
 # it before this file runs, so its binary is pinned instead of its zip.
-MPF_SHA256_Check_x64_binary := a96480ffe25f8c6af3122f8a1643e842afc72fc1fdbd5b68018def20b7b8fbbe
-MPF_SHA256_CLI_x64          := 3b0eebca1c9eb8bc17d8bf64ea71b8f0ccc9475ef89d36a46264dd787018d269
-MPF_SHA256_Avalonia_x64     := c36594eeecc3868feb93b5461318598015035dd0875fb694f889ff1637a72564
-MPF_SHA256_Check_arm64      := 3406596146301c4bee95b44cca498029a72b832ca3a12a1d5fdde455878d5509
-MPF_SHA256_CLI_arm64        := d61e6e9ab2ccae6a41187fa36e31d96b1a6086f0d42ba8d77558ce601e5cfc2a
-MPF_SHA256_Avalonia_arm64   := dfcb3660c4073d6fc774d473213b69dd25f00e0b933712da616f4c2a3a47ffe9
+MPF_SHA256_Check_x64_binary := 0e6c1c4ba65eb64c818f483a88235d81f6676a2d540cdb07c95d6a0497b06535
+MPF_SHA256_CLI_x64          := 243d8cc20e4e262abe4c404a3a28d13c0acd2d7be3976c60878c04066c4c503f
+MPF_SHA256_Avalonia_x64     := 139813fc467bab21a706a92925e090bb5931bcd464b2b43348f44104cd0fa4e5
+MPF_SHA256_Check_arm64      := cbf8b5d467507be86567c6340819664d685e7ff1014068856f72752355bf337f
+MPF_SHA256_CLI_arm64        := 63be1d04ad5633eede80deb7bcb8e630a636615ef280b874378433dd2aca70ce
+MPF_SHA256_Avalonia_arm64   := 400959c6f72288298e0110bd596d949a8d9b8d07b66323a910c27e6f0fe46687
 MPF_ZIP_FOR = $(wildcard MPF.$(1)_*_linux-$(2)_*.zip)
 
 execute_before_dh_auto_build:
