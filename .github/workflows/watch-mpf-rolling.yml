@@ -261,16 +261,17 @@ jobs:
           git add opensuse/mpf/mpf.dsc opensuse/mpf/debian.tar.gz opensuse/mpf/_service
 
           # macOS lane. MPF's own URL for a zip serves whatever MPF built last, so
-          # Formula/mpf.rb names copies in a release of this repository instead,
-          # tag mpf-osx-<mpfsnap>. Copy the six macOS zips `take` checked there
-          # (byte for byte; a file already there with other bytes is never
-          # replaced, and stops this run), then let brew-sync point the formula at
-          # them and download each for its sha256. Both BEFORE the commit: a
-          # failed upload commits nothing, and the next run finds what is already
-          # there and adds the rest.
+          # Formula/mpf.rb (Check, CLI) and Casks/mpf-gui.rb (Avalonia) name
+          # copies in a release of this repository instead, tag mpf-osx-<mpfsnap>.
+          # Copy the six macOS zips `take` checked there (byte for byte; a file
+          # already there with other bytes is never replaced, and stops this run),
+          # then let brew-sync point formula and cask at them and download each
+          # for its sha256. All BEFORE the commit: a failed upload commits
+          # nothing, and the next run finds what is already there and adds the
+          # rest.
           python3 scripts/mpf-pins.py mirror "$RUNNER_TEMP/mpf-zips"
-          python3 scripts/brew-sync.py --write mpf
-          git add Formula/mpf.rb
+          python3 scripts/brew-sync.py --write mpf mpf-gui
+          git add Formula/mpf.rb Casks/mpf-gui.rb
           git add "$SPEC" "$MARKER" "$UB/debian/changelog" "$UB/debian/control" "$UB/debian/rules" opensuse/mpf/mpf.spec
           if git diff --cached --quiet; then
             echo "Spec and marker unchanged after rewrite — exiting clean"
@@ -412,7 +413,7 @@ jobs:
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
 
-  # Build and test the bumped formula on real Macs. A push made with the
+  # Build and test the bumped formula and cask on real Macs. A push made with the
   # workflow's own token starts no other workflow, so homebrew.yml would not run
   # on this commit by itself. always(): the checks after the push (glibc guard,
   # Dreamdump path, prune) can turn the watch job red without undoing the bump.

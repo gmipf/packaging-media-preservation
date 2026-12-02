@@ -160,6 +160,24 @@ CASKS = {
         "download": GH + "/Deterous/Redumper-GUI/releases/download/v{version}/Redumper-GUI-macOS-{arch}.dmg",
         "arch": {"arm": "arm64", "intel": "x64"},
     },
+    # MPF's GUI from our copy of its osx zips, like the formula mpf. The version is
+    # "<mpfver>,<mpfsnap>" and the url takes the release from its second part: a
+    # url without #{version} fails `brew audit` (and scripts/mpf-pins.py prune reads
+    # the release the same way).
+    "mpf-gui": {
+        "spec": "fedora/mpf/mpf.spec",
+        "fields": {
+            "VER": r"^%global\s+mpfver\s+(\S+)\s*$",
+            "SNAP": r"^%global\s+mpfsnap\s+([0-9]{14}\.[0-9a-f]{8})\s*$",
+            "NET": r"^%global\s+mpfnet\s+(\S+)\s*$",
+            "CFG": r"^%global\s+mpfcfg\s+(\S+)\s*$",
+        },
+        "version": "{VER},{SNAP}",
+        "url": (GH + "/gmipf/packaging-media-preservation/releases/download/mpf-osx-#{{version.csv.second}}"
+                "/MPF.Avalonia_{NET}_osx-#{{arch}}_{CFG}.zip"),
+        "download": MPF_MIRROR + "/MPF.Avalonia_{NET}_osx-{arch}_{CFG}.zip",
+        "arch": {"arm": "arm64", "intel": "x64"},
+    },
 }
 URL_LINE = re.compile(r'^(\s*)url "([^"]+)"\s*$')
 CASK_URL_LINE = re.compile(r'^(\s*)url "([^"]+)"(,\s*verified: "[^"]+")?\s*$')

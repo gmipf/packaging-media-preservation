@@ -196,14 +196,15 @@ See `.packit.yaml` for the per-tool trigger configuration.
 ### macOS
 
 The redumper, DiscImageCreator, MPF, Aaru and consumer-pin watchers rewrite the
-Homebrew formulae, and the Redumper-GUI watcher its cask, in the same commit as
-the other lanes (`scripts/brew-sync.py`, which takes every version from the
-Fedora spec and downloads each new source for its checksum), then run
+Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
+commit as the other lanes (`scripts/brew-sync.py`, which takes every version
+from the Fedora spec and downloads each new source for its checksum), then run
 `homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
 every formula is installed from source, tested with `brew test` and audited;
-every cask is installed, audited, its dumper started and checked, and removed
-again. It also runs weekly, and `scripts/lint.sh` fails whenever a formula or
-cask names other sources than its spec.
+every cask is installed, audited, started and checked, and removed again
+(Redumper-GUI: the redumper in its app; MPF: the app itself for 15 seconds, and
+the config its launcher writes). It also runs weekly, and `scripts/lint.sh`
+fails whenever a formula or cask names other sources than its spec.
 
 Since late November 2026 GitHub has often had no Apple Silicon runner free. A
 job it finds none for is cancelled after 15 minutes without running a step, and
@@ -216,7 +217,8 @@ would break with MPF's next build. `watch-mpf-rolling` therefore copies the osx
 zips of each build it takes to a release of this repository, tag
 `mpf-osx-<snapshot>`, before it commits (`scripts/mpf-pins.py mirror`): byte for
 byte, checked against the digests MPF's release lists, never overwritten, the
-oldest pruned. The formula names that copy.
+oldest pruned. The formula `mpf` (CLI and Check) and the cask `mpf-gui` name
+that copy.
 
 ### The texts
 
@@ -304,7 +306,14 @@ build failed on an Intel Mac in October 2026). MPF (`mpf-cli`, `mpf-check`) is
 MPF's own macOS build, repackaged, with `redumper-mpf` (upstream's macOS build at
 MPF's pin) and the tap's DiscImageCreator; its wrappers seed MPF's user config
 with both, because without one MPF writes its config into the keg, where the
-next upgrade drops it. Redumper-GUI (`redumper-gui`, a cask) is upstream's own
+next upgrade drops it. MPF's GUI (`mpf-gui`, a cask) is MPF's own macOS build
+too, which is a program, not an app: the cask builds `MPF.app` around it, with
+MPF's disc icon and a launcher that seeds the same config as the formula's
+wrappers (the two share it). MPF signs its program ad hoc and does not notarize
+it; the cask signs the finished app ad hoc and gives every file in it the
+quarantine Homebrew put on the program, since an app built after the download
+carries none and opened without asking (measured). Its first start is allowed
+like Redumper-GUI's, below. Redumper-GUI (`redumper-gui`, a cask) is upstream's own
 app, unchanged. It runs only the redumper inside its bundle, which is the build
 `redumper-rgui` pins on Linux; `homebrew.yml` checks that build against the pin,
 and `depends_on` against the macOS that redumper needs (12; the app itself says
@@ -321,7 +330,7 @@ byte, and converted both to AaruFormat with the same checksum. Its
 file, because without a terminal that first run ends every command with exit
 code 12. Not available on macOS: `aaru5` (Aaru 5.4 has no macOS device layer
 either, and its macOS builds are unsigned), dreamdump (Linux and Windows only),
-MPF's GUI, and floppy dumping (no tool reaches a floppy there).
+and floppy dumping (no tool reaches a floppy there).
 
 ## Layout
 
@@ -331,7 +340,7 @@ MPF's GUI, and floppy dumping (no tool reaches a floppy there).
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
 ├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf, aaru)
-├── Casks/                  # Homebrew tap, apps (redumper-gui)
+├── Casks/                  # Homebrew tap, apps (mpf-gui, redumper-gui)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
 ├── opensuse/<tool>/        # OBS lane: openSUSE spec + generated .dsc, debian.tar.gz, _service
@@ -352,7 +361,7 @@ The workflows in `.github/workflows/`:
 | workflow | what it does |
 |---|---|
 | `watch-redumper-releases.yml` | hourly watcher for redumper's `b<N>` tags |
-| `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag; mirrors its macOS zips for the formula |
+| `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag; mirrors its macOS zips for the formula and the cask |
 | `watch-dic-releases.yml` | hourly watcher for DiscImageCreator master commits and its three helpers |
 | `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |

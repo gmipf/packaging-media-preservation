@@ -119,12 +119,14 @@ Every formula of a tool that has Linux lines needs a macOS line. The exception
 is `aaru`, which has no macOS device layer; its formula test fails on the day
 that changes.
 
-A cask builds nothing: it puts upstream's app in place. Its fingerprint is the
+A cask compiles nothing: it puts upstream's build in place. Its fingerprint is the
 whole cask minus version, sha256 and url and the stanzas that only describe it
 (name, desc, homepage, caveats). A version bump keeps the proof, while a
 different app, architecture, `depends_on` or install step voids it. Every cask
 needs a macOS line, named after the dumper inside the app: `redumper-gui`'s is
-`redumper-rgui`.
+`redumper-rgui`. The exception is `mpf-gui`, a front end like `mpf` on Linux:
+its app runs `redumper-mpf` and DiscImageCreator from the tap, which have lines
+of their own.
 
 **Install the hook once per clone** — otherwise the ledger is a script somebody
 has to remember to run, which is the failure mode it exists to remove:

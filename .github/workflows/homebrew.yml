@@ -6,9 +6,10 @@ name: homebrew
 #   brew install --cask gmipf/media-preservation/<cask>
 # Every formula is installed from source and tested on real macOS, once on Apple
 # Silicon and once on Intel, the two architectures the formulae download for;
-# every cask is installed, audited, started (its dumper, not its window) and
-# removed again. This proves build and start, not drive access; that is measured
-# by hand in the test-macos VM (x86_64, USB drive passed through).
+# every cask is installed, audited, started (Redumper GUI: its dumper; MPF: the
+# app, for 15 s) and removed again. This proves build and start, not drive
+# access; that is measured by hand in the test-macos VM (x86_64, USB drive
+# passed through).
 #
 # macos-15-intel is GitHub's x86_64 image until August 2027 (changelog
 # 2025-09-19); after that the Intel half needs another label or goes.
@@ -114,9 +115,9 @@ jobs:
           [ "$n" -gt 0 ] || { echo "::error::no formula found -- the layout moved"; exit 1; }
           echo "$n formulae installed, tested and audited on $(uname -m)"
 
-      # A cask is upstream's app, not built here, so there is no `brew test` for
-      # it: each one gets a start of the program inside that reaches the drive.
-      # An unknown cask fails, so a new one cannot pass without one.
+      # A cask has no `brew test`, so each one gets its own checks here, among
+      # them a start of the program inside. An unknown cask fails, so a new one
+      # cannot pass without them.
       - name: Install casks, audit, start, remove
         run: |
           set -euo pipefail
@@ -126,16 +127,22 @@ jobs:
             name="gmipf/media-preservation/$c"
             echo "::group::$name"
             brew install --cask --verbose "$name"
-            # redumper-gui's depends_on names the macOS its redumper needs, not
-            # the 11.0 in the app's Info.plist, which is what the min_os audit
-            # compares with (it failed there under Homebrew 6.0.18, 2026-12-02).
-            # That one check is skipped for it; the start test below compares
-            # with the redumper binary instead.
-            if [ "$c" = redumper-gui ]; then
-              brew audit --cask --strict --online --except=min_os "$name"
-            else
-              brew audit --cask --strict --online "$name"
-            fi
+            # Two casks skip one audit each; the start test below checks the
+            # same thing another way.
+            # - redumper-gui, min_os: its depends_on names the macOS its
+            #   redumper needs, not the 11.0 in the app's Info.plist, which is
+            #   what the audit compares with (it failed there under Homebrew
+            #   6.0.18, 2026-12-02). The start test compares with the redumper
+            #   binary instead.
+            # - mpf-gui, rosetta (Apple Silicon only): it unpacks MPF's zip
+            #   without running the cask's steps, so it finds no MPF.app and
+            #   fails with "No binaries in App" (Homebrew 7.0.15, 2026-12-02).
+            #   The start test checks that MPF's program is built for this Mac.
+            case "$c" in
+              redumper-gui) brew audit --cask --strict --online --except=min_os "$name" ;;
+              mpf-gui) brew audit --cask --strict --online --except=rosetta "$name" ;;
+              *) brew audit --cask --strict --online "$name" ;;
+            esac
             case "$c" in
               redumper-gui)
                 app="/Applications/Redumper GUI.app/Contents/MacOS/redumper"
@@ -156,6 +163,61 @@ jobs:
                 echo "the app's redumper needs macOS ${minos:-?}; the cask declares ${dep:-nothing}"
                 [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
                   || { echo "::error::depends_on macos does not match the app's redumper"; exit 1; }
+                ;;
+              mpf-gui)
+                # The cask's steps build this app around MPF's program.
+                app=/Applications/MPF.app
+                plist="$app/Contents/Info.plist"
+                plutil -lint "$plist"
+                ver=$(awk '$1 == "%global" && $2 == "mpfver" { print $3 }' fedora/mpf/mpf.spec)
+                have=$(plutil -extract CFBundleShortVersionString raw "$plist")
+                [ -n "$ver" ] && [ "$have" = "$ver" ] \
+                  || { echo "::error::the app says version $have, fedora/mpf/mpf.spec says ${ver:-nothing}"; exit 1; }
+                icon=$(sips -g pixelWidth "$app/Contents/Resources/MPF.icns" | awk '$1 == "pixelWidth:" { print $2 }')
+                [ "$icon" = 512 ] || { echo "::error::no 512-pixel MPF.icns in the app"; exit 1; }
+                # MPF's program, the Info.plist and depends_on name one macOS.
+                minos=$(otool -l "$app/Contents/MacOS/MPF" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" && !n++ { print $2 }')
+                lsmin=$(plutil -extract LSMinimumSystemVersion raw "$plist")
+                dep=$(brew info --cask --json=v2 "$name" | jq -r '.casks[0].depends_on.macos[">="][0] // empty')
+                echo "MPF needs macOS ${minos:-?}; the Info.plist says ${lsmin:-nothing}, the cask ${dep:-nothing}"
+                [ -n "$minos" ] && [ "$lsmin" = "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
+                  || { echo "::error::LSMinimumSystemVersion or depends_on macos does not match MPF's program"; exit 1; }
+                # Built for this Mac, so it does not need Rosetta (what the
+                # skipped rosetta audit asks).
+                archs=$(lipo -archs "$app/Contents/MacOS/MPF")
+                echo "MPF's program is built for $archs; this Mac is $(uname -m)"
+                [[ " $archs " == *" $(uname -m) "* ]] \
+                  || { echo "::error::MPF's program is not built for $(uname -m)"; exit 1; }
+                codesign --verify --strict --verbose=2 "$app"
+                # Every file of the app carries the quarantine Homebrew put on
+                # MPF's program: one the steps built without it opens unasked.
+                q=$(xattr -p com.apple.quarantine "$app/Contents/MacOS/MPF" 2>/dev/null || true)
+                echo "MPF's quarantine: ${q:-none}"
+                odd=$(find "$app" | while IFS= read -r p; do
+                  [ "$(xattr -p com.apple.quarantine "$p" 2>/dev/null || true)" = "$q" ] || echo "$p"
+                done)
+                [ -z "$odd" ] || { echo "::error::other quarantine than MPF's program: $odd"; exit 1; }
+                # The launcher seeds MPF's config with this tap's dumpers, then
+                # becomes MPF, which has to be still running 15 s later.
+                home=$(mktemp -d)
+                HOME=$home "$app/Contents/MacOS/mpf-gui" > "$home/mpf.log" 2>&1 &
+                pid=$!
+                sleep 15
+                alive=no
+                kill -0 "$pid" 2>/dev/null && alive=yes
+                kill "$pid" 2>/dev/null || true
+                wait "$pid" 2>/dev/null || true
+                cat "$home/mpf.log"
+                [ "$alive" = yes ] || { echo "::error::MPF did not keep running"; exit 1; }
+                config="$home/Library/Application Support/mpf/config.json"
+                [ -s "$config" ] || { echo "::error::the launcher wrote no $config"; exit 1; }
+                prefix=$(brew --prefix)
+                for k in RedumperPath:redumper-mpf DiscImageCreatorPath:discimagecreator; do
+                  got=$(jq -r ".${k%%:*}" "$config")
+                  echo "${k%%:*}: $got"
+                  [ "$got" = "$prefix/opt/${k#*:}/bin/${k#*:}" ] && [ -x "$got" ] \
+                    || { echo "::error::the config does not name this tap's ${k#*:}"; exit 1; }
+                done
                 ;;
               *) echo "::error::no start test for cask $c in homebrew.yml"; exit 1 ;;
             esac

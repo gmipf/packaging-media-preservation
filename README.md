@@ -28,7 +28,8 @@ byte-identical copies from releases of this repository.
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
 
-² `mpf-cli` and `mpf-check`; MPF's GUI is not in the tap.
+² `mpf-cli` and `mpf-check` in the formula `mpf`, MPF's GUI in the cask
+`mpf-gui`.
 
 ³ image files only; Aaru does not reach drives on macOS.
 
@@ -102,18 +103,20 @@ brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
+brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
 ```
 
-`mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
-pinned to) and DiscImageCreator along, and points MPF at both on its first run.
+`mpf` and `mpf-gui` bring `gmipf/media-preservation/redumper-mpf` (the redumper
+build MPF is pinned to) and DiscImageCreator along, and point MPF at both on its
+first run; the two share MPF's settings.
 `aaru` works on image files only, such as checksumming an image, extracting its
 files or converting it to AaruFormat. It does not reach drives on macOS, so
 dump with redumper or DiscImageCreator.
 
-Redumper-GUI is not notarized by Apple, so macOS refuses to open it at first.
-Allow it once under System Settings > Privacy & Security > Open Anyway; macOS
-then asks for an administrator's name and password.
+MPF and Redumper-GUI are not notarized by Apple, so macOS refuses to open them
+at first. Allow each once under System Settings > Privacy & Security > Open
+Anyway; macOS then asks for an administrator's name and password.
 
 Homebrew loads nothing from a third-party tap it has not been told to trust
 ([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line

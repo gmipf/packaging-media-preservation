@@ -26,6 +26,9 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-02
 
+- Added `mpf-gui` on macOS. A cask with MPF's GUI from MPF's own macOS build,
+  made into an app that uses `redumper-mpf` and DiscImageCreator from the tap;
+  for Apple silicon and Intel.
 - Added `redumper-gui` on macOS. A cask with Redumper-GUI's own app, which
   carries the redumper build it runs (the one `redumper-rgui` pins on Linux);
   for Apple silicon and Intel.

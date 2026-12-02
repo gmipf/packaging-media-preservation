@@ -208,5 +208,28 @@ check("cask rewrite: nothing to do downloads nothing", (b.rewrite_cask(G, g_rb, 
 check("cask rewrite: a fetch that returns no sha256 is an error",
       outcome(b.rewrite_cask, G, g_rb, g_next, fetch=lambda u: "<html>"), "ValueError")
 
+# mpf-gui: the version is "<mpfver>,<mpfsnap>", and the url names our mirror release
+# through its second part, so a new MPF build moves the version line only.
+MG = b.CASKS["mpf-gui"]
+mg_rb, mg_spec = read("Casks/mpf-gui.rb"), read(MG["spec"])
+fg = b.spec_fields(mg_spec, MG["fields"])
+mg_next = mg_spec.replace(fg["SNAP"], "20991231235959.deadbeef")
+mg_net = mg_spec.replace(f"%global mpfnet         {fg['NET']}\n", "%global mpfnet         net12.0\n")
+assert len({mg_spec, mg_next, mg_net}) == 3, "fixtures did not apply"
+check("cask drift: mpf-gui as committed", b.drift_cask(MG, mg_rb, mg_spec), [])
+check("cask drift: mpf-gui, new MPF build -> the version only (the url names the release by it)",
+      [d.split()[0] for d in b.drift_cask(MG, mg_rb, mg_next)], ["version"])
+check("cask drift: mpf-gui, MPF moved to another .NET -> the url only",
+      [d.split()[0] for d in b.drift_cask(MG, mg_rb, mg_net)], ["url"])
+calls.clear()
+mg_new = b.rewrite_cask(MG, mg_rb, mg_next, fetch=fake)
+check("cask rewrite: mpf-gui in step afterwards", b.drift_cask(MG, mg_new, mg_next), [])
+check("cask rewrite: mpf-gui downloads both Avalonia zips from the mirror release of the new build",
+      sorted(u.split("/download/")[1] for u in calls),
+      [f"mpf-osx-20991231235959.deadbeef/MPF.Avalonia_{fg['NET']}_osx-{a}_{fg['CFG']}.zip" for a in ("arm64", "x64")])
+check("cask: mpf-gui names the mirror release the formula mpf names",
+      {u.split("/download/")[1].split("/")[0] for u in calls},
+      {u.split("/download/")[1].split("/")[0] for u in b.expected(M, m_next)[0] if "/gmipf/" in u})
+
 print(f"\n{failures} of the cases above disagree" if failures else "\nall cases agree")
 sys.exit(1 if failures else 0)

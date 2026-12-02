@@ -544,6 +544,18 @@ m = FakeMirror([{"id": i, "tag_name": t, "assets": []} for i, t in enumerate(tag
 check("prune: the GUI cask's version has no snapshot -> refused, nothing deleted",
       (run_prune(m, tags[1], casks={"mpf-gui.rb": gui_cask(tags[0]).replace(",2026", ".2026")}), m.calls),
       (p.REFUSED, []))
+check("prune: this repository's tap as committed -> readable, formula and cask name the spec's copy",
+      p.named_mirrors(ROOT), ({TAG}, []))
+root = scratch()
+try:
+    (root / p.FORMULA).parent.mkdir(parents=True, exist_ok=True)
+    (root / p.FORMULA).write_text(f'  url "https://github.com/{p.OWN}/releases/download/{tags[0]}/{cli_osx}"\n')
+    (root / "Casks").mkdir()
+    shutil.copy(ROOT / "Casks" / "mpf-gui.rb", root / "Casks")
+    check("prune: Casks/mpf-gui.rb as committed keeps the spec's copy by itself",
+          p.named_mirrors(root), ({tags[0], TAG}, []))
+finally:
+    shutil.rmtree(root)
 
 print(f"\n{failures} failure(s)")
 sys.exit(1 if failures else 0)

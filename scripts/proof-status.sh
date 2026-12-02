@@ -400,7 +400,10 @@ done < <(find "$REPO/Formula" -name '*.rb' 2>/dev/null | sort)
 #    redumper-rgui, so that row is redumper-rgui|macos with this cask as its file.
 #    So every cask is asked. One that reaches no drive itself (a front end for
 #    dumpers installed beside it) is named here, with the reason.
-macos_cask_no_drive=""
+#    mpf-gui: MPF's GUI, a front end like the formula mpf in 5). Its launcher
+#    points it at redumper-mpf and discimagecreator of this tap, whose formulae
+#    have macOS rows of their own (homebrew.yml checks the config it writes).
+macos_cask_no_drive="mpf-gui"
 while IFS= read -r ck; do
     t=$(basename "$ck" .rb); rel=${ck#$REPO/}
     [[ " $macos_cask_no_drive " == *" $t "* ]] && continue
