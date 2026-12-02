@@ -23,6 +23,12 @@ Ubuntu (ubuntu/), macOS (Formula/). A line may wrap; continuation lines are
 indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-02
+
+- Added `aaru` on macOS. Aaru's own macOS build of the v6 pre-release, for
+  image files only: Aaru does not reach drives on macOS. For Apple silicon and
+  Intel.
+
 ## 2026-12-01
 
 - Added `mpf` and `redumper-mpf` on macOS. `mpf` is MPF's own macOS build of

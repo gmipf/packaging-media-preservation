@@ -195,7 +195,7 @@ See `.packit.yaml` for the per-tool trigger configuration.
 
 ### macOS
 
-The redumper, DiscImageCreator, MPF and consumer-pin watchers rewrite the
+The redumper, DiscImageCreator, MPF, Aaru and consumer-pin watchers rewrite the
 Homebrew formulae in the same commit as the other lanes (`scripts/brew-sync.py`,
 which takes every version from the Fedora spec and downloads each new source for
 its checksum), then run `homebrew.yml` on the result: install from source,
@@ -296,9 +296,14 @@ build failed on an Intel Mac in October 2026). MPF (`mpf-cli`, `mpf-check`) is
 MPF's own macOS build, repackaged, with `redumper-mpf` (upstream's macOS build at
 MPF's pin) and the tap's DiscImageCreator; its wrappers seed MPF's user config
 with both, because without one MPF writes its config into the keg, where the
-next upgrade drops it. Not available on macOS: Aaru (its device layer does not
-support macOS), dreamdump (Linux and Windows only), MPF's GUI, and floppy
-dumping (no tool reaches a floppy there).
+next upgrade drops it. Aaru (`aaru`) is upstream's own macOS build of the v6
+pre-release, repackaged, for image files only: its device layer does not support
+macOS (`aaru device list` fails there, measured on both architectures). Its
+`brew test` answers Aaru's first-run privacy questions in a throwaway settings
+file, because without a terminal that first run ends every command with exit
+code 12. Not available on macOS: `aaru5` (Aaru 5.4 has no macOS device layer
+either, and its macOS builds are unsigned), dreamdump (Linux and Windows only),
+MPF's GUI, and floppy dumping (no tool reaches a floppy there).
 
 ## Layout
 
@@ -307,7 +312,7 @@ dumping (no tool reaches a floppy there).
 ├── .packit.yaml            # Packit config: one COPR build job per package (Fedora / EPEL)
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
-├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf)
+├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf, aaru)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
 ├── opensuse/<tool>/        # OBS lane: openSUSE spec + generated .dsc, debian.tar.gz, _service

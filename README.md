@@ -19,7 +19,7 @@ byte-identical copies from releases of this repository.
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | [redumper](https://github.com/superg/redumper) | disc dumper | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator) | disc and floppy dumper | ✅ | ✅ | ✅ | ✅ | ✅ ¹ |
-| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | — |
+| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | — |
@@ -29,6 +29,8 @@ byte-identical copies from releases of this repository.
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
 
 ² `mpf-cli` and `mpf-check`; MPF's GUI is not in the tap.
+
+³ image files only; Aaru does not reach drives on macOS.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
 (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
@@ -96,10 +98,14 @@ brew tap gmipf/media-preservation https://github.com/gmipf/packaging-media-prese
 brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
+brew install gmipf/media-preservation/aaru
 ```
 
 `mpf` brings `gmipf/media-preservation/redumper-mpf` (the redumper build MPF is
 pinned to) and DiscImageCreator along, and points MPF at both on its first run.
+`aaru` works on image files only, such as checksumming an image or extracting
+its files. It does not reach drives on macOS, so dump with redumper or
+DiscImageCreator.
 
 Homebrew loads nothing from a third-party tap it has not been told to trust
 ([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line

@@ -23,8 +23,9 @@ on:
     paths:
       - 'Formula/**'
       - '.github/workflows/homebrew.yml'
-  # The redumper and DIC watchers call this after they bumped a formula: their
-  # push, made with the workflow token, starts no workflow by itself.
+  # The watchers (redumper, DIC, MPF, consumer pins, Aaru) call this after they
+  # bumped a formula: their push, made with the workflow token, starts no
+  # workflow by itself.
   workflow_call:
     inputs:
       ref:

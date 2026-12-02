@@ -65,6 +65,16 @@ RB = b.spec_fields(rm_spec, RM["fields"])["V"]
 rm_next = rm_spec.replace(f"%global rdbuild {RB}\n", f"%global rdbuild {int(RB) + 1}\n")
 assert len({m_spec, m_next, m_sha_only, m_rebuilt}) == 4 and rm_next != rm_spec, "fixtures did not apply"
 
+# aaru: the pre-release tag is two spec fields, aaruver and aaruprerel.
+A = b.FORMULAE["aaru"]
+a_rb, a_spec = read("Formula/aaru.rb"), read(A["spec"])
+fa = b.spec_fields(a_spec, A["fields"])
+a_line = next(x for x in a_spec.split("\n") if x.startswith("%global aaruprerel"))
+a_next = a_spec.replace(a_line, "%global aaruprerel    rc.9")
+a_sub = a_spec.replace(a_line, "%global aaruprerel    beta.15.1")
+a_stable = a_spec.replace(a_line + "\n", "")
+assert len({a_spec, a_next, a_sub, a_stable}) == 4, "fixtures did not apply"
+
 # --- drift ----------------------------------------------------------------------
 check("drift: redumper as committed", b.drift(R, r_rb, r_spec), [])
 check("drift: discimagecreator as committed", b.drift(D, d_rb, d_spec), [])
@@ -78,6 +88,11 @@ check("drift: MPF rebuilt the same commit -> four mirror urls and version", len(
 check("drift: only .rolling-sha moved -> the source url (the second file is read)",
       [d.split()[1].split("/")[4] for d in b.drift(M, m_rb, m_sha_only)], ["MPF"])
 check("drift: MPF's redumper pin moved -> all three redumper-mpf urls", len(b.drift(RM, rm_rb, rm_next)), 3)
+check("drift: aaru as committed", b.drift(A, a_rb, a_spec), [])
+check("drift: next Aaru pre-release -> source and both zips", len(b.drift(A, a_rb, a_next)), 3)
+check("drift: a sub-revision tag (beta.15.1) is a pre-release too", len(b.drift(A, a_rb, a_sub)), 3)
+check("drift: stable Aaru (no aaruprerel) is an error, not a guess", outcome(b.drift, A, a_rb, a_stable),
+      "ValueError")
 
 # --- refusing what it does not understand ----------------------------------------
 stray = d_rb.replace('  def install',
@@ -119,6 +134,13 @@ check("rewrite: mpf downloads source and four zips", len(calls), 5)
 calls.clear()
 check("rewrite: MPF rebuilt the same commit -> the source keeps its checksum",
       (b.rewrite(M, m_rb, m_rebuilt, fetch=fake).count("ab" * 32), len(calls)), (4, 4))
+calls.clear()
+a_new = b.rewrite(A, a_rb, a_next, fetch=fake)
+check("rewrite: aaru in step afterwards", b.drift(A, a_new, a_next), [])
+check("rewrite: aaru downloads the source and both zips of the new tag",
+      sorted(u.rsplit("/", 1)[1] for u in calls),
+      [f"aaru-{fa['VER']}-rc.9_macos.zip", f"aaru-{fa['VER']}-rc.9_macos_aarch64.zip",
+       f"aaru-src-{fa['VER']}-rc.9.tar.xz"])
 
 # --- revision: a source moved under the same version ----------------------------------
 def revision(text):
@@ -144,6 +166,7 @@ check("revision: no license line, no place for it -> error", outcome(b.rewrite, 
       "ValueError")
 check("revision: redumper (the url is the version) never gets one",
       revision(b.rewrite(R, r_rb, r_next, fetch=fake)), 0)
+check("revision: aaru (the url is the version) never gets one either", revision(a_new), 0)
 calls.clear()
 calls.clear()
 check("rewrite: nothing to do downloads nothing", (b.rewrite(R, r_rb, r_spec, fetch=fake) == r_rb, calls),

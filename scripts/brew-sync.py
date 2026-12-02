@@ -63,7 +63,28 @@ REDUMPER_SLOTS = [
 # Our copy of MPF's osx zips, one release per MPF build (see the header).
 MPF_MIRROR = GH + "/gmipf/packaging-media-preservation/releases/download/mpf-osx-{SNAP}"
 MPF_MIRROR_RX = r"https://github\.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-[0-9]{14}\.[0-9a-f]{8}"
+# Aaru's release of one pre-release tag (v6.0.0-beta.3). A stable v6.0.0 drops
+# the -<prerel> part from tag and file names; watch-aaru-releases stops at that
+# for a human, and the PRE field below would find no aaruprerel line either.
+AARU_DL = GH + "/aaru-dps/Aaru/releases/download/v{VER}-{PRE}"
+AARU_DL_RX = r"https://github\.com/aaru-dps/Aaru/releases/download/v[0-9.]+-[a-z]+\.[0-9.]+"
 FORMULAE = {
+    "aaru": {
+        "spec": "fedora/aaru/aaru.spec",
+        "fields": {
+            "VER": r"^%global\s+aaruver\s+([0-9.]+)\s*$",
+            "PRE": r"^%global\s+aaruprerel\s+([a-z]+\.[0-9.]+)\s*$",
+        },
+        "version": None,  # the url gives it: 6.0.0-beta.3
+        "slots": [
+            (AARU_DL_RX + r"/aaru-src-[0-9.]+-[a-z]+\.[0-9.]+\.tar\.xz",
+             AARU_DL + "/aaru-src-{VER}-{PRE}.tar.xz"),
+            (AARU_DL_RX + r"/aaru-[0-9.]+-[a-z]+\.[0-9.]+_macos_aarch64\.zip",
+             AARU_DL + "/aaru-{VER}-{PRE}_macos_aarch64.zip"),
+            (AARU_DL_RX + r"/aaru-[0-9.]+-[a-z]+\.[0-9.]+_macos\.zip",
+             AARU_DL + "/aaru-{VER}-{PRE}_macos.zip"),
+        ],
+    },
     "redumper": {
         "spec": "fedora/redumper/redumper.spec",
         "fields": {"V": r"^Version:\s*(\d+)\s*$"},
