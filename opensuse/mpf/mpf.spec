@@ -1,5 +1,5 @@
 %global mpfver         3.12.0
-%global mpfsnap        20261203011306.06590c11
+%global mpfsnap        20261203180013.39b132d5
 %global rolltag        rolling
 # Which build of the rolling release we repackage, as it appears in the asset
 # names (MPF.Check_<mpfnet>_linux-x64_<mpfcfg>.zip). Since MPF 207dedba
@@ -16,12 +16,12 @@
 # %%prep fails on any other zip. Written by watch-mpf-rolling.yml through
 # scripts/mpf-pins.py, together with the Fedora spec and debian/rules; lint.sh
 # fails when the three differ.
-%global mpfsha_check_x64    0e6d1ec6e4d7f6b9a0102f38e40ee2c09f28a25e8f9d5c9de96aff842ca7bf95
-%global mpfsha_cli_x64      2482d2be2671e0d56928ac3479871fbc711f4e46a6214e4d8b8200a5b836a2b4
-%global mpfsha_gui_x64      3a44b39c2e666a7f97ad7bee0df389544064fc4d781b41e6200cf64db0b3efdd
-%global mpfsha_check_arm64  b45cda75fa29c031a0dd826247e5af5c67de29b53cbe34be991df491e0335975
-%global mpfsha_cli_arm64    b20a09c9f862a37457d77ed8aa162a0eb9ae46b8608cb5c40acf4f40fd61052b
-%global mpfsha_gui_arm64    959750988e9db993de380662ab8b709fa6efba9d20dde9c9084a60d7fb467440
+%global mpfsha_check_x64    1cc2cee636691f8de78176d9d5a1bd3b03628e3b1e7e5e86ecd90426346f2029
+%global mpfsha_cli_x64      4e48cc2ebcc38ba73e5b20307c61aed3e09843f57fed0c1ab4c95efc53a5e0bb
+%global mpfsha_gui_x64      f5443bdfcc56ca2d6f3eb83a24f580ea898fd529d9ddf550368ca8430674b36d
+%global mpfsha_check_arm64  0c2c17e4bfec58cbc49d32447b90866465bc35e8cbba00f105612d55ac8a1bbc
+%global mpfsha_cli_arm64    0c501e51cfcff40c6b629e7dc972ace30bda42096ab78fe2abba56f1b0dee6be
+%global mpfsha_gui_arm64    796b1bce06778a9487b400ebfb5394816295846ba8ae057b29609a9340afc6dc
 
 %global debug_package      %{nil}
 %global __strip            /bin/true
@@ -652,6 +652,9 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203180013.39b132d5-0
+- Automated rolling-snapshot sync to upstream MPF commit 39b132d5 (published 20261203180013 UTC).
+
 * Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203011306.06590c11-0
 - mpf-cli(1) and mpf-check(1) take their OPTIONS list from the packaged binaries at build time (MPF.CLI man, MPF.Check man), so it cannot fall behind them: the hand-written mpf-check(1) still listed --create-ird. The rest of each page stays written for the package. MPF.CLI's own list does not name -r/--retries, which the program takes (mpf-cli help lists it).
 

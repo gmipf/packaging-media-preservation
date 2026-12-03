@@ -1,3 +1,9 @@
+mpf (3.12.0~20261203180013.39b132d5-1) UNRELEASED; urgency=medium
+
+  * Automated rolling-snapshot sync to upstream MPF commit 39b132d5 (published 20261203180013 UTC).
+
+ -- gmipf <gmipf64@gmail.com>  Thu, 03 Dec 2026 19:46:59 +0000
+
 mpf (3.12.0~20261203011306.06590c11-2) UNRELEASED; urgency=medium
 
   * mpf-cli(1) and mpf-check(1) take their OPTIONS list from the packaged binaries at build time (MPF.CLI man, MPF.Check man), so it cannot fall behind them: the hand-written mpf-check(1) still listed --create-ird. The rest of each page stays written for the package. MPF.CLI's own list does not name -r/--retries, which the program takes (mpf-cli help lists it).
