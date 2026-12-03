@@ -89,11 +89,10 @@ If redumper stops about ten seconds after its start with exit code 255 and
 `error: failed to obtain exclusive access (MACH: (iokit/common) Device Busy)`,
 before it has written a log, start it again. Before it reads, redumper asks
 macOS to unmount the disc and waits 10 seconds for that; macOS first asks every
-program that has registered to approve an unmount. On the test Mac the Photos
-widget on the desktop did not answer in time, and redumper stopped; MPF
+program that has registered to approve an unmount. On the test Mac the process
+behind the Photos widget did not answer in time, and redumper stopped; MPF
 reported "Redumper has closed with exit code 255! This may indicate an error."
-The next start read the disc. With the widget removed from the desktop, the
-first start after a restart read it as well.
+The next start read the disc; macOS did not ask that process again.
 
 [redumper's README](https://github.com/superg/redumper#macos) advises keeping
 redumper itself out of Desktop, Documents and
