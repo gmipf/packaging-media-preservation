@@ -59,9 +59,13 @@ Source17:       %{url}/releases/download/%{rolltag}/MPF.Avalonia_%{mpfnet}_linux
 # every file listed there would make it a function of our file list. See
 # opensuse/redumper-mpf/redumper-mpf.spec for the measurement behind this.
 Source3:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-gui.desktop
-Source4:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-check.1
-Source5:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-cli.1
+# mpf-check(1) and mpf-cli(1) are templates: %%build runs Source9 on each
+# binary, which puts the option list the binary prints (`man`) into the page.
+# mpf-gui(1) is written by hand.
+Source4:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-check.1.in
+Source5:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-cli.1.in
 Source6:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-gui.1
+Source9:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-manpage.sh
 # Bash completions, generated from the MPF source at %%{mpfsnap}'s commit
 # (scripts/completions/gen.py). Recipe files like the ones above.
 Source7:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/mpf/mpf-check.bash-completion
@@ -91,6 +95,11 @@ BuildRequires:  ImageMagick
 # post-build check fails the build on directories that no *installed* package
 # owns, and it only sees BuildRequires. (Fedora does not run this check.)
 BuildRequires:  hicolor-icon-theme
+# %%build runs MPF.CLI and MPF.Check (see Source9). With invariant
+# globalization they load nothing beyond glibc, libgcc_s and libstdc++
+# (measured with LD_DEBUG, 2026-12-03), so the build root needs no ICU.
+BuildRequires:  libstdc++6
+BuildRequires:  gawk
 AutoReqProv:    no
 
 # Meta-package: pulls in all three subpackages.
@@ -296,7 +305,11 @@ popd
 rm -rf cli/Programs gui/Programs
 
 %build
-# Self-contained binaries; nothing to compile.
+# Self-contained binaries; nothing to compile. The OPTIONS lists of mpf-cli(1)
+# and mpf-check(1) come from the binaries themselves: Source9 runs `man` on
+# each and fails the build rather than write a page without them.
+sh %{SOURCE9} cli/MPF.CLI %{SOURCE5} %{_libdir} > mpf-cli.1
+sh %{SOURCE9} ./MPF.Check %{SOURCE4} %{_libdir} > mpf-check.1
 
 %install
 # --- check: real binary + wrapper ---
@@ -579,8 +592,8 @@ done
 
 # --- manpages ---
 install -d %{buildroot}%{_mandir}/man1
-install -m 0644 %{SOURCE4} %{buildroot}%{_mandir}/man1/mpf-check.1
-install -m 0644 %{SOURCE5} %{buildroot}%{_mandir}/man1/mpf-cli.1
+install -m 0644 mpf-check.1 %{buildroot}%{_mandir}/man1/mpf-check.1
+install -m 0644 mpf-cli.1 %{buildroot}%{_mandir}/man1/mpf-cli.1
 install -m 0644 %{SOURCE6} %{buildroot}%{_mandir}/man1/mpf-gui.1
 
 # --- bash completions (mpf-gui takes no arguments) ---
@@ -639,6 +652,9 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203011306.06590c11-0
+- mpf-cli(1) and mpf-check(1) take their OPTIONS list from the packaged binaries at build time (MPF.CLI man, MPF.Check man), so it cannot fall behind them: the hand-written mpf-check(1) still listed --create-ird. The rest of each page stays written for the package. MPF.CLI's own list does not name -r/--retries, which the program takes (mpf-cli help lists it).
+
 * Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203011306.06590c11-0
 - Automated rolling-snapshot sync to upstream MPF commit 06590c11 (published 20261203011306 UTC).
 

@@ -37,7 +37,7 @@ Version:        %{mpfver}~%{mpfsnap}
 # lives in the changelog. (Stuck at 5 here from pre-fix manual bumps of
 # the 71dafe3d snapshot — already shipped as -5, so left as-is to avoid
 # a downgrade; the next snapshot resets it.)
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Media Preservation Frontend suite (mpf-check, mpf-cli, mpf-gui)
 
 License:        MIT
@@ -58,9 +58,13 @@ Source16:       %{url}/releases/download/%{rolltag}/MPF.CLI_%{mpfnet}_linux-arm6
 Source17:       %{url}/releases/download/%{rolltag}/MPF.Avalonia_%{mpfnet}_linux-arm64_%{mpfcfg}.zip
 
 Source3:        mpf-gui.desktop
-Source4:        mpf-check.1
-Source5:        mpf-cli.1
+# mpf-check(1) and mpf-cli(1) are templates: %%build runs Source9 on each
+# binary, which puts the option list the binary prints (`man`) into the page.
+# mpf-gui(1) is written by hand.
+Source4:        mpf-check.1.in
+Source5:        mpf-cli.1.in
 Source6:        mpf-gui.1
+Source9:        mpf-manpage.sh
 
 # Bash completions, generated from the MPF source at %%{mpfsnap}'s commit
 # (scripts/completions/gen.py); the watcher regenerates them on every snapshot.
@@ -82,6 +86,15 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  unzip
 # Renders the hicolor icon sizes from Source14 (see %%install).
 BuildRequires:  ImageMagick
+# %%build runs MPF.CLI and MPF.Check (see Source9). With invariant
+# globalization they load nothing beyond glibc, libgcc_s and libstdc++
+# (measured with LD_DEBUG, 2026-12-03), so the build root needs no ICU.
+%if 0%{?suse_version}
+BuildRequires:  libstdc++6
+%else
+BuildRequires:  libstdc++
+%endif
+BuildRequires:  gawk
 AutoReqProv:    no
 
 # Meta-package: pulls in all three subpackages.
@@ -303,7 +316,11 @@ popd
 rm -rf cli/Programs gui/Programs
 
 %build
-# Self-contained binaries; nothing to compile.
+# Self-contained binaries; nothing to compile. The OPTIONS lists of mpf-cli(1)
+# and mpf-check(1) come from the binaries themselves: Source9 runs `man` on
+# each and fails the build rather than write a page without them.
+sh %{SOURCE9} cli/MPF.CLI %{SOURCE5} %{_libdir} > mpf-cli.1
+sh %{SOURCE9} ./MPF.Check %{SOURCE4} %{_libdir} > mpf-check.1
 
 %install
 # --- check: real binary + wrapper ---
@@ -589,8 +606,8 @@ done
 
 # --- manpages ---
 install -d %{buildroot}%{_mandir}/man1
-install -m 0644 %{SOURCE4} %{buildroot}%{_mandir}/man1/mpf-check.1
-install -m 0644 %{SOURCE5} %{buildroot}%{_mandir}/man1/mpf-cli.1
+install -m 0644 mpf-check.1 %{buildroot}%{_mandir}/man1/mpf-check.1
+install -m 0644 mpf-cli.1 %{buildroot}%{_mandir}/man1/mpf-cli.1
 install -m 0644 %{SOURCE6} %{buildroot}%{_mandir}/man1/mpf-gui.1
 
 # --- bash completions (mpf-gui takes no arguments) ---
@@ -645,6 +662,14 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203011306.06590c11-2
+- mpf-cli(1) and mpf-check(1) take their OPTIONS list from the packaged
+  binaries at build time (MPF.CLI man, MPF.Check man), so it cannot fall
+  behind them: the hand-written mpf-check(1) still listed --create-ird.
+  The rest of each page stays written for the package. MPF.CLI's own list
+  does not name -r/--retries, which the program takes (mpf-cli help lists
+  it).
+
 * Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261203011306.06590c11-1
 - Automated rolling-snapshot sync to upstream MPF commit 06590c11
   (rolling tag, published 20261203011306 UTC); Release reset to 1.

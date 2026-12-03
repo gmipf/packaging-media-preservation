@@ -1,4 +1,4 @@
-.TH MPF-CHECK 1 "2026-11-27" "MPF 3.12.0 (b5574eab)" "User Commands"
+.TH MPF-CHECK 1 "@DATE@" "MPF @VERSION@" "User Commands"
 .SH NAME
 mpf-check \- write the Redump submission info for a finished disc dump
 .SH SYNOPSIS
@@ -42,105 +42,24 @@ is the program that made the dump (see \fB\-u\fR).
 .B mpf-check
 overwrites an existing submission information file and log archive without
 asking. Copy them away first if you need them.
-.SH COMMANDS
-.TP
-.BR ? ", " h ", " help
-Print the help text.
-.TP
-.B version
-Print the program version.
-.TP
-.BR lc ", " listcodes
-List the comment and content site codes.
-.TP
-.BR lo ", " listconfig
-List the current configuration values.
-.TP
-.BR lpm ", " listpath
-List the path macros (\fB%SYSTEM%\fR, \fB%DATE%\fR, ...).
-.TP
-.BR lm ", " listmedia
-List the media type codes.
-.TP
-.BR ls ", " listsystems
-List the system codes.
-.TP
-.BR lp ", " listprograms
-List the programs whose output MPF reads.
-.TP
-.BR i ", " interactive
-Ask for every setting in a menu instead of taking options.
-.TP
-.B man
-Print a manual page generated from the program's own option list.
 .SH OPTIONS
+This list is MPF's own (see \fBNOTES\fR). Its first entries are commands,
+given in place of a
+.IR system ;
+the rest are options. An option shown with
+.B =
+takes a value, written
+.B \-u=redumper
+or
+.BR "\-u redumper" .
 Each option sets its value for this run, over the configured one (see
 \fBCONFIGURATION\fR). Where an option comes in a pair, the last one given
 wins.
-.TP
-.BR \-u ", " \-\-use " \fIprogram\fR"
-The program that made the dump:
-.BR redumper ,
-.BR aaru ,
-.B dic
-(DiscImageCreator) or
-.BR dreamdump ;
-or, for dumps MPF only checks,
-.BR cleanrip ,
-.BR generic ,
-.BR ps3cfw ,
-.B uic
-(UmdImageCreator),
-.B wudd
-or
-.B xbc
-(XboxBackupCreator).
-Required until the configuration is in use (see \fBCONFIGURATION\fR).
-.TP
-.BI \-\-load\-seed " file"
-Take the user information from this submission JSON.
-.TP
-.BR \-\-retrieve ", " \-\-no\-retrieve
-Look the dump up on redump.org (default), or work offline.
-.TP
-.BR \-\-pull\-all ", " \-\-no\-pull\-all
-Also take all the other information redump.org has for a match.
-.TP
-.BI \-\-attempt\-count " n"
-How often to try an online request (default 3).
-.TP
-.BI \-\-timeout\-seconds " n"
-How long to wait for an online request (default 30).
-.TP
-.BR \-\-create\-ird ", " \-\-no\-create\-ird
-Create an IRD from the dump (PlayStation 3 Blu-ray discs only).
-.TP
-.BR \-p ", " \-\-path " \fIdirpath\fR"
-Where the disc's filesystem is mounted. MPF.Check reads the files there for
-the additional checks and for the protection scan.
-.TP
-.BR \-s ", " \-\-scan ", " \-\-no\-scan
-Scan the files under \fB\-p\fR for copy protection, and write what it finds
-to a protection information file.
-.TP
-.BR \-\-archives ", " \-\-no\-archives
-Also scan inside archives (default), or not.
-.TP
-.BR \-\-debug\-protection ", " \-\-no\-debug\-protection
-Add the scanner's debug information to the protection output.
-.TP
-.BR \-\-hide\-drive\-letters ", " \-\-show\-drive\-letters
-Hide the drive letters in the protection output, or show them (default).
-.TP
-.BR \-x ", " \-\-suffix ", " \-\-no\-suffix
-Append the dump's file name to the names of the files MPF writes.
-.TP
-.BR \-z ", " \-\-zip ", " \-\-no\-zip
-Pack the logs into \fI<name>_logs.zip\fR, compressed with Deflate (see
-\fBOLDER SYSTEMS\fR).
-.TP
-.BR \-d ", " \-\-delete ", " \-\-no\-delete
-Delete the files a submission does not need.
+.B mpf-check listprograms
+prints the names
+.B \-u
+takes.
+@MPF_OPTIONS@
 .SH CONFIGURATION
 MPF reads
 .I ~/.config/mpf/config.json
@@ -213,7 +132,7 @@ The same with a protection scan of the disc mounted at
 .I /usr/bin/mpf-check
 The wrapper described above; it starts the binary below.
 .TP
-.I /usr/lib64/mpf-check/MPF.Check
+.I @LIBDIR@/mpf-check/MPF.Check
 The self-contained .NET binary.
 .TP
 .I ~/.config/mpf/config.json
@@ -222,10 +141,11 @@ The configuration, shared with
 and
 .BR mpf-gui (1).
 .SH NOTES
-This page is written by hand against MPF 3.12.0 commit b5574eab and lists
-the options that build parses. A word the program does not take as an
-option is checked as a path. MPF is packaged as a rolling build, so the
-installed binary may be newer than this page.
+The \fBOPTIONS\fR list is the one
+.B MPF.Check man
+printed when this package was built, from the binary it installs; the rest of
+this page is written for the package. A word the program does not take as an
+option is checked as a path.
 .SH SEE ALSO
 .BR mpf-cli (1),
 .BR mpf-gui (1),

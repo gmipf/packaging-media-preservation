@@ -1,4 +1,4 @@
-.TH MPF-CLI 1 "2026-11-19" "MPF 3.11.1 (6daa0e50)" "User Commands"
+.TH MPF-CLI 1 "@DATE@" "MPF @VERSION@" "User Commands"
 .SH NAME
 mpf-cli \- dump a disc with redumper, aaru, DiscImageCreator or dreamdump and write its submission info
 .SH SYNOPSIS
@@ -26,73 +26,25 @@ or
 .B mpf-cli listsystems
 prints them all. All other settings come from the configuration file
 (see \fBCONFIGURATION\fR); the options below override them for one run.
-.SH COMMANDS
-.TP
-.BR ? ", " h ", " help
-Print the help text.
-.TP
-.B version
-Print the program version.
-.TP
-.BR lc ", " listcodes
-List the comment and content site codes.
-.TP
-.BR lo ", " listconfig
-List the current configuration values.
-.TP
-.BR lpm ", " listpath
-List the path macros (\fB%SYSTEM%\fR, \fB%DATE%\fR, ...).
-.TP
-.BR lm ", " listmedia
-List the media type codes.
-.TP
-.BR ls ", " listsystems
-List the system codes.
-.TP
-.BR lp ", " listprograms
-List the dumping programs whose output MPF reads.
-.TP
-.BR i ", " interactive
-Ask for every setting in a menu instead of taking options.
-.TP
-.B man
-Print a manual page generated from the program's own option list.
 .SH OPTIONS
-.TP
-.BR \-u ", " \-\-use " \fIprogram\fR"
-Use this dumping program instead of the configured one:
-.BR redumper ,
-.BR aaru ,
-.B dic
+This list is MPF's own (see \fBNOTES\fR). Its first entries are commands,
+given in place of a
+.IR system ;
+the rest are options. An option shown with
+.B =
+takes a value, written
+.B \-u=redumper
 or
-.BR dreamdump .
-.TP
-.BR \-t ", " \-\-mediatype " \fImediatype\fR"
-The media type (\fBmpf-cli listmedia\fR). Required for DiscImageCreator.
-.TP
-.BR \-d ", " \-\-device " \fIdevicepath\fR"
-The drive, for example
-.IR /dev/sr0 .
-Required unless \fB\-c\fR is given.
-.TP
-.BR \-m ", " \-\-mounted " \fIdirpath\fR"
-Where the disc's filesystem is mounted, for the additional checks that
-read files from it. Recommended on Linux, where the drive is a block device.
-.TP
-.BR \-f ", " \-\-file " \fIfilepath\fR"
-The output file path. Without it MPF writes
-.IR track_<date-time> / track_<date-time> .bin
-in the configured output directory.
-.TP
-.BR \-s ", " \-\-speed " \fIspeed\fR"
-Override the configured dumping speed.
-.TP
-.BR \-r ", " \-\-retries " \fIretries\fR"
-Override the configured retry count.
-.TP
-.BR \-c ", " \-\-custom " \fIparams\fR"
-Pass these parameters to the dumping program in place of the ones MPF
-builds. They replace all of them, so they must be complete.
+.BR "\-u redumper" .
+.B mpf-cli listprograms
+prints the names
+.B \-u
+takes; the dumping programs among them are the four this package sets up
+(see \fBCONFIGURATION\fR).
+.B \-c
+replaces all the parameters MPF would pass to the dumping program, so they
+must be complete.
+@MPF_OPTIONS@
 .SH CONFIGURATION
 MPF reads
 .I ~/.config/mpf/config.json
@@ -137,6 +89,12 @@ was started from. The wrapper sets it to
 .I ~/ISO
 instead, and resets it whenever it is empty or relative. Any absolute path
 you set stays.
+.PP
+Given a drive but no
+.BR \-f ,
+MPF writes
+.IR track_<date-time> / track_<date-time> .bin
+in that directory.
 .SH DRIVE ACCESS
 .B mpf-cli
 runs unprivileged and carries no file capabilities: it sends no drive
@@ -181,7 +139,7 @@ Dump a PC disc with redumper:
 .I /usr/bin/mpf-cli
 The wrapper described above; it starts the binary below.
 .TP
-.I /usr/lib/mpf-cli/MPF.CLI
+.I @LIBDIR@/mpf-cli/MPF.CLI
 The self-contained .NET binary.
 .TP
 .I ~/.config/mpf/config.json
@@ -190,10 +148,12 @@ The configuration, shared with
 and
 .BR mpf-gui (1).
 .SH NOTES
-This page is written by hand against MPF 3.11.1 commit 6daa0e50. MPF is
-packaged as a rolling build, so the installed binary may be newer;
+The \fBOPTIONS\fR list is the one
+.B MPF.CLI man
+printed when this package was built, from the binary it installs; the rest of
+this page is written for the package.
 .B mpf-cli help
-prints the options it takes.
+prints the options the program parses.
 .SH SEE ALSO
 .BR mpf-check (1),
 .BR mpf-gui (1),

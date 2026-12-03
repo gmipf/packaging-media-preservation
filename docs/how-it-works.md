@@ -264,6 +264,25 @@ real bash to answer its smoke lines. `check-repo.yml` regenerates them from the
 source and fails when a committed file differs, and so does the pre-commit hook
 for a commit that touches the generator or a completion.
 
+### Manpages
+
+A manpage that lists a program's options by hand falls behind the program.
+Where the program can print its own list, the package generates that part at
+build time from the binary it installs: `mpf-cli(1)` and `mpf-check(1)` take
+the OPTIONS section of the page `MPF.CLI man` and `MPF.Check man` print
+(`fedora/mpf/mpf-manpage.sh`), `aaru(1)` and `aaru5(1)` the programs' `--help`
+(`aaru-manpage.sh`, `aaru5-manpage.sh`). The generator puts the list into a
+template (`*.1.in`) that says what the program cannot know: the wrapper, the
+configuration file, drive access and the paths of the package.
+
+The mpf generator has no fallback. A binary that does not start in the build
+root, a list with fewer than five entries, a page that names no version or is
+the other program's: each fails the build. It runs the binary with a throwaway
+HOME and invariant globalization, so the build root needs libstdc++ but no ICU.
+All three lanes run the same generator on the same templates: `scripts/lint.sh`
+compares the copies of the generator, and `scripts/test-mpf-manpage.py` those of
+the templates, and runs the generator against a stub binary.
+
 ## Build notes per lane
 
 **Tumbleweed on ARM** comes from a second repository,

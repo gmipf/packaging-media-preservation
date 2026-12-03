@@ -3,7 +3,8 @@
 # mpf — repackage of three upstream self-contained .NET binaries (Check, CLI,
 # Avalonia GUI) from one rolling release. Nothing is compiled; the /usr/bin
 # wrappers are generated from a shared template and the dlopened .NET runtime
-# deps are declared by hand (manpages are static).
+# deps are declared by hand. The OPTIONS lists of mpf-cli(1) and mpf-check(1)
+# come from the binaries (execute_after_dh_auto_build); mpf-gui(1) is static.
 
 %:
 	dh $@
@@ -79,6 +80,16 @@ endif
 	# Upstream names the GUI binary MPF; ours is MPF.Avalonia, matching the RPM.
 	test ! -e gui/MPF || mv gui/MPF gui/MPF.Avalonia
 	chmod 0755 MPF.Check cli/MPF.CLI gui/MPF.Avalonia
+
+# mpf-cli(1) and mpf-check(1): debian/mpf-manpage.sh, the script the RPM specs
+# run too, puts the option list each binary prints (`man`) into its template.
+# It fails the build rather than write a page without that list. Invariant
+# globalization (set by the script) keeps ICU out of the build; libstdc++ comes
+# with build-essential. The pages are written to the top of the tree;
+# debian/clean names them for dh_clean.
+execute_after_dh_auto_build:
+	sh debian/mpf-manpage.sh cli/MPF.CLI debian/mpf-cli.1.in /usr/lib > mpf-cli.1
+	sh debian/mpf-manpage.sh ./MPF.Check debian/mpf-check.1.in /usr/lib > mpf-check.1
 
 override_dh_auto_test:
 
