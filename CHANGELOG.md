@@ -24,6 +24,12 @@ Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
 lines are indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-03
+
+- The macOS formulae name the oldest macOS their programs were built for:
+  `redumper`, `redumper-mpf` and `aaru` macOS 12, `mpf` macOS 14. Before,
+  Homebrew installed them on any macOS, also on one they were not built for.
+
 ## 2026-12-02
 
 - Added `mpf-gui` on macOS. A cask with MPF's GUI from MPF's own macOS build,

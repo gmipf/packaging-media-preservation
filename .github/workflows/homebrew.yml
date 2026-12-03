@@ -108,7 +108,28 @@ jobs:
             brew install --build-from-source --verbose "$name"
             brew test --verbose "$name"
             brew linkage --test "$name"
-            brew audit --strict --online "$name"
+            scripts/brew-audit-retry.sh --strict --online "$name"
+            # A formula that installs upstream's prebuilt programs names the
+            # macOS they were built for (LC_BUILD_VERSION minos, the newest of
+            # its programs): brew would otherwise install them on a macOS they
+            # were not built for. The libraries next to them (redumper's libc++
+            # says 14.0 or 15.0) do not count: dyld compares no library's minos
+            # with the running macOS, only the symbols it needs.
+            # discimagecreator is built here, for the macOS it is built on.
+            case "$(basename "$f" .rb)" in
+              discimagecreator) ;;
+              *)
+                minos=$(find "$(brew --cellar "$name")" -type f -exec file {} + \
+                  | awk -F': ' '$2 ~ /Mach-O.*executable/ { print $1 }' \
+                  | while IFS= read -r x; do
+                      otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" && !n++ { print $2 }'
+                    done | sort -V | tail -n 1)
+                dep=$(brew info --json=v2 "$name" | jq -r '.formulae[0].requirements[] | select(.name == "macos") | .version // empty')
+                echo "its programs need macOS ${minos:-?}; the formula declares ${dep:-nothing}"
+                [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
+                  || { echo "::error::depends_on macos does not match the programs of $name"; exit 1; }
+                ;;
+            esac
             echo "::endgroup::"
             n=$((n + 1))
           done
@@ -139,9 +160,9 @@ jobs:
             #   fails with "No binaries in App" (Homebrew 7.0.15, 2026-12-02).
             #   The start test checks that MPF's program is built for this Mac.
             case "$c" in
-              redumper-gui) brew audit --cask --strict --online --except=min_os "$name" ;;
-              mpf-gui) brew audit --cask --strict --online --except=rosetta "$name" ;;
-              *) brew audit --cask --strict --online "$name" ;;
+              redumper-gui) scripts/brew-audit-retry.sh --cask --strict --online --except=min_os "$name" ;;
+              mpf-gui) scripts/brew-audit-retry.sh --cask --strict --online --except=rosetta "$name" ;;
+              *) scripts/brew-audit-retry.sh --cask --strict --online "$name" ;;
             esac
             case "$c" in
               redumper-gui)

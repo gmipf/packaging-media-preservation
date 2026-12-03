@@ -20,7 +20,7 @@ class RedumperMpf < Formula
   sha256 "f600c6bdc302e60cf0405d87d5dadb4aa63fb25f5809f99b4d837c57dd208916"
   license "GPL-3.0-only"
 
-  depends_on :macos
+  depends_on macos: :monterey
 
   resource "binary" do
     on_arm do

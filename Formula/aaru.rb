@@ -19,7 +19,7 @@ class Aaru < Formula
   sha256 "791b8ad73754041808793db46e8b15b191cdd66a7cff990b7b661f228dca4852"
   license all_of: ["GPL-3.0-or-later", "LGPL-2.1-or-later", "MIT"]
 
-  depends_on :macos
+  depends_on macos: :monterey
 
   resource "binary" do
     on_arm do

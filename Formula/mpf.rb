@@ -29,7 +29,7 @@ class Mpf < Formula
 
   depends_on "gmipf/media-preservation/discimagecreator"
   depends_on "gmipf/media-preservation/redumper-mpf"
-  depends_on :macos
+  depends_on macos: :sonoma
 
   resource "cli" do
     on_arm do

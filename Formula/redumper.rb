@@ -17,7 +17,7 @@ class Redumper < Formula
   sha256 "6187248876065821b6e4a549931c1cb0d63ddbd5c0e724ccf5f6b64264947ea0"
   license "GPL-3.0-only"
 
-  depends_on :macos
+  depends_on macos: :monterey
 
   resource "binary" do
     on_arm do

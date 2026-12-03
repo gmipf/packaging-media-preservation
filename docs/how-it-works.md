@@ -203,8 +203,14 @@ from the Fedora spec and downloads each new source for its checksum), then run
 every formula is installed from source, tested with `brew test` and audited;
 every cask is installed, audited, started and checked, and removed again
 (Redumper-GUI: the redumper in its app; MPF: the app itself for 15 seconds, and
-the config its launcher writes). It also runs weekly, and `scripts/lint.sh`
-fails whenever a formula or cask names other sources than its spec.
+the config its launcher writes). A formula that installs upstream's prebuilt
+programs names the macOS they were built for, and `homebrew.yml` checks that
+against the programs themselves (redumper and Aaru: macOS 12, MPF: 14);
+DiscImageCreator is compiled on the Mac it is installed on. An audit that fails
+is run once more a minute later, because `--online` also asks upstream's
+servers, which time out now and then; one that fails twice stays red. It also
+runs weekly, and `scripts/lint.sh` fails whenever a formula or cask names other
+sources than its spec.
 
 Since late November 2026 GitHub has often had no Apple Silicon runner free. A
 job it finds none for is cancelled after 15 minutes without running a step, and
