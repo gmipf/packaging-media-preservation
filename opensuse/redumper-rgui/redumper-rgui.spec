@@ -24,7 +24,7 @@
 # upgrade` carries an in-place version bump across installs, but it does NOT
 # follow a rename -- a build-number name would strand every machine on the old
 # pin, silently.
-%global rdbuild 773
+%global rdbuild 778
 
 Name:           redumper-rgui
 Version:        %{rdbuild}
@@ -164,6 +164,9 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-rg
 %{bash_completions_dir}/redumper-rgui
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 778-0
+- Automated: consumer moved its bundled redumper build b778; the pin follows.
+
 * Wed Nov 18 2026 gmipf <gmipf64@gmail.com> - 773-0
 - Ship a bash completion for redumper-rgui, generated from the b773 source by scripts/completions/gen.py. It also offers the commands and options that --help does not list.
 

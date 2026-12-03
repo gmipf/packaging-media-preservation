@@ -15,9 +15,9 @@
 cask "redumper-gui" do
   arch arm: "arm64", intel: "x64"
 
-  version "1.2.0"
-  sha256 arm:   "91347eb886ae8515ee1dcf3a56641ecd1081d927612e5bca9aa9ee0b897dcdef",
-         intel: "7f285344acf6590a9e07554779ab4ad24531b1146335ca30c92b94f7b042918e"
+  version "1.2.1"
+  sha256 arm:   "04ee2e7dbe65dc2fc413789012442f376b684fceb27a2f95979d09b523f71fc5",
+         intel: "96a8095d5ffcd3685681a5042646a122f9d6d7596f405ce726f05151a0e1e50f"
 
   url "https://github.com/Deterous/Redumper-GUI/releases/download/v#{version}/Redumper-GUI-macOS-#{arch}.dmg"
   name "Redumper GUI"

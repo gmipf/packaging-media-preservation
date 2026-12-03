@@ -19,7 +19,7 @@
 %global guidir  %{_libdir}/%{name}
 
 Name:           redumper-gui
-Version:        1.2.0
+Version:        1.2.1
 Release:        1%{?dist}
 Summary:        Desktop frontend for the redumper optical-disc dumper
 
@@ -272,6 +272,9 @@ done
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 1.2.1-1
+- Automated sync to upstream redumper-gui release v1.2.1. Release reset to 1.
+
 * Mon Nov 16 2026 gmipf <gmipf64@gmail.com> - 1.2.0-1
 - Automated sync to upstream redumper-gui release v1.2.0. Release reset to 1.
 
