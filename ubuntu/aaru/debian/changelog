@@ -1,3 +1,9 @@
+aaru (6.0.0~beta.4-1) UNRELEASED; urgency=medium
+
+  * Automated sync to upstream Aaru v6.0.0-beta.4.
+
+ -- gmipf <gmipf64@gmail.com>  Thu, 03 Dec 2026 19:40:06 +0000
+
 aaru (6.0.0~beta.3-1) UNRELEASED; urgency=medium
 
   * Automated sync to upstream Aaru v6.0.0-beta.3.

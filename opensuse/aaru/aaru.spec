@@ -1,5 +1,5 @@
 %global aaruver       6.0.0
-%global aaruprerel    beta.3
+%global aaruprerel    beta.4
 %global aarutag       v%{aaruver}-%{aaruprerel}
 %global aarudir       %{_libdir}/aaru
 
@@ -322,6 +322,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru
 
 %changelog
+* Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.4-0
+- Automated sync to upstream Aaru v6.0.0-beta.4.
+
 * Tue Dec 01 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.3-0
 - Automated sync to upstream Aaru v6.0.0-beta.3.
 
