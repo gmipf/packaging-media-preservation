@@ -255,6 +255,41 @@ arm_gui = p.asset("Avalonia", "arm64", NET, CFG)
 check("take: one bundle needs 2.35 -> refused", run_take(FakeGitHub(), {arm_gui: 35})[:2], (p.REFUSED, False))
 check("take: one bundle without libGrindCore -> refused",
       run_take(FakeGitHub(), {arm_gui: None})[:2], (p.REFUSED, False))
+
+
+def take_says(needs):
+    """take()'s exit code and what it printed; a crash counts as an answer too."""
+    root = scratch()
+    try:
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = p.take(FakeGitHub(), root, SHA, NET, CFG, root / "zips", now=NOW,
+                            need_of=lambda path, member: needs.get(path.name, 34))
+        except Exception as e:  # noqa: BLE001 -- a mutant may crash instead of refusing
+            return f"crash {type(e).__name__}", out.getvalue()
+        return rc, out.getvalue()
+    finally:
+        shutil.rmtree(root)
+
+
+# 2026-12-04 (MPF a2de6a8b): the trimmed publish of MPF.CLI and MPF.Check failed, the run
+# still ended 'success', and the zips held only Programs/. The refusal must say THAT,
+# not send the reader after libGrindCore.
+cli_x64, check_arm = p.asset("CLI", "x64", NET, CFG), p.asset("Check", "arm64", NET, CFG)
+rc, said = take_says({cli_x64: getattr(p, "NO_PROGRAM", None), check_arm: getattr(p, "NO_PROGRAM", None)})
+check("take: zips without the program -> refused", rc, p.REFUSED)
+check("take: zips without the program -> the refusal names the missing programs",
+      (f"{cli_x64} has no MPF.CLI" in said, f"{check_arm} has no MPF.Check" in said), (True, True))
+check("take: zips without the program -> no libGrindCore detour", "libGrindCore" in said, False)
+with tempfile.TemporaryDirectory() as td:
+    only_programs = pathlib.Path(td) / "only-programs.zip"
+    only_programs.write_bytes(zip_with("Programs/Redumper/bin/redumper", b"redumper"))
+    no_elf = pathlib.Path(td) / "no-elf.zip"
+    no_elf.write_bytes(zip_with("MPF.CLI", b"a bundle without any ELF in it"))
+    check("grind_need: the bundle is not in the zip -> NO_PROGRAM",
+          p.grind_need(only_programs, "MPF.CLI") is getattr(p, "NO_PROGRAM", object()), True)
+    check("grind_need: the bundle is there, libGrindCore is not -> None", p.grind_need(no_elf, "MPF.CLI"), None)
 low = {p.asset(*k, NET, CFG): 31 for k in p.KEYS}
 check("take: all need only 2.31 -> written, guard obsolete", run_take(FakeGitHub(), low)[:3], (p.OBSOLETE, True, True))
 check("take: template without grind_glibc -> refused",

@@ -246,8 +246,14 @@ def _readelf(flag, path):
     return r.stdout
 
 
+# grind_need's answer for a zip that does not hold the program at all (MPF a2de6a8b,
+# 2026-12-04: its trimmed publish failed, the run still ended 'success').
+NO_PROGRAM = "no program"
+
+
 def grind_need(zip_path, member):
-    """Highest GLIBC_2.<n> the libGrindCore.so inside the bundle needs; None if there is none.
+    """Highest GLIBC_2.<n> the libGrindCore.so inside the bundle needs; None if there is none,
+    NO_PROGRAM if the zip has no bundle to look in.
 
     The bundle is a .NET single-file host with its native libraries appended.
     Each embedded ELF is cut out by its own header (section headers end it) and
@@ -257,7 +263,7 @@ def grind_need(zip_path, member):
         try:
             data = z.read(member)
         except KeyError:
-            return None
+            return NO_PROGRAM
     with tempfile.TemporaryDirectory() as td:
         elf = pathlib.Path(td) / "embedded.so"
         for m in re.finditer(rb"\x7fELF\x02\x01\x01", data):
@@ -443,6 +449,13 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
         return REFUSED
     linux = {k: asset(*k, net, cfg) for k in KEYS}
     needs = {k: need_of(outdir / linux[k], BUNDLE[k[0]]) for k in KEYS}
+    empty = [f"{linux[k]} has no {BUNDLE[k[0]]}" for k, v in needs.items() if v == NO_PROGRAM]
+    if empty:
+        error(f"MPF {short}'s zips do not hold the program: {'; '.join(empty)}. Its run ended "
+              f"'success' ({url}), so read its publish step: a failed publish there still zips what "
+              f"lies around it. Not taken; mpf moves by itself once MPF uploads zips with the "
+              f"program in them.")
+        return REFUSED
     blind = [linux[k] for k, v in needs.items() if v is None]
     if blind:
         error(f"No libGrindCore.so with a GLIBC_2.x need found in {', '.join(blind)} (MPF {short}). "
