@@ -1,20 +1,25 @@
 proof: discimagecreator | macos | vendor-iokit
-date: 2026-12-02
+date: 2026-12-07 (re-measured: the formula now builds DVDAuth with its own
+      makefile; first measured 2026-12-02)
 lane/VM: test-macos, macOS 26.5.2 (25F84), Intel x86_64 (VM model MacPro7,1),
-         Formula/discimagecreator.rb from this tap (20261119133512.6b755f83,
-         built from source by the formula); its `def install` is the one this
-         ledger line fingerprints.
+         Formula/discimagecreator.rb as committed with this ledger line
+         (sha256 80a561743db1c92ce7b7e80e835358781ac4027ec7cafec274b80e5764e72b05),
+         placed over the tap's own copy at b486b82 for the build, because the
+         ledger hook does not take the file before its proof. Built from source
+         by the formula: 20261204092954.ebb8e328_1 (`brew upgrade
+         --build-from-source`, rc 0; `brew test discimagecreator` rc 0).
+         Its `def install` is the one this ledger line fingerprints.
          System Integrity Protection is DISABLED on this VM (`csrutil status`).
 account: proofstd, uid 502, a STANDARD account:
          `dseditgroup -o checkmember -m proofstd admin`
            -> "proofstd is NOT a member of admin"
          groups: staff everyone localaccounts _lpoperator com.apple.sharepoint.group.1
-start:   over ssh, `sudo -u proofstd -H bash /Users/Shared/proof-macos.sh disk8 45`.
+start:   over ssh, `sudo -u proofstd -H bash /Users/Shared/proof-macos-dic.sh disk8 45`
+         (the script of 2026-12-02, limited to discimagecreator).
          sudo only switches the account: the script and every dumper it started
          ran as uid 502, without root (the files below belong to proofstd:staff).
 drive:   PLEXTOR DVDR PX-760A 1.07 (USB, passed through to the VM) -> BSD name
-         disk8; mixed-mode CD-ROM, 4 tracks (data, audio, audio, data),
-         342905 blocks
+         disk8; data CD-ROM (Mode 1), 1 session, 1 track, 318835 blocks
 mechanism: none in the recipe. IOKit hands an optical drive to a plain user
          (SCSITask device interface), without root, a capability or a group.
          What the formula decides is which program reaches the drive and how it
@@ -25,7 +30,14 @@ method:  before each run the script waits until the drive shows its disc and no
 --- delivery (as installed from the tap, never hand-touched) ---
 $ command -v discimagecreator -> /usr/local/bin/discimagecreator
     exec "/usr/local/opt/discimagecreator/libexec/DiscImageCreator.out" "$@"
-banner of the run below: AppVersion [...] AnsiBuild, 20261202T150247
+$ command -v dvdauth -> /usr/local/bin/dvdauth
+    exec "/usr/local/opt/discimagecreator/libexec/DVDAuth.out" "$@"
+DVDAuth's build line in the formula's own output (its makefile's flags, no
+override from the formula):
+  clang++ -c -o DVDAuth.o DVDAuth.cpp -include _linux/defineForLinux.h -std=c++11
+    -O2 -Wall -Wextra -Wno-unknown-pragmas -I. -iquote libdvdcpxm/src -I_linux
+    -I/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks
+banner of the run below: AppVersion [...] AnsiBuild, 20261207T144755
   (the time stamp of the formula's own build that day)
 
 --- GREEN (ordinary folder, standard account): the D8 vendor read reaches the drive ---
@@ -34,15 +46,14 @@ $ discimagecreator cd disk8 t.bin 8
 This drive (DVDR   PX-760A   1.07 08/18/07  15:10     ) supports [OpCode: 0xd8, SubCode: 0]
   ... SubCode: 1 / 2 / 8                       # Plextor D8 detected
 Checking Pregap sync, msf, mode (LBA) -10000
-  ... (LBA) -4673                              # still reading at the SIGINT after 45 s
+  ... (LBA) -4215                              # still reading at the SIGINT after 45 s
 rc=130 (stopped by the SIGINT)
 t_disc.txt, written during the run -- data read through D8:
-  ========== OpCode[0xd8]: SubCode[2]: Track[01..04]: Check CD+G ==========
+  ========== OpCode[0xd8]: SubCode[2]: Track[01]: Check CD+G ==========
   ========== OpCode[0xd8]: SubCode[0]: Check Drive + CD offset ==========
-         Combined Offset(Byte)     32, (Samples)     8
+         Combined Offset(Byte)     72, (Samples)    18
     -   Drive Offset(Byte)    120, (Samples)    30
   ========== OpCode[0xd8]: SubCode[2]: Check Drive + CD offset ==========
-    LBA[000000, 0000000]: Sub Channel  Q 41 01 01 00 00 00 00 00 02 00 28 32
   ========== OpCode[0xd8]: SubCode[8]: Check Drive + CD offset ==========
 files, owner proofstd:staff: t_disc.txt, t_drive.txt, t_mainInfo.txt, t.toc, ...
 counters over the whole output: "GetLastError" = 0, "Operation not permitted" = 0,
@@ -76,3 +87,4 @@ What this proves is the account: standard, no root. It does not cover the
 privacy-controlled folders (Desktop, Documents, Downloads): on this VM macOS
 asked for no folder permission at all, even from Terminal.app, so a run there
 could not have failed for that reason and was not counted.
+DVDAuth itself was built and started (usage text), not run against a DVD here.

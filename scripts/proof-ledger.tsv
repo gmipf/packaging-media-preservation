@@ -149,5 +149,5 @@ aaru5|opensuse|x86_64|node-floppy|2026-07-15|b33098b557096e98|log:proofs/aaru5-o
 discimagecreator|opensuse|x86_64|node-floppy|-|-|not-yet|opensuse/discimagecreator/70-discimagecreator-floppy.rules,opensuse/discimagecreator/discimagecreator.spec
 redumper|macos|x86_64|vendor-iokit|2026-12-02|4e7955330d85106b|log:proofs/redumper-macos-vendor-iokit-x86_64.log|Formula/redumper.rb
 redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/redumper-mpf-macos-vendor-iokit-x86_64.log|Formula/redumper-mpf.rb
-discimagecreator|macos|x86_64|vendor-iokit|2026-12-02|18a9d9ba397a5565|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
+discimagecreator|macos|x86_64|vendor-iokit|2026-12-07|78503beb8248f5b1|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
 redumper-rgui|macos|x86_64|vendor-iokit|2026-12-02|58d3f395007e8708|log:proofs/redumper-rgui-macos-vendor-iokit-x86_64.log|Casks/redumper-gui.rb

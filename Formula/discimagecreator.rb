@@ -68,25 +68,23 @@ class Discimagecreator < Formula
     end
     resource("dvdauth").stage do
       # libdvdcpxm/src carries its own stdint.h (fixed-width typedefs plus
-      # byte-swap macros), included as "stdint.h". The makefile puts that
-      # directory on the -I path, so libc++'s <cstdint> finds it too instead of
-      # the real <stdint.h> and stops ("tried including <stdint.h> but didn't
-      # find libc++'s", CI 2026-10-13, both architectures). -iquote keeps it
-      # for "..." includes only.
-      # The makefile also adds the SDK's Frameworks directory as an -I path,
-      # because DVDAuth spells framework headers as paths
-      # (<IOKit.framework/Headers/...>). Spell them the way DIC's own copy of
-      # this header does (<IOKit/...>), which clang resolves by itself.
-      inreplace "DVDAuth/_linux/defineForLinux.h" do |s|
-        s.gsub! "CoreFoundation.framework/Headers/CFPluginCOM.h", "CoreFoundation/CFPlugInCOM.h"
-        s.gsub! "CoreFoundation.framework/Headers/", "CoreFoundation/"
-        s.gsub! "IOKit.framework/Headers/", "IOKit/"
-        s.gsub! "Kernel.framework/Headers/IOKit/", "IOKit/"
+      # byte-swap macros), included as "stdint.h". On the -I path, libc++'s
+      # <cstdint> finds it too instead of the real <stdint.h> and stops ("tried
+      # including <stdint.h> but didn't find libc++'s", CI 2026-10-13, both
+      # architectures). Since saramibreak/DVDAuth#3 (merged 2026-12-07) the
+      # makefile passes it with -iquote on Darwin, for "..." includes only.
+      # Should a plain -I for it come back, stop here and name the cause,
+      # instead of failing somewhere inside libc++.
+      dry_run = Utils.safe_popen_read("make", "-n", "-C", "DVDAuth", "CC=#{ENV.cc}", "CXX=#{ENV.cxx}")
+      if dry_run.match?(%r{(?:^|\s)-I\s*libdvdcpxm/src/?(?:\s|$)})
+        odie "DVDAuth's makefile puts libdvdcpxm/src on the -I path again, where its " \
+             "stdint.h hides the real one: pass that directory with -iquote (INCFLAGS)."
       end
-      inreplace "DVDAuth/libdvdcpxm/src/dvd_command.h", "Kernel.framework/Headers/IOKit/", "IOKit/"
-      system "make", "-C", "DVDAuth", "CC=#{ENV.cc}", "CXX=#{ENV.cxx}",
-             "INCFLAGS=-I. -iquote libdvdcpxm/src -I_linux",
-             "LIBS=-framework CoreFoundation -framework IOKit"
+      # The makefile also puts the Command Line Tools SDK's Frameworks folder
+      # on the -I path, for DVDAuth's <IOKit.framework/Headers/...> includes.
+      # Homebrew refuses any source build without the Command Line Tools
+      # ("Xcode alone is not sufficient", CI 2026-12-07), so it is there.
+      system "make", "-C", "DVDAuth", "CC=#{ENV.cc}", "CXX=#{ENV.cxx}"
       libexec.install "DVDAuth/DVDAuth.out"
     end
     resource("unscrambler").stage do
