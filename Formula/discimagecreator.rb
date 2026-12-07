@@ -13,6 +13,7 @@ class Discimagecreator < Formula
   version "20261204092954.ebb8e328"
   sha256 "7735a73734c5381d20edda02484c5f89333e728b74b88f60e422bf44901a3a66"
   license all_of: ["Apache-2.0", "GPL-3.0-or-later", "GPL-2.0-or-later"]
+  revision 1
 
   depends_on :macos
 
@@ -24,8 +25,8 @@ class Discimagecreator < Formula
   end
 
   resource "dvdauth" do
-    url "https://github.com/saramibreak/DVDAuth/archive/708cf70429877d44619260feafa437d65b2994a1.tar.gz"
-    sha256 "22c873e1742838470df4e46c3929d7b5ab28b79902b51f5259538c8297bb5377"
+    url "https://github.com/saramibreak/DVDAuth/archive/6580393584f8c5657df5e29aa9819860dea7545f.tar.gz"
+    sha256 "94d4051290c4a5be9bf351d13e15bd984dca44642c7047cb52d98040df9c9610"
   end
 
   resource "unscrambler" do

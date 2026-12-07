@@ -16,7 +16,7 @@
 # archives themselves are named by the spec's Source1:/Source2:/Source3: and
 # reach us through the .dsc.
 ECCEDCCOMMIT    := 427dd5713718f5a4d2f500da0ce457ce1bebd8a2
-DVDAUTHCOMMIT   := 708cf70429877d44619260feafa437d65b2994a1
+DVDAUTHCOMMIT   := 6580393584f8c5657df5e29aa9819860dea7545f
 UNSCRAMBLCOMMIT := ffbf48a271e734c8fd34128d76d4c0b6c51f541f
 
 DESTDIR := debian/discimagecreator

@@ -13,7 +13,7 @@
 # same pins stand in the other spec and in debian/rules, and
 # scripts/dic-helpers.sh keeps all three places equal (lint.sh checks).
 %global eccedccommit    427dd5713718f5a4d2f500da0ce457ce1bebd8a2
-%global dvdauthcommit   708cf70429877d44619260feafa437d65b2994a1
+%global dvdauthcommit   6580393584f8c5657df5e29aa9819860dea7545f
 %global unscramblcommit ffbf48a271e734c8fd34128d76d4c0b6c51f541f
 
 %global dicdir       %{_libexecdir}/%{name}
@@ -319,6 +319,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/dvdauth
 
 %changelog
+* Mon Dec 07 2026 gmipf <gmipf64@gmail.com> - 20261204092954.ebb8e328-0
+- Automated sync of DiscImageCreator's helper tools to their master commits: DVDAuth 65803935.
+
 * Fri Dec 04 2026 gmipf <gmipf64@gmail.com> - 20261204092954.ebb8e328-0
 - Automated master-snapshot sync to upstream DiscImageCreator commit ebb8e328 (committed 20261204092954 UTC).
 
