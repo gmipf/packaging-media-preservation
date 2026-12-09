@@ -12,8 +12,8 @@
 # SIGSEGV fix (#328) -- that the tag lacks. watch-dic-releases.yml rewrites
 # dicsnap / diccommit on every new master commit; diccommit is the full SHA
 # used for the source archive.
-%global dicsnap      20261204092954.ebb8e328
-%global diccommit    ebb8e328ada1449894e1b84afaae11c8c1570819
+%global dicsnap      20261209141941.050f852f
+%global diccommit    050f852f15da564d6f667dff1288505bed8e3112
 # The three helpers track master as well (their release tags lagged behind:
 # EccEdc 20240901 lacked two fixes master has). The watcher re-pins them; the
 # same pins stand in the other spec and in debian/rules, and
@@ -35,7 +35,7 @@
 
 Name:           discimagecreator
 Version:        %{dicsnap}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Low-level disc dumper plus EccEdc / DVDAuth / unscrambler helpers
 License:        Apache-2.0 AND GPL-3.0-or-later AND GPL-2.0-or-later
 URL:            https://github.com/saramibreak/DiscImageCreator
@@ -304,6 +304,10 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/dvdauth
 
 %changelog
+* Wed Dec 09 2026 gmipf <gmipf64@gmail.com> - 20261209141941.050f852f-1
+- Automated master-snapshot sync to upstream DiscImageCreator commit
+  050f852f (committed 20261209141941 UTC); Release reset to 1.
+
 * Mon Dec 07 2026 gmipf <gmipf64@gmail.com> - 20261204092954.ebb8e328-2
 - Automated sync of DiscImageCreator's helper tools to their master
   commits: DVDAuth 65803935.

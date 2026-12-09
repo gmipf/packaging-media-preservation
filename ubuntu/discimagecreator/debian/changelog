@@ -1,3 +1,9 @@
+discimagecreator (20261209141941.050f852f-1) UNRELEASED; urgency=medium
+
+  * Automated master-snapshot sync to upstream DiscImageCreator commit 050f852f (committed 20261209141941 UTC).
+
+ -- gmipf <gmipf64@gmail.com>  Wed, 09 Dec 2026 20:38:46 +0000
+
 discimagecreator (20261204092954.ebb8e328-2) UNRELEASED; urgency=medium
 
   * Automated sync of DiscImageCreator's helper tools to their master commits: DVDAuth 65803935.
