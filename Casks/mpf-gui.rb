@@ -25,9 +25,9 @@
 cask "mpf-gui" do
   arch arm: "arm64", intel: "x64"
 
-  version "3.12.0,20261207140007.5e8128c2"
-  sha256 arm:   "f794620003c3416bba2834c886fb60e7f552c31200dfea14485b1c37adcfbbfd",
-         intel: "c495fc11f7af452f5eea2ea153c0982dfacca68bf6ddeffcd22056edffbd9033"
+  version "3.12.0,20261210135644.401ed194"
+  sha256 arm:   "9827806ed7de6fa3a4901f9d59792e802fad5cf7373e60f7493c019a94c83110",
+         intel: "971c333e7bc0884f6b9a9c236932fb920e79d17eccc5ca3fa9ff69e7d9f78cff"
 
   url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-#{version.csv.second}/MPF.Avalonia_net11.0_osx-#{arch}_debug.zip"
   name "MPF"
