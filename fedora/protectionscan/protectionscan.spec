@@ -2,9 +2,9 @@
 # Ship upstream's binary byte for byte. It is a .NET single-file bundle: the
 # runtime and a native library are appended to the ELF, and stripping it cuts
 # them off. No debuginfo, and none of the /usr/lib/.build-id links EL's rpm
-# still makes without it.
+# still makes without it. The rest of the post-install steps stay (they
+# compress the manpage); %%check proves none of them touched the binary.
 %global __strip            /bin/true
-%global __os_install_post  %{nil}
 %global _build_id_links    none
 
 # The BinaryObjectScanner release, and the .NET version in its asset names.
@@ -48,6 +48,8 @@ Source4:        protectionscan.bash-completion
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  unzip
 BuildRequires:  gawk
+# cmp, in %%check
+BuildRequires:  diffutils
 # %%build and %%check run the binary. Invariant globalization keeps ICU out of
 # the build root (protectionscan-build.sh); libstdc++ is in the binary's NEEDED.
 %if 0%{?suse_version}
@@ -108,6 +110,8 @@ install -D -p -m 0644 %{SOURCE4} %{buildroot}%{bash_completions_dir}/protections
 # user's.
 sh %{SOURCE3} selftest %{buildroot}%{_libdir}/protectionscan/ProtectionScan
 sh -n %{buildroot}%{_bindir}/protectionscan
+# After every post-install step of this distro's rpm: still the file in the zip.
+cmp bin/ProtectionScan %{buildroot}%{_libdir}/protectionscan/ProtectionScan
 
 %files
 %license LICENSE

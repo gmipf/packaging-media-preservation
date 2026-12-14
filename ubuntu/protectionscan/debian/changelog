@@ -1,0 +1,8 @@
+protectionscan (3.10.0-1) UNRELEASED; urgency=medium
+
+  * Initial package: upstream's self-contained ProtectionScan 3.10.0 for
+    amd64 and arm64. The build checks both zips against their sha256 and
+    runs a scan that must find SafeDisc. protectionscan(1) is generated from
+    the binary's --help; upstream ships no manpage.
+
+ -- gmipf <gmipf64@gmail.com>  Mon, 14 Dec 2026 18:15:00 +0000

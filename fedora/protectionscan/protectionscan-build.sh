@@ -48,6 +48,16 @@ run_bin() {
         DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 LC_ALL=C LANG=C TERM=dumb "$@"
 }
 
+# The binary runs from inside the work directory, so a relative path is
+# resolved against the directory this script was called from (the specs and
+# debian/rules pass the unpacked binary relative to the build tree).
+absolute() {
+    case $1 in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s/%s\n' "$PWD" "$1" ;;
+    esac
+}
+
 workdir() {
     WORK=$(mktemp -d "${TMPDIR:-/tmp}/protectionscan-build.XXXXXX")
     trap 'rm -rf "$WORK"' EXIT
@@ -139,7 +149,7 @@ roff() {
 
 cmd_manpage() {
     [ $# -eq 3 ] || fail "usage: manpage <binary> <version> <libdir>"
-    bin=$1 version=$2 libdir=$3
+    bin=$(absolute "$1") version=$2 libdir=$3
     case $libdir in
         /*) ;;
         *) fail "the libdir must be an absolute path: '$libdir'" ;;
@@ -254,7 +264,7 @@ ROFF
 
 cmd_selftest() {
     [ $# -eq 1 ] || fail "usage: selftest <binary>"
-    bin=$1
+    bin=$(absolute "$1")
     [ -x "$bin" ] || fail "'$bin' is not an executable file"
     workdir
     rc=0

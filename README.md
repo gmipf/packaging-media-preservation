@@ -24,7 +24,7 @@ byte-identical copies from releases of this repository.
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | ✅ ⁴ |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
-| [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | — | — | — | ✅ |
+| [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
@@ -91,7 +91,7 @@ echo "deb [signed-by=/usr/share/keyrings/media-preservation.gpg] $REPO/ /" \
   | sudo tee /etc/apt/sources.list.d/media-preservation.list
 
 sudo apt update
-sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump
+sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionscan
 ```
 
 On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too.

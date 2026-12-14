@@ -1,0 +1,2 @@
+release/ProtectionScan usr/lib/protectionscan/
+debian/completions/protectionscan usr/share/bash-completion/completions/

@@ -1,0 +1,67 @@
+#!/usr/bin/make -f
+#
+# protectionscan -- repackage of upstream's self-contained ProtectionScan
+# release builds. Nothing is compiled: that needs the .NET 11 SDK.
+#
+# The .orig tarball is BinaryObjectScanner's SOURCE archive, the first Source:
+# of the Fedora spec (scripts/obs/gen-deb.sh); it brings LICENSE and README.md,
+# which the zips lack. The linux-x64 and linux-arm64 zips arrive next to it as
+# Debtransform-Files extras, under upstream's asset names. Nothing is
+# downloaded here and nothing may be: the build root has no network.
+#
+# debian/protectionscan-build.sh is the Fedora lane's helper, byte for byte
+# (lint.sh): the sha256 pins of both zips, the /usr/bin wrapper,
+# protectionscan(1) from the binary's --help, and the selftest.
+
+# The zips are found by their FORM,
+# ProtectionScan_<version>_<net>_linux-<rid>_<config>.zip, not by a literal
+# name: the version and the .NET version are macros of the RPM spec, which the
+# watcher moves. The .dsc is generated from that spec, so the tree holds exactly
+# one zip per arch; zero or two is a broken source package and fails here.
+PS_RID := $(if $(filter arm64,$(DEB_HOST_ARCH)),arm64,x64)
+PS_ZIPS = $(wildcard ProtectionScan_*_linux-$(1)_*.zip)
+UPSTREAM_VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//')
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	test "$(words $(call PS_ZIPS,x64))" = 1 && test "$(words $(call PS_ZIPS,arm64))" = 1 \
+	    || { echo "expected exactly one zip per arch: '$(call PS_ZIPS,x64)' '$(call PS_ZIPS,arm64)'" >&2; exit 1; }
+	# Both zips against their pins, before anything is unpacked: a re-uploaded
+	# asset of either arch fails every build, not just the build of its own arch.
+	sh debian/protectionscan-build.sh verify $(call PS_ZIPS,x64) $(call PS_ZIPS,arm64)
+	rm -rf release
+	unzip -q $(call PS_ZIPS,$(PS_RID)) -d release
+	chmod 0755 release/ProtectionScan
+	# The OPTIONS of protectionscan(1) come from the binary's own --help; the
+	# script fails the build rather than write a page without them.
+	sh debian/protectionscan-build.sh manpage release/ProtectionScan "$(UPSTREAM_VERSION)" /usr/lib > protectionscan.1
+	sh debian/protectionscan-build.sh wrapper /usr/lib/protectionscan/ProtectionScan > protectionscan.wrapper
+
+# Runs the binary this build ships, on the builder's CPU: --help and a scan
+# that must report SafeDisc. On arm64 the only run of the arm64 build before a
+# user's.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/protectionscan-build.sh selftest release/ProtectionScan
+	sh -n protectionscan.wrapper
+endif
+
+execute_after_dh_install:
+	install -D -m 0755 protectionscan.wrapper debian/protectionscan/usr/bin/protectionscan
+
+# Ship upstream's binary as published: it is a .NET single-file bundle, the
+# runtime and a native library appended to the ELF, and stripping it cuts
+# them off.
+override_dh_strip:
+
+override_dh_dwz:
+
+# The ICU runtime package carries its soname in its name (libicu74 noble,
+# libicu70 jammy), so resolve it per series and feed control's ${dep:icu}.
+override_dh_gencontrol:
+	ICU=$$(dpkg-query -W -f='$${Package}\n' 'libicu[0-9]*' 2>/dev/null | grep -E '^libicu[0-9]+$$' | sort -V | tail -n1); \
+	test -n "$$ICU" || { echo "no libicu<N> runtime package in the build root" >&2; exit 1; }; \
+	echo "dep:icu=$$ICU" >> debian/protectionscan.substvars
+	dh_gencontrol

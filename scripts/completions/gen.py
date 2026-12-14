@@ -81,6 +81,8 @@ COMPLETIONS = [
          ref="%{mpfsnap}", ref_pick=r"[0-9]{14}\.([0-9a-f]{8,40})"),
     dict(pkg="mpf", sub="check", cmd="mpf-check", gen="mpf_check", host="github", repo="SabreTools/MPF",
          ref="%{mpfsnap}", ref_pick=r"[0-9]{14}\.([0-9a-f]{8,40})"),
+    dict(pkg="protectionscan", cmd="protectionscan", gen="protectionscan", host="github",
+         repo="SabreTools/BinaryObjectScanner", ref="%{psver}"),
 ]
 PACKAGES = list(dict.fromkeys(c["pkg"] for c in COMPLETIONS))
 

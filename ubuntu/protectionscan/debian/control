@@ -1,0 +1,42 @@
+Source: protectionscan
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# unzip: debian/rules unpacks the release zip of the build arch. Both zips reach
+# the source tree through the .dsc's Debtransform-Files, next to the .orig
+# tarball (upstream's source archive), so the unpacking is ours.
+# libicu-dev: only so that debian/rules can name this series' ICU runtime
+# package for ${dep:icu}. The build runs the binary with invariant
+# globalization and loads no ICU itself.
+Build-Depends: debhelper-compat (= 13),
+               libicu-dev,
+               unzip
+Standards-Version: 4.6.2
+Homepage: https://github.com/SabreTools/BinaryObjectScanner
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: protectionscan
+# Upstream's self-contained release builds for linux-x64 and linux-arm64;
+# debian/rules installs the one matching the build arch. arm64 ships
+# build-tested only.
+Architecture: amd64 arm64
+# Self-contained .NET binary: dh_shlibdeps sees its own NEEDED. .NET loads ICU
+# with dlopen, so ${dep:icu} names it per series (libicu74 noble / libicu70
+# jammy). Measured with LD_DEBUG during a real scan: ICU and the
+# bundled native library are all it loads beyond its NEEDED.
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         ${dep:icu}
+Description: find copy protection, DRM and packers in files and folders
+ ProtectionScan is the command-line program of BinaryObjectScanner, the
+ library MPF uses to detect copy protection on a disc. It scans files and
+ folders, and the archives it can open in them, and reports the copy
+ protections, DRM and executable packers it recognizes, by the content of a
+ file and by its path.
+ .
+ The command is protectionscan. The result of each scan is printed and also
+ written to protection-<date>_<time>.txt in the current directory.
+ .
+ Self-contained .NET program, repackaged unmodified from the upstream release.
