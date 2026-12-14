@@ -49,6 +49,10 @@ dpkg-source -x "$dsc" tree >/dev/null 2>&1
 cd tree
 echo "   debian/rules: $(stat -c %A debian/rules)"
 mk-build-deps -i -r -t "apt-get -y -qq --no-install-recommends" debian/control >/dev/null 2>&1
+# mk-build-deps on Ubuntu 22.04 leaves the .buildinfo and .changes of the
+# build-deps package in the tree, and dpkg-source -b then refuses them as
+# "unexpected upstream changes". OBS installs build deps without it.
+rm -f ./*-build-deps_*.buildinfo ./*-build-deps_*.changes
 if dpkg-buildpackage -us -uc --source-option=--include-binaries > /work/log 2>&1; then
     echo "   BUILD OK"
     for d in /work/*.deb; do
