@@ -21,6 +21,7 @@ on:
       - watch-consumer-pins
       - watch-dic-releases
       - watch-mpf-rolling
+      - watch-protectionscan
       - watch-redumper-gui
       - watch-redumper-releases
     types: [completed]

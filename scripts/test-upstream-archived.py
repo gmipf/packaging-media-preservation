@@ -38,6 +38,7 @@ WIRING = {
     "watch-mpf-rolling.yml": [("github", "SabreTools/MPF", "fedora/mpf")],
     "watch-redumper-gui.yml": [("github", "Deterous/Redumper-GUI", "fedora/redumper-gui")],
     "watch-consumer-pins.yml": [("codeberg", "MoriGM/dreamdump", "fedora/dreamdump")],
+    "watch-protectionscan.yml": [("github", "SabreTools/BinaryObjectScanner", "fedora/protectionscan")],
 }
 EXEMPT = {
     "watch-distro-lifecycle.yml": "follows distribution end-of-life dates, no upstream project",

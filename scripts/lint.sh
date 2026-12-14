@@ -46,6 +46,8 @@
 #                   ubuntu/mpf/debian/mpf-wrapper.in (mpf-wrapper-sync.py check)
 #   mpf pins        the sha256 of MPF's six zips is the same in both specs and
 #                   debian/rules (mpf-pins.py check)
+#   protectionscan pins  the helper pins the two Linux zips both specs ship, and
+#                   every lane names that release (protectionscan-pins.py check)
 #   texts           every package named in each text of its lanes, every lane
 #                   and formula in the README, every workflow in how-it-works
 #                   (texts-check.py offline; the live half runs in check-repo.yml)
@@ -260,6 +262,15 @@ fi
 if have python3; then
     if out=$(python3 scripts/mpf-pins.py check 2>&1); then ok "$out"
     else bad "mpf pins:"; printf '%s\n' "$out" >&2; fi
+fi
+
+# --- protectionscan pins --------------------------------------------------------
+# Same failure, other package: the zips are pinned in protectionscan-build.sh by
+# a name built from psver and psnet. A spec bumped without new pins fails every
+# build at `verify`; this says so before the push.
+if have python3; then
+    if out=$(python3 scripts/protectionscan-pins.py check 2>&1); then ok "$out"
+    else bad "protectionscan pins:"; printf '%s\n' "$out" >&2; fi
 fi
 
 # --- CHANGELOG.md -------------------------------------------------------------

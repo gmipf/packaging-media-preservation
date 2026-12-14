@@ -179,6 +179,15 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   v7+ major, which reshape the packaging instead of advancing it — `Version`
   loses its `~pre-release` tilde and the release assets lose their `-<prerel>`
   infix, so `Source0`/`Source1` stop resolving.
+- **protectionscan** follows BinaryObjectScanner's numbered releases.
+  `watch-protectionscan.yml` polls hourly, takes the latest release
+  (`<major>.<minor>.<patch>`; upstream's `rolling` pre-release carries debug
+  builds only and is not followed) and reads the .NET version from the zip
+  names. It pins both Linux zips by the sha256 GitHub lists and measures the
+  glibc the bundled archive library needs against the wrapper's 2.34 floor: a
+  higher need is not taken, a lower one is packaged and turns the watcher red,
+  so the guard does not outlive its reason. Other zips under a release we
+  already ship turn it red instead of being pinned under the same version.
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -395,6 +404,7 @@ The workflows in `.github/workflows/`:
 | `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag; mirrors its macOS zips for the formula and the cask |
 | `watch-dic-releases.yml` | hourly watcher for DiscImageCreator master commits and its three helpers |
 | `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
+| `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |

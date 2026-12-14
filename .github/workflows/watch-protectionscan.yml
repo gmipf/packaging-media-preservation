@@ -1,0 +1,218 @@
+name: watch-protectionscan
+
+# ProtectionScan is the command-line scanner of BinaryObjectScanner, released as
+# numbered releases (<major>.<minor>.<patch>, 3.5.0 .. 3.10.0 between 2025-11
+# and 2026-11) with self-contained builds attached:
+# ProtectionScan_<version>_<net>_<rid>_release.zip. The .NET version in that
+# name moves on its own (net10.0 until 3.9.0, net11.0 from 3.10.0), so it is
+# read from the asset names, never assumed. Upstream's `rolling` pre-release is
+# not followed: it carries debug builds only, and releases/latest skips it.
+#
+# Every lane moves in one commit: both specs (psver, psnet), the two sha256
+# pins in protectionscan-build.sh (fedora/ and its Debian copy), the Debian
+# changelog, the bash completion from the new tag's source, the .dsc, and the
+# macOS formula. scripts/protectionscan-pins.py has the rules for which release
+# is taken and how; its header lists the exit codes used below.
+
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Sync protectionscan with upstream's latest release
+        id: sync
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SPEC=fedora/protectionscan/protectionscan.spec
+          MARKER=fedora/protectionscan/.upstream-tag
+          UB=ubuntu/protectionscan
+
+          # An archived upstream never releases again; ask that first.
+          bash scripts/upstream-archived.sh github SabreTools/BinaryObjectScanner fedora/protectionscan
+
+          # The newest release and the .NET version of its four zips.
+          # 0 found · 75 published minutes ago, zips still coming: a later run
+          # takes it · anything else: refused (a tag of another form, older than
+          # what we ship, or no complete set), the reason is in the log.
+          rc=0
+          LATEST=$(python3 scripts/protectionscan-pins.py latest) || rc=$?
+          case $rc in
+            0)  ;;
+            75) exit 0 ;;
+            *)  exit 1 ;;
+          esac
+          read -r VER NET <<<"$LATEST"
+          LOCAL=$(cat "$MARKER")
+
+          if [ "$VER" = "$LOCAL" ]; then
+            # The release we ship: are its Linux zips still the pinned ones? A
+            # replaced asset fails every build of the recipes as they are
+            # (protectionscan-build.sh verify), so it turns this run red at once
+            # rather than the next OBS or COPR build some day later.
+            # full-automation-exception: protectionscan/repin-same-version — other zips under a release we already ship are not taken by the watcher: the same version with other bytes needs a Release bump in all three lanes, and a release asset replaced after publication is a supply-chain question a person answers (scripts/protectionscan-pins.py take, then scripts/build-tool.sh protectionscan). Not seen yet on BinaryObjectScanner
+            rc=0
+            python3 scripts/protectionscan-pins.py current || rc=$?
+            case $rc in
+              0)  echo "Release unchanged ($LOCAL) -- no rebuild needed"; exit 0 ;;
+              10) echo "::error::BinaryObjectScanner ${LOCAL} carries other Linux zips than the ones pinned (details above). Not repinned under the same version: a session looks at the new zips and, if upstream really replaced them, takes them with a Release bump (scripts/protectionscan-pins.py take, then scripts/build-tool.sh protectionscan)."
+                  exit 1 ;;
+              *)  exit 1 ;;
+            esac
+          fi
+
+          echo "Upstream release changed: $LOCAL -> $VER ($NET)"
+
+          # Both Linux zips: downloaded, checked against the digest GitHub lists,
+          # the glibc of the bundled libGrindCore measured against GRIND_GLIBC,
+          # then pinned in both copies of protectionscan-build.sh.
+          # 0 pinned · 3 pinned, but the guard asks for more glibc than this
+          # release needs (red at the end of the job) · anything else: refused,
+          # nothing written, protectionscan stays at $LOCAL.
+          command -v readelf >/dev/null || sudo apt-get install -y -qq binutils >/dev/null
+          rc=0
+          python3 scripts/protectionscan-pins.py take "$VER" "$NET" "$RUNNER_TEMP/ps-zips" || rc=$?
+          case $rc in
+            0)  ;;
+            3)  echo "grind_obsolete=1" >> "$GITHUB_OUTPUT" ;;
+            *)  exit 1 ;;
+          esac
+
+          # Fedora: version and .NET macros, Release reset, a %changelog entry.
+          # LC_ALL=C for an English date; EVR without %{?dist} like the others.
+          sed -i -E "s|^(%global psver[[:space:]]+).*|\1${VER}|; s|^(%global psnet[[:space:]]+).*|\1${NET}|" "$SPEC"
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
+          CL_ENTRY=$(mktemp)
+          {
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VER"
+            printf -- '- Automated sync to upstream ProtectionScan %s (%s); Release reset to 1.\n' "$VER" "$NET"
+            printf '\n'
+          } > "$CL_ENTRY"
+          sed -i "/^%changelog/r $CL_ENTRY" "$SPEC"
+          rm -f "$CL_ENTRY"
+          echo "$VER" > "$MARKER"
+
+          # Debian/Ubuntu, built on OBS from the same Source: URLs the spec names.
+          echo "$VER" > "$UB/.upstream-tag"
+          bash scripts/deb/bump-changelog.sh "$UB" "$VER" "Automated sync to upstream ProtectionScan ${VER}."
+
+          # openSUSE/OBS: the same two macros; OBS pulls the recipe from main.
+          bash scripts/opensuse-bump.sh protectionscan "$VER" "$VER" \
+            "Automated sync to upstream ProtectionScan ${VER}." \
+            psver="$VER" psnet="$NET"
+
+          # rpmspec: gen.py and gen-deb.sh read the spec's macros and Source: URLs.
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          # Bash completion from the new tag's source, before gen-deb.sh: the
+          # Debian copy travels in debian.tar.gz. A Program.cs or MainFeature.cs
+          # of another shape fails this run instead of shipping a short list.
+          python3 scripts/completions/gen.py write protectionscan
+          git add fedora/protectionscan/protectionscan.bash-completion \
+                  opensuse/protectionscan/protectionscan.bash-completion \
+                  ubuntu/protectionscan/debian/completions
+          # The .dsc names the upstream archives, the zips among them: regenerate
+          # it, or OBS keeps building the previous release, green and wrong.
+          bash scripts/obs/gen-deb.sh protectionscan
+          git add opensuse/protectionscan/protectionscan.dsc opensuse/protectionscan/debian.tar.gz \
+                  opensuse/protectionscan/_service
+
+          # macOS: the formula names the same release. Downloads the source
+          # archive and both osx zips for their sha256, before the commit.
+          python3 scripts/brew-sync.py --write protectionscan
+          git add Formula/protectionscan.rb
+
+          # Every lane at the new version, the pins at its zips: the gate
+          # lint.sh runs on every push, here before anything is committed.
+          python3 scripts/protectionscan-pins.py check
+          git add "$SPEC" "$MARKER" fedora/protectionscan/protectionscan-build.sh \
+                  "$UB/debian/protectionscan-build.sh" "$UB/.upstream-tag" "$UB/debian/changelog" \
+                  opensuse/protectionscan/protectionscan.spec opensuse/protectionscan/.upstream-tag
+          if git diff --cached --quiet; then
+            echo "::error::BinaryObjectScanner moved from ${LOCAL} to ${VER}, but the rewrite changed no file."
+            exit 1
+          fi
+
+          # Signal the obs and brew jobs (below) that there is a new revision.
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+          git config user.name "rolling-watcher"
+          git config user.email "actions@github.com"
+          git commit -m "chore: protectionscan ${VER} (${NET})"
+          # main can move under us (another watcher, a human push): rebase onto
+          # the new tip and retry, fail loudly only if it still will not go. Same
+          # shape as every other watcher (see watch-aaru-releases.yml).
+          pushed=
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::push to main rejected (attempt $attempt) -- rebasing onto the new tip"
+            git fetch -q origin main
+            git rebase origin/main
+          done
+          [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+          # Trigger branch = main's tree + a landing README, force-pushed: fires
+          # ONLY the protectionscan COPR job (.packit.yaml, ^build-protectionscan$).
+          # Manual single build: scripts/build-tool.sh protectionscan.
+          git checkout -q -b trigger-tmp
+          # shellcheck disable=SC2016  # the backticks are Markdown, meant literally
+          printf '# build-protectionscan — protectionscan (Fedora/COPR trigger branch)\n\nAuto-managed **trigger branch** for the `protectionscan` package: a push here fires\nits COPR build via Packit, nothing else rebuilds. Canonical source is\n`main` (do not edit here). Packaging: `fedora/protectionscan/`.\n' > README.md
+          git add README.md
+          git commit -q -m "trigger: protectionscan build (branch landing README)"
+          bash scripts/push-retry.sh -f origin trigger-tmp:build-protectionscan || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
+
+      # Late, not lost: copr-reconcile.yml re-pushes the trigger of a version COPR
+      # never got within six hours, and goes red itself if that does not help.
+      - name: Note a COPR trigger that copr-reconcile will catch up
+        if: steps.sync.outputs.trigger_failed == '1'
+        run: |
+          echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+      # PS-GLIBC-GUARD expiry. Below glibc 2.<GRIND_GLIBC> the /usr/bin wrapper
+      # scans only with -na, because the libGrindCore ProtectionScan bundles for
+      # archives needs that glibc (EL8: archives skipped without an error,
+      # measured 2026-12-14). The sync step measures the need in every release
+      # it takes: a HIGHER need is refused there (the guard would miss systems
+      # that lose archive results); a LOWER one is packaged, since the guard
+      # only refuses more than it must, and turns red here, so the guard does
+      # not outlive its reason.
+      # full-automation-exception: protectionscan/glibc-guard — raising or lowering GRIND_GLIBC in fedora/protectionscan/protectionscan-build.sh (or removing the guard) is done by a session, because the texts that name the glibc floor (both specs' description, docs/how-it-works.md, the COPR instructions) change with it and must be published; the watcher only measures that it is due (user decision 2026-12-14: guard as in mpf)
+      - name: Is the wrapper's glibc guard still what ProtectionScan needs?
+        if: steps.sync.outputs.grind_obsolete == '1'
+        run: |
+          echo "::error::The libGrindCore in the ProtectionScan release just packaged needs less glibc than GRIND_GLIBC in fedora/protectionscan/protectionscan-build.sh assumes (numbers in the sync step above). A session lowers it in both copies of the helper, or removes the PS-GLIBC-GUARD block if ProtectionScan now runs on glibc 2.28, and updates the texts that name the floor."
+          exit 1
+
+  # Tell OBS to re-pull the recipe from main and rebuild what changed.
+  obs:
+    needs: watch
+    # always(): OBS must not be skipped because the COPR trigger failed.
+    if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/obs-trigger.yml
+    secrets: inherit
+
+  # Build and test the bumped formula on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not
+  # run on this commit by itself. always(): the glibc-guard step can turn the
+  # watch job red AFTER the bump is on main.
+  brew:
+    needs: watch
+    if: always() && needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main
