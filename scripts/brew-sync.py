@@ -129,8 +129,10 @@ FORMULAE = {
         },
         "version": None,  # the url gives it
         "slots": [
-            (r"https://github\.com/SabreTools/BinaryObjectScanner/archive/[0-9.]+\.tar\.gz",
-             GH + "/SabreTools/BinaryObjectScanner/archive/{V}.tar.gz"),
+            # refs/tags/: brew style (FormulaAudit/Urls) rejects a bare tag
+            # name in a GitHub archive URL.
+            (r"https://github\.com/SabreTools/BinaryObjectScanner/archive/refs/tags/[0-9.]+\.tar\.gz",
+             GH + "/SabreTools/BinaryObjectScanner/archive/refs/tags/{V}.tar.gz"),
         ] + [
             (rf"https://github\.com/SabreTools/BinaryObjectScanner/releases/download/[0-9.]+"
              rf"/ProtectionScan_[0-9.]+_net[0-9.]+_osx-{rid}_release\.zip",

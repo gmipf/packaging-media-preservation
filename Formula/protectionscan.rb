@@ -10,7 +10,7 @@
 class Protectionscan < Formula
   desc "Find copy protection, DRM and packers in files and folders"
   homepage "https://github.com/SabreTools/BinaryObjectScanner"
-  url "https://github.com/SabreTools/BinaryObjectScanner/archive/3.10.0.tar.gz"
+  url "https://github.com/SabreTools/BinaryObjectScanner/archive/refs/tags/3.10.0.tar.gz"
   sha256 "cc0a5bd663b3bae3ad783373eeaf637fffbf9b1a78cf3c26d0643cf8e9bd7e72"
   license "MIT"
 
