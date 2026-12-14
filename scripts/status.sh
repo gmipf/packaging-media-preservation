@@ -122,8 +122,8 @@ fi
 
 hr "OBS — ${OBS_PROJECT}: Ziele und Aktualitaet"
 # Seit 2026-10-13 dieselbe Pruefung, die obs-health.yml alle 6 h in CI faehrt:
-# jedes Ziel (failed/unresolvable/broken = FEHLER, ausser redumper-gui unter dem
-# Rust-Boden laut rust-targets.tsv) und je Paket die veroeffentlichte Version
+# jedes Ziel (failed/unresolvable/broken = FEHLER, ausser ein Rust-Paket, dessen
+# Spalte in rust-targets.tsv das Ziel als `out` fuehrt) und je Paket die veroeffentlichte Version
 # gegen origin/main. Vorher standen hier zwei eigene Bloecke, und NUR hier: ein
 # OBS-Fehlschlag wurde also nur rot, wenn jemand dieses Skript startete. Ihre
 # Lehren (Rust-Boden als erwartetes Rot, warum origin/main und nie der
@@ -742,9 +742,10 @@ elif [ "$DOC_MISS" -gt 0 ]; then
 fi
 
 hr "MSRV — ALLE Boden-Deklarationen gegen rust-targets.tsv"
-# Der abgeleitete Boden (Minimum ueber die `ship`-Zeilen) steckt in
-# rust-vendor-tarball.sh UND in watch-redumper-gui.yml -- beide lesen die TSV, also
-# EINE Quelle. Der Spec kann das nicht: rpm liest keine TSV, `BuildRequires: rust >=`
+# Der abgeleitete Boden JE PAKET (Minimum ueber die Zeilen, in denen seine Spalte
+# `ship` sagt; seit 2026-12-15, vorher einer fuer alle) steckt in
+# rust-vendor-tarball.sh UND in den Waechtern -- alle lesen die TSV ueber
+# scripts/rust_targets.py, also EINE Quelle und EIN Leser. Der Spec kann das nicht: rpm liest keine TSV, `BuildRequires: rust >=`
 # muss ein Literal sein. Damit ist es die eine Zahl, die STILL auseinanderlaufen
 # kann, sobald sich eine `ship`-Zeile bewegt.
 #
@@ -766,9 +767,10 @@ hr "MSRV — ALLE Boden-Deklarationen gegen rust-targets.tsv"
 # Ein zweites Regelwerk hier waere genau die naechste Zweitkopie gewesen.
 MSRV_OUT=$(bash "$REPO/scripts/msrv-sync.sh" --check 2>&1); MSRV_RC=$?
 case "$MSRV_RC" in
-    0) printf '  \033[32mok\033[0m    %s\n' "$(printf '%s' "$MSRV_OUT" | tail -1 | sed 's/^ *//')" ;;
+    0) printf '  \033[32mok\033[0m    %s\n' "$(printf '%s' "$MSRV_OUT" | sed -n 1p)" ;;
     1) printf '%s\n' "$MSRV_OUT" | sed -n 's/^ *DRIFT /  \x1b[31mFEHLER\x1b[0m /p'
-       echo "  -> Eine ship-Zeile hat sich bewegt und die Rezepte sind nicht mitgezogen."
+       echo "  -> Eine ship-Zelle oder ein via rustc-X.Y hat sich bewegt und die Rezepte"
+       echo "     sind nicht mitgezogen."
        echo "     Der Bau bricht dann NICHT ab: er akzeptiert ein zu altes rustc und"
        echo "     scheitert erst mitten in cargo, mit einer Meldung ueber ein Crate."
        echo "     Beheben: scripts/msrv-sync.sh (ohne --check), Ergebnis committen." ;;

@@ -133,9 +133,10 @@ outright. That is a property of the container, not a bug in the package — see 
 | `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + Debian 13** |
 
 `redumper-gui` needs rustc ≥ 1.92 (eframe/egui), and that floor is not written
-here: it is derived from the `ship` rows of `scripts/rust-targets.tsv`, which is
-also what `rust-vendor-tarball.sh` and `watch-redumper-gui.yml` read. One fact,
-one place.
+here: it is derived from the rows of `scripts/rust-targets.tsv` where the
+`redumper-gui` column says `ship` (one column per Rust package, one floor each),
+which is also what `rust-vendor-tarball.sh` and `watch-redumper-gui.yml` read
+through `scripts/rust_targets.py`. One fact, one place.
 
 Two deb targets clear it. **Ubuntu 26.04** carries 1.93. **Debian 13** carries
 1.94 — *from `trixie-backports`*, which is why it builds even though plain trixie

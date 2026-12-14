@@ -117,8 +117,8 @@ jobs:
           DECL=$(gh api "repos/Deterous/Redumper-GUI/contents/Cargo.toml?ref=${TAG}" --jq .content \
                  | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
           if [ -z "$DECL" ]; then
-            FLOOR=$(awk -F'\t' '$1 !~ /^#/ && $4 == "ship" { print $3 }' scripts/rust-targets.tsv \
-                    | sort -V | head -1)
+            FLOOR=$(python3 scripts/rust_targets.py floor redumper-gui) || {
+              echo "::error::scripts/rust_targets.py could not derive redumper-gui's floor -- see above"; exit 1; }
             echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
             exit 0
           fi
@@ -127,7 +127,7 @@ jobs:
           # so a bare call would kill the step on any non-zero exit -- including
           # the ones this step exists to branch on.
           rc=0
-          bash scripts/msrv-disable.sh "$DECL" || rc=$?
+          bash scripts/msrv-disable.sh redumper-gui "$DECL" || rc=$?
           echo "msrv-disable exit ${rc}"
 
           case "$rc" in

@@ -20,10 +20,10 @@
 # COPR and OBS build from byte-identical sources, which is a property
 # worth having on its own.
 #
-# The crates are filtered to x86_64-linux with cargo-vendor-filterer, which
-# drops the windows-* and apple crate trees we would otherwise ship and never
-# compile (measured on redumper-gui 1.0.1: 546 MB -> 178 MB unpacked,
-# 37 MB -> 15 MB compressed).
+# The crates are filtered to the tool's Linux PLATFORMS with
+# cargo-vendor-filterer, which drops the windows-* and apple crate trees we would
+# otherwise ship and never compile (measured on redumper-gui 1.0.1, x86_64 only:
+# 546 MB -> 178 MB unpacked, 37 MB -> 15 MB compressed).
 #
 # THE LOCKFILE
 # ------------
@@ -49,14 +49,26 @@ TOOL=${1:?usage: rust-vendor-tarball.sh <tool> <version> [--publish]}
 VERSION=${2:?usage: rust-vendor-tarball.sh <tool> <version> [--publish]}
 PUBLISH=${3:-}
 
+# Per tool:
+#   CRATE      the root package's name in Cargo.lock -- the one entry whose own
+#              version cargo may fix up (see THE LOCKFILE below). Not always the
+#              packaging name.
+#   PLATFORMS  the targets whose crates are vendored. redumper-gui keeps
+#              x86_64 only for now: its published tarballs are x86_64-filtered,
+#              and changing that changes their bytes (TODO: both, with the next
+#              release).
 case "$TOOL" in
-    redumper-gui) UPSTREAM_REPO="Deterous/Redumper-GUI"; TAG="v${VERSION}" ;;
+    redumper-gui)
+        UPSTREAM_REPO="Deterous/Redumper-GUI"; TAG="v${VERSION}"
+        CRATE="redumper-gui"
+        PLATFORMS=(x86_64-unknown-linux-gnu) ;;
     *) echo "unknown tool: $TOOL" >&2; exit 1 ;;
 esac
 
 # The MSRV floor the lockfile must resolve for. DERIVED, never declared: it is the
-# lowest rustc among the targets we actually ship to, and that list lives in
-# scripts/rust-targets.tsv. This was a hardcoded MSRV="1.92" sitting next to a
+# lowest rustc among the targets THIS TOOL ships to, and that list lives in
+# scripts/rust-targets.tsv (one column per tool, read only through
+# scripts/rust_targets.py). This was a hardcoded MSRV="1.92" sitting next to a
 # comment explaining that it was the minimum of a table -- two spellings of one
 # fact, with nothing checking they agreed.
 #
@@ -70,14 +82,14 @@ esac
 # The floor is also not ours to lower at will: eframe/egui 0.35 is a DIRECT
 # dependency pinned in upstream's Cargo.toml and requires 1.92 itself. No resolver
 # goes below a direct dependency's own MSRV.
-TARGETS="$(dirname "$0")/rust-targets.tsv"
-[ -f "$TARGETS" ] || { echo "missing target table: $TARGETS" >&2; exit 1; }
-MSRV=$(awk -F'\t' '$1 !~ /^#/ && $4 == "ship" { print $3 }' "$TARGETS" | sort -V | head -1)
+# Run as `python3 FILE`, so no bytecode is written: importing is what writes it.
+READER="$(dirname "$0")/rust_targets.py"
+MSRV=$(python3 "$READER" floor "$TOOL") || {
+    echo "could not derive ${TOOL}'s MSRV floor (scripts/rust_targets.py, above)" >&2; exit 1; }
 [[ "$MSRV" =~ ^[0-9]+\.[0-9]+$ ]] || {
-    echo "could not derive an MSRV floor from $TARGETS (got '${MSRV}')" >&2; exit 1; }
-AT_FLOOR=$(awk -F'\t' -v m="$MSRV" \
-    '$1 !~ /^#/ && $4 == "ship" && $3 == m { printf "%s ", $2 }' "$TARGETS")
-echo ":: MSRV floor ${MSRV}, set by: ${AT_FLOOR}(scripts/rust-targets.tsv)"
+    echo "could not derive an MSRV floor for ${TOOL} (got '${MSRV}')" >&2; exit 1; }
+AT_FLOOR=$(python3 "$READER" set-by "$TOOL")
+echo ":: MSRV floor ${MSRV} for ${TOOL}, set by: ${AT_FLOOR} (scripts/rust-targets.tsv)"
 
 PKG_REPO="gmipf/packaging-media-preservation"
 WORK=$(mktemp -d)
@@ -143,20 +155,20 @@ if [ -f Cargo.lock ]; then
     lockpairs > "${WORK}/lock.before"
     cargo metadata --format-version 1 >/dev/null
     lockpairs > "${WORK}/lock.after"
-    MOVED=$(comm -3 "${WORK}/lock.before" "${WORK}/lock.after" | tr -d '\t ' | grep -v "^\"${TOOL}\"" || true)
+    MOVED=$(comm -3 "${WORK}/lock.before" "${WORK}/lock.after" | tr -d '\t ' | grep -v "^\"${CRATE}\"" || true)
     if [ -n "$MOVED" ]; then
-        echo "cargo moved dependency pins, not just ${TOOL}'s own version:" >&2
+        echo "cargo moved dependency pins, not just ${CRATE}'s own version:" >&2
         comm -3 "${WORK}/lock.before" "${WORK}/lock.after" >&2
         exit 1
     fi
-    echo ":: verified -- only ${TOOL}'s own version entry changed, every dependency pin held"
+    echo ":: verified -- only ${CRATE}'s own version entry changed, every dependency pin held"
 else
     echo ":: no upstream Cargo.lock -- generating one (resolved for rustc ${MSRV})"
     cargo generate-lockfile
 fi
 
-echo ":: vendoring crates (filtered to x86_64-unknown-linux-gnu)"
-cargo vendor-filterer --platform=x86_64-unknown-linux-gnu vendor >/dev/null
+echo ":: vendoring crates (filtered to ${PLATFORMS[*]})"
+cargo vendor-filterer "${PLATFORMS[@]/#/--platform=}" vendor >/dev/null
 
 mkdir -p .cargo
 cat > .cargo/config.toml <<'EOF'

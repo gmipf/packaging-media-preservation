@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # rust_targets.py, also for an OBSH=<copy> elsewhere
 spec = importlib.util.spec_from_file_location("obsh", os.environ.get("OBSH", HERE / "obs-health.py"))
 h = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(h)
@@ -53,8 +54,12 @@ for label, (have, want, old), expect in V:
 
 
 # --- targets ------------------------------------------------------------------
-INV = {"16.0": "ship", "Debian_13": "ship", "Debian_12": "out"}
-PKGS = ["mpf", "redumper-gui"]
+# One column per Rust package (2026-12-15): xUbuntu_22.04 is below
+# redumper-gui's floor and above ps3dec's.
+INV = {"redumper-gui": {"16.0": "ship", "Debian_13": "ship", "Debian_12": "out", "xUbuntu_22.04": "out"},
+       "ps3dec": {"16.0": "ship", "Debian_13": "ship", "Debian_12": "out", "xUbuntu_22.04": "ship"}}
+REPOS = sorted(INV["redumper-gui"])
+PKGS = ["mpf", "ps3dec", "redumper-gui"]
 
 
 def result(*rows):
@@ -69,7 +74,7 @@ def result(*rows):
 
 
 def base(override=None):
-    rows = {(r, a, p): "succeeded" for r in INV for a in ("x86_64", "aarch64") for p in PKGS}
+    rows = {(r, a, p): "succeeded" for r in REPOS for a in ("x86_64", "aarch64") for p in PKGS}
     rows.update(override or {})
     return result(*[(r, a, p, c) for (r, a, p), c in rows.items()])
 
@@ -91,14 +96,19 @@ T = [
      base({("Debian_13", "x86_64", "redumper-gui"): "unresolvable"}), (1, 0)),
     ("another package unresolvable below the Rust floor",
      base({("Debian_12", "x86_64", "mpf"): "unresolvable"}), (1, 0)),
+    ("ps3dec unresolvable below ITS floor", base({("Debian_12", "x86_64", "ps3dec"): "unresolvable"}), (0, 1)),
+    ("ps3dec unresolvable where only redumper-gui is out",
+     base({("xUbuntu_22.04", "aarch64", "ps3dec"): "unresolvable"}), (1, 0)),
+    ("redumper-gui unresolvable where only ps3dec ships",
+     base({("xUbuntu_22.04", "aarch64", "redumper-gui"): "unresolvable"}), (0, 1)),
 ]
 for label, doc, expect in T:
     check(f"targets: {label}", errors(doc), expect)
 check("targets: a package on main that OBS does not build", errors(base(), pkgs=PKGS + ["dreamdump"]), (1, 0))
-check("targets: OBS builds a package main does not have", errors(base(), pkgs=["mpf"]), (1, 0))
+check("targets: OBS builds a package main does not have", errors(base(), pkgs=["mpf", "ps3dec"]), (1, 0))
 check("targets: TSV names a repository OBS does not build",
-      errors(base(), inv={**INV, "xUbuntu_99.04": "ship"}), (1, 0))
-check("targets: empty result (no package, 2 missing, 3 unknown TSV rows)", errors(result()), (6, 0))
+      errors(base(), inv={**INV, "ps3dec": {**INV["ps3dec"], "xUbuntu_99.04": "ship"}}), (1, 0))
+check("targets: empty result (no package, 3 missing, 4 unknown TSV rows)", errors(result()), (8, 0))
 
 
 # --- published version ----------------------------------------------------------
@@ -127,13 +137,23 @@ for label, doc, pkg, expect in P:
 # A one-entry alias list knew 16.0 only; Leap 16.1 is the case that broke it.
 with tempfile.TemporaryDirectory() as tmp:
     tsv = pathlib.Path(tmp, "targets.tsv")
-    tsv.write_text("# lane\ttarget\trustc\tstatus\n"
-                   "copr\tepel-8\t1.92\tship\t-\t-\n"
-                   "obs\topenSUSE_Leap_16.0\t1.96\tship\t-\t-\n"
-                   "obs\topenSUSE_Leap_16.1\t1.97\tship\t-\t-\n"
+    tsv.write_text("# lane\ttarget\trustc\tvia\tmeasured\tnote\tredumper-gui\tps3dec\n"
+                   "copr\tepel-8\t1.92\tdefault\t-\t-\tship\tship\n"
+                   "obs\topenSUSE_Leap_16.0\t1.96\tdefault\t-\t-\tship\tship\n"
+                   "obs\topenSUSE_Leap_16.1\t1.97\tdefault\t-\t-\tship\tship\n"
+                   "obs\txUbuntu_24.04\t1.91\trustc-1.91\t-\t-\tout\tship\n")
+    check("inventory: openSUSE_Leap_<v> is OBS's <v>, other names as they are; one map per package",
+          h.inventory(str(tsv)),
+          {"redumper-gui": {"16.0": "ship", "16.1": "ship", "xUbuntu_24.04": "out"},
+           "ps3dec": {"16.0": "ship", "16.1": "ship", "xUbuntu_24.04": "ship"}})
+    # The old layout (status in column 4) must not be read as "nothing ships".
+    tsv.write_text("# lane\ttarget\trustc\tstatus\tmeasured\tnote\n"
                    "obs\txUbuntu_24.04\t1.75\tout\t-\t-\n")
-    check("inventory: openSUSE_Leap_<v> is OBS's <v>, other names as they are", h.inventory(str(tsv)),
-          {"16.0": "ship", "16.1": "ship", "xUbuntu_24.04": "out"})
+    try:
+        got = h.inventory(str(tsv))
+    except ValueError as e:
+        got = "ValueError" if "header" in str(e) else f"ValueError, but: {e}"
+    check("inventory: a table in the old layout is refused, not misread", got, "ValueError")
 check("obs_repo: Tumbleweed is not a Leap", h.obs_repo("openSUSE_Tumbleweed"), "openSUSE_Tumbleweed")
 
 

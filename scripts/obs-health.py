@@ -25,9 +25,10 @@ What it judges
      ok        succeeded, disabled, excluded, locked
      busy      building, scheduled, blocked, ... (BUSY below); part 2 catches a
                reference target that never finishes
-     expected  redumper-gui failing where rust-targets.tsv lists the target as
-               "out": below the Rust floor that failure IS the intended state,
-               and it is read from the inventory, not waved through
+     expected  a Rust package failing where its rust-targets.tsv column lists
+               the target as "out": below that package's Rust floor the failure
+               IS the intended state, and it is read from the inventory, not
+               waved through
      ERROR     anything else (failed, unresolvable, broken); a package with an
                opensuse/<pkg>/_service on main that OBS does not build, or the
                other way round; a TSV row naming a repository OBS does not have
@@ -64,6 +65,10 @@ import xml.etree.ElementTree as ET
 
 import rpm
 
+sys.dont_write_bytecode = True  # importing must not litter scripts/__pycache__
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rust_targets  # the one reader of rust-targets.tsv; after the path insert above
+
 PROJECT = "home:gmipf:media-preservation"
 PUBLIC = os.environ.get("OBS_PUBLIC", "https://api.opensuse.org/public")
 REF = os.environ.get("OBS_REF_GIT", "origin/main")
@@ -75,7 +80,6 @@ GRACE = 26 * 3600
 GOOD = {"succeeded", "disabled", "excluded", "locked"}
 BUSY = {"building", "scheduled", "blocked", "dispatching", "signing", "finished",
         "unknown", "outdated", "unpublished"}
-RUST_PKG = "redumper-gui"
 # rust-targets.tsv spells Leap repositories openSUSE_Leap_<version>, OBS names
 # them <version> (check-distro-lifecycle.sh finds our Leap targets by the word,
 # and scripts/obs/add-repo.sh writes new rows that way). A rule, not a list: a
@@ -101,16 +105,14 @@ def obs(path, root_tag):
 
 
 def inventory(path):
-    """{OBS repository: 'ship' | 'out'} from rust-targets.tsv."""
-    inv = {}
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("#") or not line.strip():
-                continue
-            f = line.rstrip("\n").split("\t")
-            if len(f) >= 4 and f[0] == "obs":
-                inv[obs_repo(f[1])] = f[3]
-    if not inv:
+    """{Rust package: {OBS repository: 'ship' | 'out'}} from rust-targets.tsv,
+    read through rust_targets.py, the one reader of that table."""
+    try:
+        t = rust_targets.Table(path)
+    except rust_targets.TableError as e:
+        raise ValueError(str(e)) from e
+    inv = {p: {obs_repo(r["target"]): r[p] for r in t.rows if r["lane"] == "obs"} for p in t.packages}
+    if not any(inv.values()):
         raise ValueError(f"{path} has no obs rows")
     return inv
 
@@ -129,7 +131,7 @@ def judge_targets(result, inv, packages):
             if code in GOOD or code in BUSY:
                 continue
             where = f"{pkg} {repo}/{arch}: {code}"
-            if pkg == RUST_PKG and inv.get(repo) == "out":
+            if inv.get(pkg, {}).get(repo) == "out":
                 expected.append(f"{where} (rust-targets.tsv: out, below the Rust floor)")
             else:
                 errors.append(where)
@@ -139,7 +141,7 @@ def judge_targets(result, inv, packages):
         errors.append(f"{pkg} has opensuse/{pkg}/_service on {REF}, but OBS builds no {pkg}")
     for pkg in sorted(seen - set(packages)):
         errors.append(f"OBS builds {pkg}, which has no opensuse/{pkg}/_service on {REF}")
-    for repo in sorted(set(inv) - repos):
+    for repo in sorted(set().union(*inv.values()) - repos):
         errors.append(f"rust-targets.tsv names {repo}, which OBS does not build: alias or inventory is stale")
     return counts, errors, expected
 

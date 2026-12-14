@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# add-repo.sh <repo-name> <upstream-project> <upstream-repo> <rustc> [--apply]
+# add-repo.sh <repo-name> <upstream-project> <upstream-repo> <rustc> [--via=<via>] [--apply]
 #
 #   scripts/obs/add-repo.sh xUbuntu_26.10 Ubuntu:26.10 universe-update 1.95
 #
 # Adds a distribution to the OBS project. Dry run unless --apply is given.
+# --via says where that rustc comes from (rust-targets.tsv, column `via`):
+# `default` (the default), `rustc-X.Y` for a versioned Ubuntu toolchain package,
+# `<suite>-backports` for a backports suite.
 #
 # WHY THIS EXISTS. Adding a <repository> block writes the OBS PROJECT META, and no
 # OBS token can do that (`osc token --operation` knows runservice / branch /
@@ -23,12 +26,13 @@
 #
 # ⭐ So the split is: the DECISION stays human (adopting a release is a judgement
 # call), the MECHANICS do not. This script does the nine writes, derives which
-# packages get an enable FROM THE FILESYSTEM rather than a list, and decides
-# redumper-gui from data instead of asking.
+# packages get an enable FROM THE FILESYSTEM rather than a list, and decides each
+# Rust package from data instead of asking: one rust-targets.tsv column per
+# package, each against that package's own floor.
 #
-# The rustc version is a required ARGUMENT and not looked up, on purpose:
-# rust-targets.tsv says its numbers are measured in clean containers, not read off
-# a distribution's website. Measure it, then pass it.
+# The rustc version (and where it comes from, --via) is an ARGUMENT and not
+# looked up, on purpose: rust-targets.tsv says its numbers are measured in clean
+# containers, not read off a distribution's website. Measure it, then pass it.
 #
 # Exit codes:
 #   0  dry run printed, or --apply succeeded and verified
@@ -42,12 +46,18 @@ PROJECT="${OBS_PROJECT:-home:gmipf:media-preservation}"
 TARGETS="$REPO/scripts/rust-targets.tsv"
 
 if [ "$#" -lt 4 ]; then
-    sed -n '2,4p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
+    sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' >&2
     exit 2
 fi
-NAME="$1"; UP_PRJ="$2"; UP_REPO="$3"; RUSTC="$4"; APPLY="${5:-}"
-
-case "$APPLY" in ""|--apply) : ;; *) echo "unknown flag: $APPLY" >&2; exit 2 ;; esac
+NAME="$1"; UP_PRJ="$2"; UP_REPO="$3"; RUSTC="$4"; shift 4
+APPLY=""; VIA="default"
+for arg in "$@"; do
+    case "$arg" in
+        --apply) APPLY="--apply" ;;
+        --via=*) VIA="${arg#--via=}" ;;
+        *) echo "unknown flag: $arg" >&2; exit 2 ;;
+    esac
+done
 [[ "$RUSTC" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "rustc must be MAJOR.MINOR, got '$RUSTC'" >&2; exit 2; }
 [ -r "$TARGETS" ] || { echo "cannot read $TARGETS -- refusing to decide anything" >&2; exit 2; }
 
@@ -80,7 +90,7 @@ fi
 OUR_META=$(osc meta prj "$PROJECT")
 
 APPLY="$APPLY" NAME="$NAME" UP_PRJ="$UP_PRJ" UP_REPO="$UP_REPO" RUSTC="$RUSTC" \
-PROJECT="$PROJECT" OUR_META="$OUR_META" \
+VIA="$VIA" PROJECT="$PROJECT" OUR_META="$OUR_META" \
 python3 - "$REPO" "$TARGETS" <<'PY'
 import datetime, os, re, subprocess, sys
 
@@ -89,15 +99,30 @@ name    = os.environ["NAME"]
 up_prj  = os.environ["UP_PRJ"]
 up_repo = os.environ["UP_REPO"]
 rustc   = os.environ["RUSTC"]
+via     = os.environ["VIA"]
 project = os.environ["PROJECT"]
 meta    = os.environ["OUR_META"]
 apply_  = os.environ["APPLY"] == "--apply"
 
-RUST_PKG = "redumper-gui"
+sys.dont_write_bytecode = True  # importing must not litter scripts/__pycache__
+sys.path.insert(0, os.path.join(repo, "scripts"))
+import rust_targets  # noqa: E402 -- the one reader of the inventory
+from rust_targets import vt  # noqa: E402
 
-
-def vt(s):
-    return tuple(int(x) for x in s.split("."))
+# Checked BEFORE anything is written, by the same rules the reader enforces on
+# the table: a row this script cannot write back is a row it must not promise.
+if not rust_targets.VIA.fullmatch(via):
+    print(f"ERROR: --via={via} is not default, rustc-X.Y or <suite>-backports", file=sys.stderr)
+    sys.exit(2)
+if via.startswith("rustc-") and via != "rustc-" + rustc:
+    print(f"ERROR: --via={via} but rustc {rustc}: one fact, two values", file=sys.stderr)
+    sys.exit(2)
+try:
+    table = rust_targets.Table(targets_p)
+    floors = {p: table.floor(p) for p in table.packages}
+except rust_targets.TableError as e:
+    print(f"ERROR: {e} -- refusing to decide anything", file=sys.stderr)
+    sys.exit(2)
 
 
 if f'<repository name="{name}"' in meta:
@@ -113,27 +138,18 @@ if f'<repository name="{name}"' in meta:
 tsv_name = (f"openSUSE_Leap_{name}"
             if up_prj.startswith("openSUSE:Leap:") and re.fullmatch(r"\d+\.\d+", name) else name)
 
-# --- 1. the floor decides whether the Rust package ships there ------------------
+# --- 1. each Rust package's floor decides whether it ships there ----------------
 # NOT "add it as ship and see": a new row marked ship with a LOWER rustc would drag
-# the derived floor down, and msrv-sync.sh would then lower BuildRequires in every
-# recipe -- silently shipping a package that cannot compile. The floor is a
-# property of what upstream needs; a target either clears it or it does not.
-rows = []
-with open(targets_p, encoding="utf-8") as fh:
-    tsv_lines = fh.read().split("\n")
-for line in tsv_lines:
-    if line.startswith("#") or not line.strip():
-        continue
-    f = line.split("\t")
-    if len(f) >= 2 and f[0] == "obs" and f[1] == tsv_name:
-        print(f"ERROR: {targets_p} already has a row for {tsv_name}. Nothing was written.",
-              file=sys.stderr)
-        sys.exit(2)
-    if len(f) >= 4 and f[3] == "ship":
-        rows.append(f[2])
-floor = min(rows, key=vt)
-ships = vt(rustc) >= vt(floor)
-status = "ship" if ships else "out"
+# that package's derived floor down, and msrv-sync.sh would then lower
+# BuildRequires in its recipes -- silently shipping a package that cannot compile.
+# The floor is a property of what upstream needs; a target either clears it or it
+# does not. Per package: one target can clear ps3dec's floor and not
+# redumper-gui's.
+if any(r["lane"] == "obs" and r["target"] == tsv_name for r in table.rows):
+    print(f"ERROR: {targets_p} already has a row for {tsv_name}. Nothing was written.",
+          file=sys.stderr)
+    sys.exit(2)
+status = {p: "ship" if vt(rustc) >= vt(floors[p]) else "out" for p in table.packages}
 
 # --- 2. is this a lane whose repositories are project-disabled? -----------------
 # Derived, not assumed: look at the SIBLINGS from the same upstream family
@@ -180,7 +196,8 @@ pkgs = sorted(
     if os.path.isfile(os.path.join(repo, "ubuntu", d, "debian", "control"))
 )
 if needs_project_disable:
-    enable_in = [p for p in pkgs if p != RUST_PKG or ships]
+    # A package without a column is not built from Rust source: always enabled.
+    enable_in = [p for p in pkgs if status.get(p, "ship") == "ship"]
     skipped = [p for p in pkgs if p not in enable_in]
 else:
     enable_in, skipped = [], []
@@ -201,12 +218,13 @@ block = (f'  <repository name="{name}">\n'
 
 arch_from = f"as {closest}" if closest else "no sibling: default"
 print(f"repository   {name}  ->  {up_prj}/{up_repo}   arches: {', '.join(arches)}  ({arch_from})")
-print(f"rust floor   {floor} (derived) vs measured {rustc}  ->  rust-targets.tsv row {tsv_name} `{status}`")
+for p in table.packages:
+    print(f"rust floor   {p} {floors[p]} (derived) vs measured {rustc} ({via})  ->  `{status[p]}`")
 print(f"project      {'add <disable> (this lane is per-package enabled)' if needs_project_disable else 'no project-level disable (rpm-style lane)'}")
 if enable_in:
     print(f"packages     enable in {len(enable_in)}: {', '.join(enable_in)}")
 if skipped:
-    print(f"             NOT enabled: {', '.join(skipped)}  (below the Rust floor)")
+    print(f"             NOT enabled: {', '.join(skipped)}  (below their Rust floor)")
 print()
 
 # --- 4. build the new metas ----------------------------------------------------
@@ -221,12 +239,15 @@ if needs_project_disable:
     assert m2 != new_meta, "project-level disable insertion was a no-op"
     new_meta = m2
 
+# Fixed columns, then one status per package, in the header's order.
+row = "\t".join(["obs", tsv_name, rustc, via, datetime.date.today().isoformat(),
+                 "added with scripts/obs/add-repo.sh"] + [status[p] for p in table.packages])
+
 if not apply_:
     print("--- project meta (dry run, nothing written) ---")
     print(new_meta)
     print("--- rust-targets.tsv row ---")
-    print("\t".join(["obs", tsv_name, rustc, status, datetime.date.today().isoformat(),
-                     "added with scripts/obs/add-repo.sh"]))
+    print(row)
     if enable_in:
         print(f"--- and <enable repository=\"{name}\"/> in {len(enable_in)} package metas ---")
     print()
@@ -270,12 +291,24 @@ for p in enable_in:
     print(f"  {p}: enabled")
 
 # --- 5. the inventory row, in the same operation -------------------------------
-row = "\t".join(["obs", tsv_name, rustc, status, datetime.date.today().isoformat(),
-                 "added with scripts/obs/add-repo.sh"])
-last = max(i for i, l in enumerate(tsv_lines) if l.startswith("obs\t"))
-tsv_lines.insert(last + 1, row)
-open(targets_p, "w", encoding="utf-8").write("\n".join(tsv_lines))
-print(f"  rust-targets.tsv: row added ({status})")
+lines = list(table.lines)
+last = max(r.n for r in table.rows if r["lane"] == "obs")
+lines.insert(last + 1, row)
+open(targets_p, "w", encoding="utf-8").write("\n".join(lines))
+try:
+    rust_targets.Table(targets_p)  # what was written must read back
+except rust_targets.TableError as e:
+    print(f"ERROR: the row was written but the table no longer reads: {e}", file=sys.stderr)
+    sys.exit(3)
+print(f"  rust-targets.tsv: row added ({', '.join(f'{p} {status[p]}' for p in table.packages)})")
+# A shipping row with via rustc-X.Y adds a toolchain alternative to that
+# package's debian/control, and msrv-sync.sh is what writes it. Same reasoning as
+# in msrv-disable.sh: the row and the recipes are halves of one fact.
+sync = subprocess.run(["bash", os.path.join(repo, "scripts", "msrv-sync.sh")])
+if sync.returncode not in (0, 10):
+    print(f"ERROR: msrv-sync.sh exited {sync.returncode} -- the row is written, the recipes "
+          "are NOT in step. Do not commit this half-state.", file=sys.stderr)
+    sys.exit(3)
 
 # --- 6. read back. Writing is not the same as having written. ------------------
 back = subprocess.run(["osc", "meta", "prj", project], text=True, capture_output=True).stdout

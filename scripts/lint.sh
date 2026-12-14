@@ -59,8 +59,10 @@
 #                   (completions/gen.py lint + smoke; whether they are still what
 #                   the generator makes needs the source: check-repo.yml, and
 #                   --hook for a commit that touches them)
-#   Rust floor      every recipe that declares it states the floor
-#                   rust-targets.tsv derives (msrv-sync.sh --check)
+#   Rust floor      every recipe that declares a Rust floor states its
+#                   package's floor, and debian/control the versioned
+#                   toolchains, as rust-targets.tsv derives them
+#                   (msrv-sync.sh --check)
 #   generator copies  the build and manpage scripts the openSUSE and Debian
 #                   lanes carry as copies are byte-identical to fedora/'s
 #   decision tests  every scripts/test-*.py: the cases the checks above and the
@@ -327,8 +329,10 @@ if [ "$HOOK" = 1 ] && have python3; then
 fi
 
 # --- Rust floor ---------------------------------------------------------------
-# The floor is a literal in four recipes (rpm and debian/control cannot read
-# rust-targets.tsv); msrv-sync.sh writes them and --check compares.
+# Each Rust package's floor is a literal in its recipes (rpm and debian/control
+# cannot read rust-targets.tsv), and its debian/control names the versioned
+# toolchains (rustc-X.Y) it builds with; msrv-sync.sh writes both and --check
+# compares. The first line of its output names every package's floor.
 if out=$(bash scripts/msrv-sync.sh --check 2>&1); then ok "Rust floor: $(head -n1 <<<"$out")"
 else bad "Rust floor:"; printf '%s\n' "$out" >&2; fi
 

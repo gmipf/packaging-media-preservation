@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Decision tests for the per-package Rust floor: scripts/rust_targets.py (the
+one reader of rust-targets.tsv), msrv-sync.sh, msrv-disable.sh and
+obs/add-repo.sh.
+
+Every case runs the scripts unmodified in a throwaway repository with two Rust
+packages whose floors are set by different targets: redumper-gui by EPEL
+(1.92), ps3dec by Ubuntu's versioned rustc-1.91. One non-Rust package (aaru)
+shares .packit.yaml and the OBS metas with them. osc is a stub that keeps the
+metas in files. Exit 1 if any case disagrees.
+
+Each case compares what the scripts did -- exit code, the files that changed,
+the lines they now hold -- with expectations written out here, not read back
+through rust_targets.py: the reader is code under test too.
+
+MSRV_SCRIPTS=<dir> takes the four scripts from another directory (same layout
+as scripts/), so that a broken copy can be shown to turn this test red. Seen
+red on 2026-12-15 against main before the change (one floor for every
+package: old table layout, old msrv-disable usage), against the first draft
+(msrv-sync wrote files before an exit 2; msrv-disable exited 3 when only OBS
+rows fell) and against single-line mutants: one floor for all packages,
+alternatives not derived, an unknown package skipped, the empty-column check
+removed, every package's cells flipped, a global floor in add-repo.
+"""
+import datetime
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = pathlib.Path(__file__).resolve().parent
+SRC = pathlib.Path(os.environ.get("MSRV_SCRIPTS", HERE))
+SCRIPTS = ["rust_targets.py", "msrv-sync.sh", "msrv-disable.sh", "obs/add-repo.sh"]
+PROJECT = "home:gmipf:media-preservation"
+TODAY = datetime.date.today().isoformat()
+
+failures = 0
+
+
+def check(label, got, want):
+    global failures
+    ok = got == want
+    failures += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {label}: {got!r}" + ("" if ok else f" (expected {want!r})"))
+
+
+# --- the fixture ------------------------------------------------------------------
+HEADER = "# lane\ttarget\trustc\tvia\tmeasured\tnote\tredumper-gui\tps3dec\n"
+ROWS = [
+    ("copr", "fedora-43+", "1.96", "default", "ship", "ship"),
+    ("copr", "epel-8", "1.92", "default", "ship", "ship"),
+    ("copr", "epel-9", "1.92", "default", "ship", "ship"),
+    ("copr", "epel-10", "1.92", "default", "ship", "ship"),
+    ("obs", "openSUSE_Leap_16.0", "1.98", "default", "ship", "ship"),
+    ("obs", "Debian_13", "1.94", "trixie-backports", "ship", "ship"),
+    ("obs", "Debian_12", "1.63", "default", "out", "out"),
+    ("obs", "xUbuntu_22.04", "1.91", "rustc-1.91", "out", "ship"),
+    ("obs", "xUbuntu_24.04", "1.91", "rustc-1.91", "out", "ship"),
+    ("obs", "xUbuntu_26.04", "1.93", "default", "ship", "ship"),
+]
+
+
+def tsv(rows=ROWS, header=HEADER):
+    body = "".join(f"{la}\t{t}\t{rc}\t{via}\t2026-12-15\t-\t{a}\t{b}\n" for la, t, rc, via, a, b in rows)
+    return "# fixture\n" + header + body
+
+
+def job(pkg):
+    return (f"  - job: copr_build\n    trigger: commit\n    branch: ^build-{pkg}$\n"
+            f"    packages: [{pkg}]\n    targets:\n      - fedora-all-x86_64\n"
+            "      - epel-all-x86_64\n      - fedora-all-aarch64\n      - epel-all-aarch64\n")
+
+
+PACKIT = "jobs:\n" + "\n".join(job(p) for p in ("aaru", "redumper-gui", "ps3dec"))
+
+
+def control(pkg, cargo, rustc):
+    return (f"Source: {pkg}\nBuild-Depends: debhelper-compat (= 13),\n"
+            f"               {cargo},\n               {rustc},\n               help2man\n")
+
+
+def spec(pkg, floor):
+    return f"Name: {pkg}\nBuildRequires:  rust >= {floor}\nBuildRequires:  cargo\n"
+
+
+RG_CTL = "ubuntu/redumper-gui/debian/control"
+PS_CTL = "ubuntu/ps3dec/debian/control"
+FILES = {
+    "scripts/rust-targets.tsv": tsv(),
+    ".packit.yaml": PACKIT,
+    "fedora/aaru/aaru.spec": "Name: aaru\nBuildRequires:  dotnet-sdk-10.0\n",
+    "ubuntu/aaru/debian/control": "Source: aaru\nBuild-Depends: debhelper-compat (= 13)\n",
+    "fedora/redumper-gui/redumper-gui.spec": spec("redumper-gui", "1.92"),
+    "opensuse/redumper-gui/redumper-gui.spec": spec("redumper-gui", "1.92"),
+    RG_CTL: control("redumper-gui", "cargo (>= 1.92)", "rustc (>= 1.92)"),
+    "fedora/ps3dec/ps3dec.spec": spec("ps3dec", "1.91"),
+    "opensuse/ps3dec/ps3dec.spec": spec("ps3dec", "1.91"),
+    PS_CTL: control("ps3dec", "cargo (>= 1.91) | cargo-1.91", "rustc (>= 1.91) | rustc-1.91"),
+}
+
+# OBS: the deb repositories are disabled at project level, enabled per package.
+PRJ_META = f"""<project name="{PROJECT}">
+  <title>t</title>
+  <description/>
+  <build>
+    <disable repository="xUbuntu_24.04"/>
+  </build>
+  <repository name="xUbuntu_24.04">
+    <path project="Ubuntu:24.04" repository="universe-update"/>
+    <arch>x86_64</arch>
+    <arch>aarch64</arch>
+  </repository>
+</project>
+"""
+UP_META = '<project name="Ubuntu:26.10">\n  <repository name="universe-update">\n  </repository>\n</project>\n'
+PKG_META = ('<package name="{p}" project="' + PROJECT + '">\n  <title/>\n  <description/>\n'
+            '  <build>\n    <enable repository="xUbuntu_24.04"/>\n  </build>\n</package>\n')
+OSC = """#!/bin/sh
+# osc meta prj <project> [-F -]  |  osc meta pkg <project> <package> [-F -]
+[ "$1" = meta ] || exit 9
+kind=$2; shift 2
+case "$kind" in
+  prj) f="$FAKE_OSC/prj/$1.xml"; shift ;;
+  pkg) f="$FAKE_OSC/pkg/$2.xml"; shift 2 ;;
+  *) exit 9 ;;
+esac
+if [ "${1:-}" = -F ]; then cat > "$f"; echo "$f" >> "$FAKE_OSC/writes"; exit 0; fi
+[ -f "$f" ] || { echo "no such meta: $f" >&2; exit 1; }
+cat "$f"
+"""
+
+
+class Repo:
+    def __init__(self, parent, edits=None):
+        self.root = pathlib.Path(tempfile.mkdtemp(dir=parent))
+        for rel in SCRIPTS:
+            src = SRC / rel
+            if src.exists():  # the old scripts have no rust_targets.py
+                dst = self.root / "scripts" / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+        files = dict(FILES)
+        files.update(edits or {})
+        for rel, text in files.items():
+            if text is None:
+                continue
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        self.osc = self.root.parent / (self.root.name + "-osc")
+        for d in ("bin", "prj", "pkg"):
+            (self.osc / d).mkdir(parents=True)
+        (self.osc / "bin" / "osc").write_text(OSC)
+        (self.osc / "bin" / "osc").chmod(0o755)
+        (self.osc / "prj" / f"{PROJECT}.xml").write_text(PRJ_META)
+        (self.osc / "prj" / "Ubuntu:26.10.xml").write_text(UP_META)
+        for p in ("aaru", "redumper-gui", "ps3dec"):
+            (self.osc / "pkg" / f"{p}.xml").write_text(PKG_META.format(p=p))
+        self.before = self.snap()
+
+    def snap(self):
+        """Every file but the scripts under test (the table is data, it counts)."""
+        out = {}
+        for p in self.root.rglob("*"):
+            rel = str(p.relative_to(self.root))
+            if p.is_file() and (not rel.startswith("scripts/") or rel == "scripts/rust-targets.tsv"):
+                out[rel] = p.read_text()
+        return out
+
+    def run(self, script, *args):
+        env = dict(os.environ, FAKE_OSC=str(self.osc), PATH=f"{self.osc / 'bin'}:{os.environ['PATH']}")
+        env.pop("RUST_TARGETS", None)
+        cmd = (["python3"] if script.endswith(".py") else ["bash"]) + [str(self.root / "scripts" / script), *args]
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+        return r.returncode, r.stdout + r.stderr
+
+    def changed(self):
+        now = self.snap()
+        return sorted(k for k in set(now) | set(self.before) if now.get(k) != self.before.get(k))
+
+    def read(self, rel):
+        return (self.root / rel).read_text()
+
+    def line(self, rel, start):
+        """The one line of rel that starts (after indentation) with start."""
+        hits = [ln.strip() for ln in self.read(rel).split("\n") if ln.strip().startswith(start)]
+        return hits[0] if len(hits) == 1 else hits
+
+    def cells(self):
+        """{target: (rustc, via, redumper-gui, ps3dec)} -- parsed here, not by the reader."""
+        out = {}
+        for ln in self.read("scripts/rust-targets.tsv").split("\n"):
+            if ln and not ln.startswith("#"):
+                f = ln.split("\t")
+                out[f[1]] = (f[2], f[3], *f[6:])
+        return out
+
+    def targets(self, pkg):
+        """The packit targets of pkg's job."""
+        jobs = self.read(".packit.yaml").split("  - job:")
+        mine = [j for j in jobs if f"packages: [{pkg}]" in j]
+        return [ln.strip()[2:] for ln in mine[0].split("\n") if ln.strip().startswith("- ")] if mine else None
+
+    def osc_writes(self):
+        w = self.osc / "writes"
+        return sorted(pathlib.Path(x).name for x in w.read_text().split()) if w.exists() else []
+
+
+def cells_with(changes):
+    base = {t: (rc, via, a, b) for _, t, rc, via, a, b in ROWS}
+    for t, (col, val) in changes.items():
+        rc, via, a, b = base[t]
+        base[t] = (rc, via, val, b) if col == "redumper-gui" else (rc, via, a, val)
+    return base
+
+
+ALL = ["fedora-all-x86_64", "epel-all-x86_64", "fedora-all-aarch64", "epel-all-aarch64"]
+
+with tempfile.TemporaryDirectory() as tmp:
+
+    def repo(edits=None):
+        return Repo(tmp, edits)
+
+    # --- the reader -----------------------------------------------------------------
+    r = repo()
+    check("reader: redumper-gui's floor is set by EPEL", r.run("rust_targets.py", "floor", "redumper-gui"),
+          (0, "1.92\n"))
+    check("reader: ps3dec's floor is set by Ubuntu's rustc-1.91", r.run("rust_targets.py", "floor", "ps3dec"),
+          (0, "1.91\n"))
+    check("reader: set-by names the targets at ps3dec's floor", r.run("rust_targets.py", "set-by", "ps3dec"),
+          (0, "xUbuntu_22.04 xUbuntu_24.04\n"))
+    check("reader: a package without a column has no floor",
+          r.run("rust_targets.py", "floor", "nosuch")[0], 2)
+
+    # The old layout (status in column 4) must fail closed everywhere, never be
+    # read as "nothing ships" or as a floor of whatever column 4 holds.
+    old = "# lane\ttarget\trustc\tstatus\tmeasured\tnote\n" + "".join(
+        f"{la}\t{t}\t{rc}\t{a}\t2026-07-13\t-\n" for la, t, rc, _, a, _ in ROWS)
+    r = repo({"scripts/rust-targets.tsv": old})
+    check("old layout: reader refuses", r.run("rust_targets.py", "floor", "redumper-gui")[0], 2)
+    check("old layout: msrv-sync refuses", r.run("msrv-sync.sh", "--check")[0], 2)
+    check("old layout: msrv-disable refuses", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 2)
+    check("old layout: msrv-disable changed nothing", r.changed(), [])
+
+    bad_via = [x if x[1] != "xUbuntu_22.04" else (*x[:3], "rustc-1.90", *x[4:]) for x in ROWS]
+    check("reader: via rustc-1.90 on a rustc 1.91 row is refused",
+          repo({"scripts/rust-targets.tsv": tsv(bad_via)}).run("msrv-sync.sh", "--check")[0], 2)
+    bad_cell = [x if x[1] != "epel-8" else (*x[:4], "maybe", x[5]) for x in ROWS]
+    check("reader: a cell that is neither ship nor out is refused",
+          repo({"scripts/rust-targets.tsv": tsv(bad_cell)}).run("msrv-sync.sh", "--check")[0], 2)
+    nowhere = [(*x[:5], "out") for x in ROWS]
+    check("reader: a package that ships nowhere has no floor to derive",
+          repo({"scripts/rust-targets.tsv": tsv(nowhere)}).run("msrv-sync.sh", "--check")[0], 2)
+
+    # --- msrv-sync ----------------------------------------------------------------
+    r = repo()
+    rc, out = r.run("msrv-sync.sh", "--check")
+    check("sync: consistent tree, --check", rc, 0)
+    check("sync: first line names each package's floor", out.split("\n")[0],
+          "derived floors redumper-gui 1.92, ps3dec 1.91 (lowest rustc among each package's ship rows); "
+          "8 declaration(s) inspected")
+    check("sync: consistent tree, write mode", r.run("msrv-sync.sh")[0], 0)
+    check("sync: consistent tree, nothing written", r.changed(), [])
+
+    # ps3dec dragged to redumper-gui's floor: what one floor for all would write.
+    r = repo({"fedora/ps3dec/ps3dec.spec": spec("ps3dec", "1.92")})
+    rc, out = r.run("msrv-sync.sh", "--check")
+    check("sync: ps3dec at redumper-gui's floor is drift", (rc, "DRIFT fedora/ps3dec/ps3dec.spec:2" in out),
+          (1, True))
+    check("sync: --check writes nothing", r.changed(), [])
+    check("sync: write mode puts ps3dec back", r.run("msrv-sync.sh")[0], 10)
+    check("sync: only ps3dec's spec changed", r.changed(), ["fedora/ps3dec/ps3dec.spec"])
+    check("sync: ps3dec's spec states 1.91", r.line("fedora/ps3dec/ps3dec.spec", "BuildRequires:  rust"),
+          "BuildRequires:  rust >= 1.91")
+
+    r = repo({PS_CTL: control("ps3dec", "cargo (>= 1.91)", "rustc (>= 1.91) | rustc-1.91")})
+    check("sync: a missing versioned alternative is drift", r.run("msrv-sync.sh", "--check")[0], 1)
+    check("sync: write mode adds it", r.run("msrv-sync.sh")[0], 10)
+    check("sync: cargo line", r.line(PS_CTL, "cargo"), "cargo (>= 1.91) | cargo-1.91,")
+
+    r = repo({PS_CTL: control("ps3dec", "cargo (>= 1.91) | cargo-1.91", "rustc (>= 1.91) | rustc-1.90 | rustc-1.91")})
+    check("sync: a stale alternative is drift", r.run("msrv-sync.sh", "--check")[0], 1)
+    r.run("msrv-sync.sh")
+    check("sync: write mode drops it", r.line(PS_CTL, "rustc"), "rustc (>= 1.91) | rustc-1.91,")
+
+    r = repo({RG_CTL: control("redumper-gui", "cargo (>= 1.92) | cargo-1.91", "rustc (>= 1.92)")})
+    check("sync: an alternative the package builds with nowhere is drift", r.run("msrv-sync.sh", "--check")[0], 1)
+    r.run("msrv-sync.sh")
+    check("sync: write mode drops it from redumper-gui", r.line(RG_CTL, "cargo"), "cargo (>= 1.92),")
+    check("sync: and leaves ps3dec's alternatives alone", r.changed(), [RG_CTL])
+
+    two = [x if x[1] != "xUbuntu_24.04" else ("obs", "xUbuntu_24.04", "1.97", "rustc-1.97", "out", "ship")
+           for x in ROWS]
+    r = repo({"scripts/rust-targets.tsv": tsv(two)})
+    check("sync: a second versioned toolchain", r.run("msrv-sync.sh")[0], 10)
+    check("sync: both alternatives, ascending", r.line(PS_CTL, "cargo"), "cargo (>= 1.91) | cargo-1.91 | cargo-1.97,")
+
+    r = repo({"fedora/foo/foo.spec": spec("foo", "1.50"), "fedora/ps3dec/ps3dec.spec": spec("ps3dec", "1.92")})
+    rc, out = r.run("msrv-sync.sh")
+    check("sync: a floor declared by a package without a column", (rc, "fedora/foo/foo.spec:2" in out), (2, True))
+    check("sync: exit 2 leaves the tree as it was (ps3dec not rewritten either)", r.changed(), [])
+
+    r = repo({"fedora/ps3dec/ps3dec.spec": None, "opensuse/ps3dec/ps3dec.spec": None, PS_CTL: None})
+    rc, out = r.run("msrv-sync.sh", "--check")
+    check("sync: a column no recipe declares", (rc, "for ps3dec" in out), (2, True))
+
+    # --- msrv-disable ---------------------------------------------------------------
+    r = repo()
+    check("disable: redumper-gui 1.93 switches EPEL off", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 10)
+    check("disable: the files that move", r.changed(),
+          sorted([".packit.yaml", "scripts/rust-targets.tsv", "fedora/redumper-gui/redumper-gui.spec",
+                  "opensuse/redumper-gui/redumper-gui.spec", RG_CTL]))
+    check("disable: redumper-gui's job lost epel-all", r.targets("redumper-gui"),
+          ["fedora-all-x86_64", "fedora-all-aarch64"])
+    check("disable: ps3dec's job untouched", r.targets("ps3dec"), ALL)
+    check("disable: aaru's job untouched", r.targets("aaru"), ALL)
+    check("disable: only redumper-gui's EPEL cells flipped", r.cells(),
+          cells_with({t: ("redumper-gui", "out") for t in ("epel-8", "epel-9", "epel-10")}))
+    check("disable: redumper-gui's recipes at the new floor", r.line(RG_CTL, "cargo"), "cargo (>= 1.93),")
+
+    # ps3dec's floor is set by OBS rows only: nothing to drop from .packit.yaml.
+    r = repo()
+    check("disable: ps3dec 1.92 drops jammy and noble", r.run("msrv-disable.sh", "ps3dec", "1.92")[0], 10)
+    check("disable: .packit.yaml untouched", r.read(".packit.yaml"), PACKIT)
+    check("disable: only ps3dec's Ubuntu cells flipped", r.cells(),
+          cells_with({t: ("ps3dec", "out") for t in ("xUbuntu_22.04", "xUbuntu_24.04")}))
+    check("disable: ps3dec's control at 1.92 without alternatives",
+          (r.line(PS_CTL, "cargo"), r.line(PS_CTL, "rustc")), ("cargo (>= 1.92),", "rustc (>= 1.92),"))
+    check("disable: redumper-gui's recipes untouched",
+          [c for c in r.changed() if "redumper-gui" in c], [])
+
+    r = repo()
+    check("disable: ps3dec 1.91, the floor holds", r.run("msrv-disable.sh", "ps3dec", "1.91")[0], 0)
+    check("disable: floor holds, nothing changed", r.changed(), [])
+    check("disable: unknown package", r.run("msrv-disable.sh", "nosuch", "1.93")[0], 2)
+    check("disable: unknown package, nothing changed", r.changed(), [])
+
+    part = [x if x[1] not in ("epel-9", "epel-10") else (*x[:2], "1.95", *x[3:]) for x in ROWS]
+    r = repo({"scripts/rust-targets.tsv": tsv(part)})
+    check("disable: part of a wildcard family falls", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 3)
+    check("disable: part of a family, nothing changed", r.changed(), [])
+
+    # --- add-repo -------------------------------------------------------------------
+    ARGS = ["xUbuntu_26.10", "Ubuntu:26.10", "universe-update"]
+    row = f"obs\txUbuntu_26.10\t1.91\trustc-1.91\t{TODAY}\tadded with scripts/obs/add-repo.sh\tout\tship"
+    r = repo()
+    rc, out = r.run("obs/add-repo.sh", *ARGS, "1.91", "--via=rustc-1.91")
+    check("add-repo: dry run", (rc, row in out.split("\n")), (0, True))
+    check("add-repo: dry run writes nothing", (r.changed(), r.osc_writes()), ([], []))
+
+    rc, out = r.run("obs/add-repo.sh", *ARGS, "1.91", "--via=rustc-1.91", "--apply")
+    check("add-repo: --apply", rc, 0)
+    check("add-repo: only the table changed in git", r.changed(), ["scripts/rust-targets.tsv"])
+    check("add-repo: the row, after the last obs row", r.read("scripts/rust-targets.tsv").split("\n")[-2], row)
+    check("add-repo: OBS writes (project + the packages that ship)", r.osc_writes(),
+          sorted([f"{PROJECT}.xml", "aaru.xml", "ps3dec.xml"]))
+    meta = (r.osc / "prj" / f"{PROJECT}.xml").read_text()
+    check("add-repo: project-level disable", '<disable repository="xUbuntu_26.10"/>' in meta, True)
+    check("add-repo: redumper-gui not enabled below its floor",
+          '"xUbuntu_26.10"' in (r.osc / "pkg" / "redumper-gui.xml").read_text(), False)
+
+    r = repo()
+    check("add-repo: --via disagreeing with rustc",
+          r.run("obs/add-repo.sh", *ARGS, "1.91", "--via=rustc-1.90", "--apply")[0], 2)
+    check("add-repo: refused, nothing written", (r.changed(), r.osc_writes()), ([], []))
+    check("add-repo: unknown flag", r.run("obs/add-repo.sh", *ARGS, "1.91", "--bogus")[0], 2)
+
+    r = repo()
+    rc, out = r.run("obs/add-repo.sh", *ARGS, "1.97", "--via=rustc-1.97", "--apply")
+    check("add-repo: a new versioned toolchain, --apply", rc, 0)
+    check("add-repo: both ship, every package enabled", r.osc_writes(),
+          sorted([f"{PROJECT}.xml", "aaru.xml", "ps3dec.xml", "redumper-gui.xml"]))
+    check("add-repo: the recipes follow in the same run",
+          (r.line(PS_CTL, "cargo"), r.line(RG_CTL, "cargo")),
+          ("cargo (>= 1.91) | cargo-1.91 | cargo-1.97,", "cargo (>= 1.92) | cargo-1.97,"))
+
+    r = repo()
+    check("add-repo: a target the table already has",
+          r.run("obs/add-repo.sh", "xUbuntu_26.04", "Ubuntu:26.10", "universe-update", "1.93")[0], 2)
+
+print(f"{'FAILED' if failures else 'passed'}: {failures} of the cases above disagree")
+sys.exit(1 if failures else 0)

@@ -20,6 +20,7 @@ on:
       - 'scripts/obs-health.py'
       - 'scripts/test-obs-health.py'
       - 'scripts/rust-targets.tsv'
+      - 'scripts/rust_targets.py'
       - '.github/workflows/obs-health.yml'
 
 permissions:

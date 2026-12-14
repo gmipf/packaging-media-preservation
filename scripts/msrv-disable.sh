@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# msrv-disable.sh <declared-msrv>
+# msrv-disable.sh <package> <declared-msrv>
 #
 # Implements decision D2/(c) of 2026-07-19 for the COPR lane: when an upstream
 # release raises the Rust floor above a target we ship to, that target is
@@ -40,9 +40,10 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS="$REPO/scripts/rust-targets.tsv"
 PACKIT="$REPO/.packit.yaml"
 
-DECL="${1:-}"
-if [ -z "$DECL" ]; then
-    echo "usage: $0 <declared-msrv>   e.g. $0 1.93" >&2
+PKG="${1:-}"
+DECL="${2:-}"
+if [ -z "$PKG" ] || [ -z "$DECL" ]; then
+    echo "usage: $0 <package> <declared-msrv>   e.g. $0 redumper-gui 1.93" >&2
     exit 2
 fi
 # Refuse to guess. An unreadable inventory is not "nothing to disable".
@@ -54,34 +55,37 @@ done
 # that exits 10 would kill the script before the next line ever runs. Same trap the
 # watcher documents for its own `case`, one level down.
 rc=0
-python3 - "$DECL" "$TARGETS" "$PACKIT" <<'PY' || rc=$?
+python3 - "$PKG" "$DECL" "$TARGETS" "$PACKIT" "$REPO/scripts" <<'PY' || rc=$?
 import re, sys, datetime
 
-decl_s, targets_p, packit_p = sys.argv[1], sys.argv[2], sys.argv[3]
+pkg, decl_s, targets_p, packit_p = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+sys.dont_write_bytecode = True  # importing must not litter scripts/__pycache__
+sys.path.insert(0, sys.argv[5])
+import rust_targets  # noqa: E402 -- the one reader of the inventory
 
 def ver(s):
     return tuple(int(x) for x in s.strip().split(".")[:2])
 
-rows = []
-with open(targets_p, encoding="utf-8") as fh:
-    for n, line in enumerate(fh):
-        if line.startswith("#") or not line.strip():
-            continue
-        f = line.rstrip("\n").split("\t")
-        if len(f) < 4:
-            continue
-        rows.append({"n": n, "lane": f[0], "target": f[1], "rustc": f[2],
-                     "status": f[3], "raw": line})
-
-ship = [r for r in rows if r["status"] == "ship"]
-if not ship:
-    print("ERROR: no `ship` rows in the inventory -- refusing to derive a floor", file=sys.stderr)
+if not re.fullmatch(r"\d+\.\d+(\.\d+)?", decl_s):
+    print(f"ERROR: declared MSRV {decl_s!r} is not a version", file=sys.stderr)
     sys.exit(2)
 
+# The floor and the rows are this PACKAGE's: one target can sit below one
+# package's floor and above another's (Ubuntu 22.04: ps3dec ships, redumper-gui
+# does not), so switching a target off is a per-package act as well.
+try:
+    table = rust_targets.Table(targets_p)
+    ship = table.ship(pkg)
+    fs = table.floor(pkg)
+except rust_targets.TableError as e:
+    print(f"ERROR: {e} -- refusing to derive a floor", file=sys.stderr)
+    sys.exit(2)
+rows = [{"row": r, "lane": r["lane"], "target": r["target"], "rustc": r["rustc"]} for r in table.rows]
+ship = [x for x in rows if x["row"] in ship]
+
 decl = ver(decl_s)
-floor = min(ver(r["rustc"]) for r in ship)
-fs = "%d.%d" % floor
-print(f"declared MSRV {decl_s}, derived floor {fs}")
+floor = ver(fs)
+print(f"{pkg}: declared MSRV {decl_s}, derived floor {fs}")
 
 if decl <= floor:
     print("floor holds -- every shipping target can still build this release")
@@ -133,54 +137,60 @@ for fam, members in fams.items():
 
 changed = False
 
-# ---- 1. remove the wildcard lines from the redumper-gui job ONLY ----
-# The same four target lines appear in all eight jobs. Editing the file globally
-# would silently disable EPEL for every package here, and only redumper-gui is
-# built from Rust source. So the block is located first and the edit is bounded
+# ---- 1. remove the wildcard lines from this package's job ONLY ----
+# The same four target lines appear in every job. Editing the file globally
+# would silently disable EPEL for every package here, the ones not built from
+# Rust source included. So the block is located first and the edit is bounded
 # to it.
-lines = open(packit_p, encoding="utf-8").read().split("\n")
-start = None
-for i, l in enumerate(lines):
-    if re.match(r"\s*packages:\s*\[redumper-gui\]\s*$", l):
-        start = i
-        break
-if start is None:
-    print("ERROR: could not find the redumper-gui job in .packit.yaml", file=sys.stderr)
-    sys.exit(2)
-end = len(lines)
-for i in range(start + 1, len(lines)):
-    if re.match(r"\s*-\s*job:", lines[i]):
-        end = i
-        break
+#
+# Only when a COPR row falls at all. With one floor for everything, EPEL was
+# always the lowest target, so every rise touched COPR. Per package it is not:
+# ps3dec's floor is set by Ubuntu, a rise to 1.92 drops jammy and noble and
+# leaves COPR alone, and "no wildcard to drop" is then the right answer, not
+# a disagreement between inventory and packit config.
+if fams:
+    lines = open(packit_p, encoding="utf-8").read().split("\n")
+    start = None
+    for i, l in enumerate(lines):
+        if re.match(r"\s*packages:\s*\[" + re.escape(pkg) + r"\]\s*$", l):
+            start = i
+            break
+    if start is None:
+        print(f"ERROR: could not find the {pkg} job in .packit.yaml", file=sys.stderr)
+        sys.exit(2)
+    end = len(lines)
+    for i in range(start + 1, len(lines)):
+        if re.match(r"\s*-\s*job:", lines[i]):
+            end = i
+            break
 
-drop = set()
-for fam in fams:
-    for arch in ("x86_64", "aarch64"):
-        drop.add(f"{fam}-{arch}")
+    drop = set()
+    for fam in fams:
+        for arch in ("x86_64", "aarch64"):
+            drop.add(f"{fam}-{arch}")
 
-kept_lines, removed = [], []
-for i, l in enumerate(lines):
-    if start <= i < end:
-        m = re.match(r"\s*-\s*([a-z0-9._+-]+)\s*$", l)
-        if m and m.group(1) in drop:
-            removed.append(m.group(1))
-            continue
-    kept_lines.append(l)
+    kept_lines, removed = [], []
+    for i, l in enumerate(lines):
+        if start <= i < end:
+            m = re.match(r"\s*-\s*([a-z0-9._+-]+)\s*$", l)
+            if m and m.group(1) in drop:
+                removed.append(m.group(1))
+                continue
+        kept_lines.append(l)
 
-if removed:
-    open(packit_p, "w", encoding="utf-8").write("\n".join(kept_lines))
-    print(f"  .packit.yaml: removed {', '.join(sorted(removed))} from the redumper-gui job")
-    changed = True
-else:
-    print("ERROR: the wildcards to drop were not present in the redumper-gui job "
-          f"({sorted(drop)}) -- inventory and packit config disagree", file=sys.stderr)
-    sys.exit(3)
+    if removed:
+        open(packit_p, "w", encoding="utf-8").write("\n".join(kept_lines))
+        print(f"  .packit.yaml: removed {', '.join(sorted(removed))} from the {pkg} job")
+        changed = True
+    else:
+        print(f"ERROR: the wildcards to drop were not present in the {pkg} job "
+              f"({sorted(drop)}) -- inventory and packit config disagree", file=sys.stderr)
+        sys.exit(3)
 
-# ---- 2. flip the inventory rows ship -> out, in the same change ----
+# ---- 2. flip this package's cells ship -> out, in the same change ----
 # Two statements of one fact drifting apart is what rust-targets.tsv exists to
 # prevent, so the row moves in the same commit as the target it describes.
 today = datetime.date.today().isoformat()
-src = open(targets_p, encoding="utf-8").read().split("\n")
 # OBS rows move too, as of 2026-07-22. They did not before, because switching an
 # OBS target off was believed to need `build disable` -- a package meta write no
 # token can do -- so the row was left for a human to flip after clicking. Measured
@@ -189,17 +199,10 @@ src = open(targets_p, encoding="utf-8").read().split("\n")
 # keeps its last published binary. The row describes that reality, and the reality
 # now arrives without anyone clicking, so the row moves in the same change.
 for r in copr_fall + obs_fall:
-    old = src[r["n"]]
-    f = old.split("\t")
-    f[3] = "out"
-    note = f"MSRV rose to {decl_s} on {today}; last build kept in the repo (D2/c)"
-    if len(f) >= 6:
-        f[5] = note
-    else:
-        f = f[:5] + [note]
-    src[r["n"]] = "\t".join(f)
-    print(f"  rust-targets.tsv: {r['target']} ship -> out")
-open(targets_p, "w", encoding="utf-8").write("\n".join(src))
+    r["row"].set(pkg, "out")
+    r["row"].set("note", f"{pkg}: MSRV rose to {decl_s} on {today}; last build kept in the repo (D2/c)")
+    print(f"  rust-targets.tsv: {r['target']} {pkg} ship -> out")
+table.write()
 changed = True
 
 if obs_fall:
