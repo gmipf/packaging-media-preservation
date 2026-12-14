@@ -86,9 +86,11 @@ ExclusiveArch:  x86_64 aarch64
 # The real MSRV is 1.92, NOT the 1.85 that `edition = "2024"` alone implies:
 # eframe/egui 0.35 pull it up. Measured, not inferred -- and as of 1.0.2 upstream
 # STATES it, `rust-version = "1.92"` in Cargo.toml, which Deterous/Redumper-GUI#2
-# asked for; before that nothing declared it but the build breaking. Both targets
-# clear it with room to spare: Leap 16.0 and Tumbleweed both carry rustc 1.96.
-BuildRequires:  rust >= 1.92
+# asked for; before that nothing declared it but the build breaking. The literal
+# below is the DERIVED floor (scripts/rust-targets.tsv: the lowest rustc among
+# the targets this package ships to, on every lane), which can sit above 1.92.
+# Leap 16.0/16.1 and Tumbleweed clear it with room to spare (1.99 to 1.100).
+BuildRequires:  rust >= 1.93
 BuildRequires:  cargo
 # zstd-sys compiles the bundled C and x86-64 assembly sources of libzstd.
 BuildRequires:  gcc

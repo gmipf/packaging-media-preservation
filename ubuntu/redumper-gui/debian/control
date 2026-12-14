@@ -3,22 +3,23 @@ Section: utils
 Priority: optional
 Maintainer: gmipf <gmipf64@gmail.com>
 # A real source build (Rust), like discimagecreator and unlike the repackaged
-# prebuilt binaries in this PPA.
+# prebuilt binaries most packages here are.
 #
-# THIS PACKAGE IS RESOLUTE-ONLY, and that is not a choice. eframe/egui 0.35 --
-# a direct dependency, pinned in upstream's Cargo.toml -- requires rustc 1.92.
-# Ubuntu's default rustc is 1.75 on both jammy and noble, and the newest
-# VERSIONED toolchain either series carries is rustc-1.91 (measured; there is no
-# rustc-1.92 anywhere in the archive, backports included). No resolver can go
-# below a direct dependency's own MSRV, so those two series simply cannot build
-# this tool. resolute ships rustc 1.93 and builds it fine.
+# NOT BUILT FOR EVERY SERIES, and that is not a choice. eframe/egui 0.35 -- a
+# direct dependency, pinned in upstream's Cargo.toml -- requires rustc 1.92, and
+# no resolver goes below a direct dependency's own MSRV. Ubuntu's default rustc
+# is 1.75 on jammy and noble. jammy's newest VERSIONED toolchain is rustc-1.91,
+# so jammy cannot build this tool. noble carries a versioned rustc-1.97
+# (measured 2026-12-15), but using it takes a versioned alternative below and a
+# PATH prefix in debian/rules, which this recipe does not have yet. Debian 12
+# has 1.63. resolute (1.93) and Debian 13 (1.99 from trixie-backports) build it.
 #
-# scripts/deb-upload.sh must therefore not offer redumper-gui for jammy/noble,
-# and README.md states the gap outright rather than letting it look like an
-# oversight. Revisit when a series with rustc >= 1.92 appears.
+# The numbers below are the DERIVED floor, written by scripts/msrv-sync.sh: the
+# lowest rustc among the targets this package ships to (scripts/rust-targets.tsv),
+# which can sit above upstream's 1.92. README.md states the gap outright.
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.92),
-               rustc (>= 1.92),
+               cargo (>= 1.93),
+               rustc (>= 1.93),
                gcc,
                imagemagick
 Standards-Version: 4.6.2

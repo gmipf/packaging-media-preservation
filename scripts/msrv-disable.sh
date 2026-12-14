@@ -12,9 +12,10 @@
 # On 2026-07-20 this was deferred as "protects no artifact today", and for the OBS
 # half that is true: Debian_12 and xUbuntu_22.04/24.04 carry no redumper-gui .deb
 # at all -- measured, zero binaries. But the search space was larger than the
-# measurement. epel-8/9/10 sit at rustc 1.92, which is EXACTLY the floor with zero
-# headroom, and they carry six real packages (redumper-gui-1.0.2-1.el{8,9,10} on
-# x86_64 and aarch64). The day upstream declares 1.93, all three fall at once.
+# measurement. epel-8/9/10 sat at rustc 1.92 then (1.97 since), EXACTLY the floor
+# with zero headroom, and they carried six real packages
+# (redumper-gui-1.0.2-1.el{8,9,10} on x86_64 and aarch64). Had upstream declared
+# 1.93 then, all three would have fallen at once.
 #
 # THE SPLIT THAT MAKES THIS DOABLE: the COPR side of "switch a target off" is the
 # `targets:` list in .packit.yaml, which is a plain git edit -- no token, no

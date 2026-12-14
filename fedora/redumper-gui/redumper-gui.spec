@@ -83,7 +83,9 @@ ExclusiveArch:  x86_64 aarch64
 # asked for. Before that nothing declared it except the build breaking, and our
 # vendoring script had to inject the floor itself to keep cargo's resolver honest.
 #
-# 1.92 is what rules the target list, and it is tight on EL. The table below is a
+# The literal below is not 1.92 but the DERIVED floor: the lowest rustc among the
+# targets this package ships to, on every lane, which can sit above upstream's
+# minimum (today Ubuntu 26.04's 1.93 sets it). The table below is a
 # READING COPY for whoever has only the SRPM; scripts/rust-targets.tsv in the
 # packaging repo is authoritative and carries the `measured` date per row. When
 # the two disagree, the TSV is right and this comment is stale -- say so out loud,
@@ -92,18 +94,19 @@ ExclusiveArch:  x86_64 aarch64
 # Nothing marked the prose as subordinate, so the superseded number outlived the
 # note that superseded it.
 #
-#   Fedora 43+                      1.96   ok
-#   EL 8 / 9 / 10                   1.92   ok -- EXACTLY the floor, zero headroom
-#   Leap 16.0 / Tumbleweed          1.96   ok
-#   Debian 13 (trixie)              1.85   -> needs rustc 1.94 from trixie-backports
-#   Debian 12                       1.63   OUT (backports carries no rustc at all)
-#   Ubuntu 22.04 / 24.04            1.75   OUT (rustc-1.91 is the newest available)
-#   Ubuntu 26.04                    1.93   ok
+#   Fedora 43+                      1.100  ok
+#   EL 8 / 9 / 10                   1.97   ok
+#   Leap 16.0 / 16.1 / Tumbleweed   1.100 / 1.99 / 1.100  ok
+#   Debian 13 (trixie)              1.85   -> builds with 1.99 from trixie-backports
+#   Debian 12                       1.63   OUT (no newer rustc, backports included)
+#   Ubuntu 22.04                    1.75   OUT (rustc-1.91 is the newest versioned one)
+#   Ubuntu 24.04                    1.75   OUT (versioned rustc-1.97 exists, not wired up)
+#   Ubuntu 26.04                    1.93   ok -- sets the floor
 #
 # The version below is NOT a reading copy -- it is load-bearing, and rpm cannot
-# read the TSV. status.sh therefore compares it against the floor derived from the
-# `ship` rows and fails if they drift apart.
-BuildRequires:  rust >= 1.92
+# read the TSV. scripts/msrv-sync.sh writes it from the rows where this package's
+# column says `ship`, and lint.sh and status.sh fail if the two drift apart.
+BuildRequires:  rust >= 1.93
 BuildRequires:  cargo
 # zstd-sys compiles the bundled C and x86-64 assembly sources of libzstd.
 BuildRequires:  gcc

@@ -139,11 +139,13 @@ which is also what `rust-vendor-tarball.sh` and `watch-redumper-gui.yml` read
 through `scripts/rust_targets.py`. One fact, one place.
 
 Two deb targets clear it. **Ubuntu 26.04** carries 1.93. **Debian 13** carries
-1.94 — *from `trixie-backports`*, which is why it builds even though plain trixie
+1.99 — *from `trixie-backports`*, which is why it builds even though plain trixie
 ships 1.85 and the OBS repository is a Download-on-Demand path onto backports.
-Ubuntu 22.04/24.04 top out at 1.91 and Debian 12 has no rustc in backports at all.
-The package meta enables `redumper-gui` for Ubuntu 26.04 and Debian 13 only, so
-those three carry no `redumper-gui` package.
+Ubuntu 22.04 tops out at the versioned `rustc-1.91`; Ubuntu 24.04 carries a
+versioned `rustc-1.97`, which this recipe does not use yet; Debian 12 has no newer
+rustc at all. The package meta enables `redumper-gui` for Ubuntu 26.04 and
+Debian 13 only, so those three carry no `redumper-gui` package. (Measured
+2026-12-15; `scripts/rust-targets.tsv` is authoritative.)
 
 > ⚠️ Until 2026-07-20 this section said "Debian 13 ships 1.85 … only 26.04 clears
 > the floor … build-enabled for exactly one repository". That was already known to

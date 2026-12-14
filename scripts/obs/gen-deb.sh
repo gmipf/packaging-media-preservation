@@ -68,11 +68,11 @@ set -euo pipefail
 
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 
-# redumper-gui IS generated, but it can only be BUILT on Ubuntu 26.04: eframe/egui
-# needs rustc >= 1.92, and Debian 13 ships 1.85, Debian 12 ships 1.63, Ubuntu
-# 22.04/24.04 top out at 1.91. That is a per-repository `build enable` in its OBS
-# package meta, not an omission here -- generating its .dsc costs nothing and the
-# day a target catches up, only the meta has to change.
+# redumper-gui IS generated, but it is not BUILT for every repository: below its
+# Rust floor (scripts/rust-targets.tsv, its column says `out`: Debian 12, Ubuntu
+# 22.04/24.04) there is no toolchain the recipe can use. That is a per-repository
+# `build enable` in its OBS package meta, not an omission here -- generating its
+# .dsc costs nothing and the day a target catches up, only the meta has to change.
 #
 # Its Source0 is a tarball of OUR making (cargo vendor: the build root has no
 # network, so the crates must travel with the source) published on OUR release.

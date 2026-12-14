@@ -476,8 +476,8 @@ jobs:
       - epel-all-aarch64
 
   # redumper-gui: Rust/egui frontend. MSRV 1.92 (from eframe/egui 0.35, measured)
-  # is satisfied on Fedora 43+ (1.96) and on EL 8/9/10 (1.92 — exactly the floor,
-  # zero headroom), so fedora-all + epel-all both build. Debian 12 and the older
+  # is satisfied on Fedora 43+ (1.100) and on EL 8/9/10 (1.97, measured
+  # 2026-12-15), so fedora-all + epel-all both build. Debian 12 and the older
   # Ubuntu LTS releases cannot and are not targeted anywhere.
   - job: copr_build
     trigger: commit
