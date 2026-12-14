@@ -2,7 +2,7 @@
 
 ```sh
 sudo dnf copr enable gmipf/media-preservation
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump
+sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
 ```
 
 **On Enterprise Linux (RHEL, CentOS Stream, AlmaLinux, Rocky, Oracle Linux 8/9/10), enable EPEL first:**
@@ -21,7 +21,9 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `dreamdump` dumps the high-density area of Sega Dreamcast GD-ROMs and follows the release MPF bundles; the packaged MPF finds it on its own. It needs a drive that can read that area: upstream's record of tested drives is in `man dreamdump`.
 
-`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper` and `discimagecreator` are CLI-only.
+`protectionscan` runs ProtectionScan, the copy-protection scanner of BinaryObjectScanner (the library MPF uses for it), on files and folders; it also writes its findings to `protection-<date>_<time>.txt` in the current directory. On Enterprise Linux 8 it scans only with `-na` (`--no-archives`): the library it opens compressed archives with needs glibc 2.34, and a protection inside such an archive would go unreported without an error.
+
+`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump` and `protectionscan` are CLI-only.
 
 ## Drive access
 
@@ -46,6 +48,7 @@ A headless floppy dump needs root: the floppy node stays `root:disk`, and the `d
 - MPF — https://github.com/SabreTools/MPF
 - Redumper-GUI — https://github.com/Deterous/Redumper-GUI
 - dreamdump — https://codeberg.org/MoriGM/dreamdump
+- ProtectionScan — https://github.com/SabreTools/BinaryObjectScanner
 
 ## Packaging recipes
 

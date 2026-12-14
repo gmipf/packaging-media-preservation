@@ -119,6 +119,25 @@ FORMULAE = {
             for tool in ("CLI", "Check") for rid in ("arm64", "x64")
         ],
     },
+    # BinaryObjectScanner's release: its source archive (LICENSE, README) and
+    # upstream's osx builds of ProtectionScan.
+    "protectionscan": {
+        "spec": "fedora/protectionscan/protectionscan.spec",
+        "fields": {
+            "V": r"^%global\s+psver\s+([0-9.]+)\s*$",
+            "NET": r"^%global\s+psnet\s+(net[0-9.]+)\s*$",
+        },
+        "version": None,  # the url gives it
+        "slots": [
+            (r"https://github\.com/SabreTools/BinaryObjectScanner/archive/[0-9.]+\.tar\.gz",
+             GH + "/SabreTools/BinaryObjectScanner/archive/{V}.tar.gz"),
+        ] + [
+            (rf"https://github\.com/SabreTools/BinaryObjectScanner/releases/download/[0-9.]+"
+             rf"/ProtectionScan_[0-9.]+_net[0-9.]+_osx-{rid}_release\.zip",
+             GH + f"/SabreTools/BinaryObjectScanner/releases/download/{{V}}/ProtectionScan_{{V}}_{{NET}}_osx-{rid}_release.zip")
+            for rid in ("arm64", "x64")
+        ],
+    },
     "discimagecreator": {
         "spec": "fedora/discimagecreator/discimagecreator.spec",
         "fields": {

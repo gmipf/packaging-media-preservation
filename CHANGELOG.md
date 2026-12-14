@@ -24,6 +24,12 @@ Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
 lines are indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-14
+
+- Added `protectionscan` on Fedora, EPEL and macOS. ProtectionScan, the
+  copy-protection scanner of BinaryObjectScanner, from upstream's own release
+  builds; x86_64 and aarch64, Apple silicon and Intel.
+
 ## 2026-12-03
 
 - The macOS formulae name the oldest macOS their programs were built for:

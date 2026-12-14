@@ -29,6 +29,12 @@ Back to the [README](../README.md). Drive permissions have their own page:
 - **dreamdump** is repackaged and follows the release MPF bundles, auto-tracked
   hourly from MPF's `publish-nix.sh`. It dumps the high-density area of Sega
   Dreamcast GD-ROMs and is one of the four programs MPF starts itself.
+- **ProtectionScan** (`protectionscan`) is repackaged from BinaryObjectScanner's
+  release builds, each zip pinned by sha256. It scans files and folders for copy
+  protection with the library MPF uses for that. Below glibc 2.34 (Enterprise
+  Linux 8) its wrapper refuses a scan that opens archives (`-na` scans without):
+  the library ProtectionScan opens them with needs 2.34, and a protection inside
+  a `.tar.gz` went unreported there with exit code 0 (measured on AlmaLinux 8).
 - **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
   the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
   (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
@@ -37,7 +43,7 @@ Back to the [README](../README.md). Drive permissions have their own page:
   `redumper` is what you want otherwise. They coexist, each installing as
   `/usr/bin/<name>`.
 
-`redumper`, `discimagecreator` and `dreamdump` are CLI-only.
+`redumper`, `discimagecreator`, `dreamdump` and `protectionscan` are CLI-only.
 
 ## Automation
 

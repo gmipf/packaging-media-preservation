@@ -24,6 +24,7 @@ byte-identical copies from releases of this repository.
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | ✅ ⁴ |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
+| [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | — | — | — | ✅ |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
@@ -59,7 +60,7 @@ Which package reached which distribution when: [CHANGELOG.md](CHANGELOG.md).
 ```sh
 sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump
+sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
 ```
 
 ### openSUSE Leap 16.0, Leap 16.1 and Tumbleweed
@@ -103,6 +104,7 @@ brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
+brew install gmipf/media-preservation/protectionscan
 brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
 ```
