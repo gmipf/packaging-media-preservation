@@ -26,7 +26,7 @@
 #
 # Usage
 # -----
-#   scripts/build-tool.sh <redumper|mpf|dic|aaru|aaru5>
+#   scripts/build-tool.sh <tool>      (the usage line below lists them)
 #
 # Run it on a clean `main` (commit your spec edits first). It will, if needed,
 # add a Release-bump commit, push main (which builds nothing by design), then
@@ -53,7 +53,8 @@ case "$TOOL" in
   redumper-mpf)  PKG=redumper-mpf;   SPEC=fedora/redumper-mpf/redumper-mpf.spec;             BR=build-redumper-mpf ;;
   redumper-gui) PKG=redumper-gui;  SPEC=fedora/redumper-gui/redumper-gui.spec;           BR=build-redumper-gui ;;
   dreamdump)    PKG=dreamdump;     SPEC=fedora/dreamdump/dreamdump.spec;                 BR=build-dreamdump ;;
-  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump>" >&2; exit 2 ;;
+  protectionscan) PKG=protectionscan; SPEC=fedora/protectionscan/protectionscan.spec;    BR=build-protectionscan ;;
+  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan>" >&2; exit 2 ;;
 esac
 
 ROOT=$(git rev-parse --show-toplevel)
@@ -77,15 +78,24 @@ SPEC_RBASE=${SPEC_R_FULL%%.*}   # bare-N, drop %{?dist} (.fcNN)
 # rebuilt 776-1. A build whose SRPM was never made carries no version and
 # published nothing. Any API error stops the script here (set -e).
 COPR_VR=$(python3 - "$API" "ownername=$OWNER&projectname=$PROJECT&packagename=$PKG" <<'PY'
-import functools, json, sys, urllib.request
+import functools, json, sys, urllib.error, urllib.request
 import rpm
 api, query = sys.argv[1:]
 def get(path, extra):
     with urllib.request.urlopen(f"{api}/{path}?{query}&{extra}", timeout=60) as r:
         return json.load(r)
 items = get("build/list", "limit=50&order=id&order_type=DESC")["items"]
-items.append((get("package", "with_latest_succeeded_build=True").get("builds") or {})
-             .get("latest_succeeded") or {})
+try:
+    package = get("package", "with_latest_succeeded_build=True")
+except urllib.error.HTTPError as e:
+    # A package COPR has never built does not exist there yet: the package
+    # endpoint answers 404, build/list an empty list. That pair, and only that
+    # pair, is the first build of a new package (protectionscan, 2026-12-14:
+    # the 404 used to end the script). A 404 next to existing builds is not.
+    if e.code != 404 or items:
+        raise
+    package = {}
+items.append((package.get("builds") or {}).get("latest_succeeded") or {})
 seen = {(b.get("source_package") or {}).get("version") for b in items} - {None, ""}
 def cmp(a, b):
     (av, ar), (bv, br) = a.rsplit("-", 1), b.rsplit("-", 1)

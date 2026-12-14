@@ -239,6 +239,25 @@ packages:
         - bash -c "spectool -g redumper-gui.spec 1>&2"
         - bash -c "ls -1 redumper-gui-*-vendored.tar.xz | head -1"
 
+  # protectionscan: repackage of upstream's self-contained linux-x64 and
+  # linux-arm64 release zips (Source1/Source2, both sha256-pinned in
+  # protectionscan-build.sh). Source0 is BinaryObjectScanner's SOURCE archive,
+  # for LICENSE and README.md, which the zips lack; it is the primary archive.
+  # Source3/4 are local, flat. Matched by FORM: `protectionscan-` is lowercase,
+  # the zips are `ProtectionScan_`, so the glob cannot pick a zip.
+  protectionscan:
+    paths:
+      - fedora/protectionscan/
+    specfile_path: protectionscan.spec
+    upstream_project_url: https://github.com/SabreTools/BinaryObjectScanner
+    actions:
+      # Mandatory -- see the mpf block.
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' protectionscan.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g protectionscan.spec 1>&2"
+        - bash -c "ls -1 protectionscan-*.tar.gz | head -1"
+
 jobs:
   # Per-package commit jobs, each pinned to its OWN trigger branch
   # (build-<tool>). Two mechanisms together keep `dnf` clients from ever
@@ -446,6 +465,23 @@ jobs:
     trigger: commit
     branch: ^build-redumper-gui$
     packages: [redumper-gui]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-all-x86_64
+      - fedora-all-aarch64
+      - epel-all-aarch64
+
+  # protectionscan: epel-all includes EL8 (glibc 2.28) on purpose. The binary
+  # runs there; only the archive library bundled in it (libGrindCore) needs
+  # glibc 2.34, and below that the /usr/bin wrapper scans only with -na (see
+  # the spec's description and protectionscan-build.sh, PS-GLIBC-GUARD).
+  - job: copr_build
+    trigger: commit
+    branch: ^build-protectionscan$
+    packages: [protectionscan]
     update_release: false
     owner: gmipf
     project: media-preservation
