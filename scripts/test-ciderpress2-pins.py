@@ -174,10 +174,10 @@ check("check: cp2ver set twice in the Fedora spec -> 1",
 check("check: the formula's zip is another version's -> 1",
       problems_after(lambda r: edit(r, p.FORMULA, mac_url, p.zip_url("9.9.9", "osx-x64"))), 1)
 check("check: the formula's zip has no sha256 line after it -> 1",
-      problems_after(lambda r: edit(r, p.FORMULA, f'"{mac_url}"\n', f'"{mac_url}"\n    # moved\n')), 1)
+      problems_after(lambda r: edit(r, p.FORMULA, f'"{mac_url}"\n', f'"{mac_url}"\n  # moved\n')), 1)
 check("check: the formula pins the macOS zip twice -> 1",
-      problems_after(lambda r: edit(r, p.FORMULA, f'    url "{mac_url}"',
-                                    f'    url "{mac_url}"\n    sha256 "{"0" * 64}"\n    url "{mac_url}"')), 1)
+      problems_after(lambda r: edit(r, p.FORMULA, f'  url "{mac_url}"',
+                                    f'  url "{mac_url}"\n  sha256 "{"0" * 64}"\n  url "{mac_url}"')), 1)
 check("check: the ubuntu marker lags -> 1",
       problems_after(lambda r: (r / p.MARKERS[2]).write_text("v1.1.0\n")), 1)
 check("check: the fedora marker without the v -> 1",
@@ -345,7 +345,7 @@ r = shipped_release()
 r["assets"][1]["digest"] = None
 check("current: no digest listed -> 1, cannot tell", run_current(FakeGitHub(r)), p.REFUSED)
 check("current: the formula unreadable -> 1",
-      run_current(FakeGitHub(shipped_release()), mutate=lambda r: edit(r, p.FORMULA, '    sha256 "', '    sha1 "')),
+      run_current(FakeGitHub(shipped_release()), mutate=lambda r: edit(r, p.FORMULA, '  sha256 "', '  sha1 "')),
       p.REFUSED)
 check("current: no PINS block -> 1",
       run_current(FakeGitHub(shipped_release()), mutate=lambda r: both_helpers(r, "\nPINS='", "\nPIN='")),
