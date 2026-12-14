@@ -25,10 +25,13 @@ What it judges
      ok        succeeded, disabled, excluded, locked
      busy      building, scheduled, blocked, ... (BUSY below); part 2 catches a
                reference target that never finishes
-     expected  a Rust package failing where its rust-targets.tsv column lists
-               the target as "out": below that package's Rust floor the failure
-               IS the intended state, and it is read from the inventory, not
-               waved through
+     expected  a Rust package `unresolvable` where its rust-targets.tsv column
+               lists the target as "out": below that package's Rust floor the
+               resolver refusing the recipe IS the intended state, and it is
+               read from the inventory, not waved through. Only `unresolvable`:
+               a build that started there and `failed` got past a floor literal
+               that should have stopped it, and `broken` is not about the floor
+               at all -- both are ERRORs on an "out" target too
      ERROR     anything else (failed, unresolvable, broken); a package with an
                opensuse/<pkg>/_service on main that OBS does not build, or the
                other way round; a TSV row naming a repository OBS does not have
@@ -131,7 +134,7 @@ def judge_targets(result, inv, packages):
             if code in GOOD or code in BUSY:
                 continue
             where = f"{pkg} {repo}/{arch}: {code}"
-            if inv.get(pkg, {}).get(repo) == "out":
+            if code == "unresolvable" and inv.get(pkg, {}).get(repo) == "out":
                 expected.append(f"{where} (rust-targets.tsv: out, below the Rust floor)")
             else:
                 errors.append(where)

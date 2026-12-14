@@ -122,8 +122,8 @@ fi
 
 hr "OBS — ${OBS_PROJECT}: Ziele und Aktualitaet"
 # Seit 2026-10-13 dieselbe Pruefung, die obs-health.yml alle 6 h in CI faehrt:
-# jedes Ziel (failed/unresolvable/broken = FEHLER, ausser ein Rust-Paket, dessen
-# Spalte in rust-targets.tsv das Ziel als `out` fuehrt) und je Paket die veroeffentlichte Version
+# jedes Ziel (failed/unresolvable/broken = FEHLER, ausser ein Rust-Paket ist
+# `unresolvable`, wo seine Spalte in rust-targets.tsv `out` sagt) und je Paket die veroeffentlichte Version
 # gegen origin/main. Vorher standen hier zwei eigene Bloecke, und NUR hier: ein
 # OBS-Fehlschlag wurde also nur rot, wenn jemand dieses Skript startete. Ihre
 # Lehren (Rust-Boden als erwartetes Rot, warum origin/main und nie der

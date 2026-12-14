@@ -101,6 +101,13 @@ T = [
      base({("xUbuntu_22.04", "aarch64", "ps3dec"): "unresolvable"}), (1, 0)),
     ("redumper-gui unresolvable where only ps3dec ships",
      base({("xUbuntu_22.04", "aarch64", "redumper-gui"): "unresolvable"}), (0, 1)),
+    # Below the floor the resolver refuses the recipe, and THAT is the expected
+    # state. A build that started and failed there got past a floor literal
+    # that should have stopped it: msrv-sync's half did not happen.
+    ("redumper-gui FAILED below its floor (the resolver let it through)",
+     base({("Debian_12", "x86_64", "redumper-gui"): "failed"}), (1, 0)),
+    ("redumper-gui broken below its floor (_service, not the floor)",
+     base({("Debian_12", "x86_64", "redumper-gui"): "broken"}), (1, 0)),
 ]
 for label, doc, expect in T:
     check(f"targets: {label}", errors(doc), expect)
