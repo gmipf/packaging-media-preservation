@@ -39,6 +39,7 @@ WIRING = {
     "watch-redumper-gui.yml": [("github", "Deterous/Redumper-GUI", "fedora/redumper-gui")],
     "watch-consumer-pins.yml": [("codeberg", "MoriGM/dreamdump", "fedora/dreamdump")],
     "watch-protectionscan.yml": [("github", "SabreTools/BinaryObjectScanner", "fedora/protectionscan")],
+    "watch-ciderpress2.yml": [("github", "fadden/CiderPress2", "fedora/ciderpress2")],
 }
 EXEMPT = {
     "watch-distro-lifecycle.yml": "follows distribution end-of-life dates, no upstream project",

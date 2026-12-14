@@ -1,0 +1,8 @@
+ciderpress2 (1.2.0-1) UNRELEASED; urgency=medium
+
+  * Initial package: upstream's self-contained cp2 1.2.0 for amd64. The
+    build checks the zip against its sha256 and runs upstream's program and
+    library tests. cp2(1) is generated from cp2's help; upstream ships no
+    manpage.
+
+ -- gmipf <gmipf64@gmail.com>  Mon, 14 Dec 2026 20:30:00 +0000

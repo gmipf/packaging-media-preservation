@@ -1,0 +1,43 @@
+Source: ciderpress2
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# unzip: debian/rules unpacks the release zip. It reaches the source tree
+# through the .dsc's Debtransform-Files, next to the .orig tarball (upstream's
+# source archive), so the unpacking is ours.
+# libicu-dev: brings this series' ICU runtime, which the tests in the build
+# run on, and lets debian/rules name that package for ${dep:icu}.
+# zlib1g: the runtime's compression library links it; the tests open
+# compressed archives.
+Build-Depends: debhelper-compat (= 13),
+               libicu-dev,
+               unzip,
+               zlib1g
+Standards-Version: 4.6.2
+Homepage: https://github.com/fadden/CiderPress2
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: ciderpress2
+# Upstream's self-contained release build for linux-x64. Upstream builds no
+# linux-arm64.
+Architecture: amd64
+# dh_shlibdeps reads the NEEDED of the program files. .NET loads ICU with
+# dlopen, so ${dep:icu} names it per series. Measured with LD_DEBUG while cp2
+# created, filled and listed a ProDOS image and a zip: ICU is all it loads
+# beyond the NEEDED of its files.
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         ${dep:icu}
+Description: work with disk images and file archives of vintage Apple computers
+ CiderPress II works with the disk images and file archives of vintage Apple
+ computers, the Apple II line and early Macintoshes. It lists, adds,
+ extracts, imports, exports, copies, renames, moves, deletes and tests files
+ in them, creates new disk images, reads and writes metadata, blocks and
+ sectors, and copies whole partitions.
+ .
+ This package holds the command-line program, cp2. The desktop GUI of
+ CiderPress II is written for Windows and is not part of it.
+ .
+ Self-contained .NET program, repackaged unmodified from the upstream release.

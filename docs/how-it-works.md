@@ -35,6 +35,13 @@ Back to the [README](../README.md). Drive permissions have their own page:
   Linux 8) its wrapper refuses a scan that opens archives (`-na` scans without):
   the library ProtectionScan opens them with needs 2.34, and a protection inside
   a `.tar.gz` went unreported there with exit code 0 (measured on AlmaLinux 8).
+- **CiderPress II** (`ciderpress2`) is repackaged from upstream's self-contained
+  linux-x64 release zip, pinned by sha256; the macOS formula takes the osx-x64
+  zip. It installs the command-line program `cp2`, for the disk images and file
+  archives of vintage Apple computers. The GUI is written for Windows and is not
+  packaged. Each build runs upstream's own program and library tests
+  (`cp2 debug-test`, `debug-test-da`, `debug-test-fc`) on the test images of the
+  source archive.
 - **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
   the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
   (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
@@ -43,7 +50,7 @@ Back to the [README](../README.md). Drive permissions have their own page:
   `redumper` is what you want otherwise. They coexist, each installing as
   `/usr/bin/<name>`.
 
-`redumper`, `discimagecreator`, `dreamdump` and `protectionscan` are CLI-only.
+`redumper`, `discimagecreator`, `dreamdump`, `protectionscan` and `ciderpress2` are CLI-only.
 
 ## Automation
 
@@ -78,8 +85,11 @@ debian.tar.gz,_service}` in the same commit, then ask OBS to re-run its source
 services. Nothing is uploaded — OBS fetches the recipe and the upstream archives
 itself.
 
-Each package is built for `fedora-all` and `epel-all` on **x86_64 and aarch64**.
-Every spec is `ExclusiveArch: x86_64 aarch64`. The repackaged tools bundle *both*
+Each package is built for `fedora-all` and `epel-all` on **x86_64 and aarch64**,
+except `ciderpress2`: CiderPress II publishes no arm64 build for Linux, so its
+spec says `ExclusiveArch: x86_64`, its Debian package `Architecture: amd64`, and
+OBS lists its aarch64 builds as excluded. Every other spec is
+`ExclusiveArch: x86_64 aarch64`. The repackaged tools bundle *both*
 upstream arch archives as separate `Source:` lines and pick the matching one in
 `%prep` / `%install` via `%ifarch` — packit builds ONE SRPM that COPR then builds
 on every arch chroot, so an arch-conditional `Source:` would bake a single arch's
@@ -188,6 +198,13 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   higher need is not taken, a lower one is packaged and turns the watcher red,
   so the guard does not outlive its reason. Other zips under a release we
   already ship turn it red instead of being pinned under the same version.
+- **ciderpress2** follows CiderPress II's releases (`v<major>.<minor>.<patch>`).
+  `watch-ciderpress2.yml` polls hourly and takes a release once both zips we
+  ship are uploaded (linux-x64 and osx-x64, self-contained). It pins the Linux
+  zip by the sha256 GitHub lists, after checking that it holds `cp2` and that
+  the build helper's own `verify` accepts it; the formula gets the macOS zip.
+  Other zips under a release we already ship turn it red instead of being
+  pinned under the same version.
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -405,6 +422,7 @@ The workflows in `.github/workflows/`:
 | `watch-dic-releases.yml` | hourly watcher for DiscImageCreator master commits and its three helpers |
 | `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
+| `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |

@@ -26,6 +26,11 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-14
 
+- Added `ciderpress2` on Fedora, EPEL, openSUSE, Debian, Ubuntu and macOS.
+  CiderPress II's command-line program `cp2`, for the disk images and file
+  archives of vintage Apple computers, from upstream's own release builds;
+  x86_64 only, and on macOS the Intel build, which runs under Rosetta 2 on
+  Apple silicon.
 - Added `protectionscan` on Fedora, EPEL, openSUSE, Debian, Ubuntu and
   macOS. ProtectionScan, the
   copy-protection scanner of BinaryObjectScanner, from upstream's own release

@@ -140,6 +140,19 @@ FORMULAE = {
             for rid in ("arm64", "x64")
         ],
     },
+    # CiderPress II's release: its source archive (LICENSE, NOTICE) and upstream's
+    # osx-x64 build of cp2. Upstream builds no osx-arm64.
+    "ciderpress2": {
+        "spec": "fedora/ciderpress2/ciderpress2.spec",
+        "fields": {"V": r"^%global\s+cp2ver\s+([0-9.]+)\s*$"},
+        "version": None,  # the url gives it
+        "slots": [
+            (r"https://github\.com/fadden/CiderPress2/archive/refs/tags/v[0-9.]+\.tar\.gz",
+             GH + "/fadden/CiderPress2/archive/refs/tags/v{V}.tar.gz"),
+            (r"https://github\.com/fadden/CiderPress2/releases/download/v[0-9.]+/cp2_[0-9.]+_osx-x64_sc\.zip",
+             GH + "/fadden/CiderPress2/releases/download/v{V}/cp2_{V}_osx-x64_sc.zip"),
+        ],
+    },
     "discimagecreator": {
         "spec": "fedora/discimagecreator/discimagecreator.spec",
         "fields": {

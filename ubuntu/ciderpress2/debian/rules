@@ -1,0 +1,72 @@
+#!/usr/bin/make -f
+#
+# ciderpress2 -- repackage of upstream's self-contained cp2 release build.
+# Nothing is compiled: that needs the .NET 8 SDK.
+#
+# The .orig tarball is CiderPress II's SOURCE archive, the first Source: of
+# the Fedora spec (scripts/obs/gen-deb.sh); it brings LICENSE, NOTICE and the
+# TestData the tests run on, which the zip lacks. The linux-x64 zip arrives
+# next to it as a Debtransform-Files extra, under upstream's asset name.
+# Nothing is downloaded here and nothing may be: the build root has no network.
+#
+# debian/ciderpress2-build.sh is the Fedora lane's helper, byte for byte
+# (lint.sh): the sha256 pin of the zip, the program file list, the /usr/bin
+# wrapper, cp2(1) from cp2's help, and the selftest.
+
+# The zip is found by its FORM, cp2_<version>_linux-x64_sc.zip, not by a
+# literal name: the version is a macro of the RPM spec, which the watcher
+# moves. The .dsc is generated from that spec, so the tree holds exactly one
+# zip; zero or two is a broken source package and fails here.
+CP2_ZIP = $(wildcard cp2_*_linux-x64_sc.zip)
+UPSTREAM_VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//')
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	test "$(words $(CP2_ZIP))" = 1 || { echo "expected exactly one zip: '$(CP2_ZIP)'" >&2; exit 1; }
+	sh debian/ciderpress2-build.sh verify $(CP2_ZIP)
+	rm -rf release program
+	unzip -q $(CP2_ZIP) -d release
+	sh debian/ciderpress2-build.sh install release program
+	# The COMMANDS and OPTIONS of cp2(1) come from cp2's own help; the script
+	# fails the build rather than write a page without them.
+	sh debian/ciderpress2-build.sh manpage program/cp2 "$(UPSTREAM_VERSION)" /usr/lib > cp2.1
+	sh debian/ciderpress2-build.sh wrapper /usr/lib/ciderpress2/cp2 > cp2.wrapper
+
+# Runs the program this build ships, on the builder's CPU: upstream's own
+# program and library tests, on the TestData of the source archive.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/ciderpress2-build.sh selftest program/cp2 TestData
+	sh -n cp2.wrapper
+endif
+
+execute_after_dh_install:
+	install -D -m 0755 cp2.wrapper debian/ciderpress2/usr/bin/cp2
+
+# Ship upstream's files as published: they are already stripped, and a .NET
+# application has nothing for debug symbols.
+override_dh_strip:
+
+override_dh_dwz:
+
+# The runtime libraries are private to cp2. libmscordbi.so links one of them
+# (libmscordaccore.so), which -l lets dpkg-shlibdeps find in the package.
+# libcoreclrtraceptprovider.so links liblttng-ust, for event tracing, which
+# the runtime loads that file for only when the library is installed: no
+# package should be pulled in for it.
+override_dh_shlibdeps:
+	dh_shlibdeps -l debian/ciderpress2/usr/lib/ciderpress2 -Xlibcoreclrtraceptprovider.so
+
+# After every dh step that could touch them: still the files in the zip.
+execute_before_dh_builddeb:
+	sh debian/ciderpress2-build.sh same release debian/ciderpress2/usr/lib/ciderpress2
+
+# The ICU runtime package carries its soname in its name (libicu74 noble,
+# libicu70 jammy), so resolve it per series and feed control's ${dep:icu}.
+override_dh_gencontrol:
+	ICU=$$(dpkg-query -W -f='$${Package}\n' 'libicu[0-9]*' 2>/dev/null | grep -E '^libicu[0-9]+$$' | sort -V | tail -n1); \
+	test -n "$$ICU" || { echo "no libicu<N> runtime package in the build root" >&2; exit 1; }; \
+	echo "dep:icu=$$ICU" >> debian/ciderpress2.substvars
+	dh_gencontrol

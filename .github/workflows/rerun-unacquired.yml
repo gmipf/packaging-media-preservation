@@ -18,6 +18,7 @@ on:
     workflows:
       - homebrew
       - watch-aaru-releases
+      - watch-ciderpress2
       - watch-consumer-pins
       - watch-dic-releases
       - watch-mpf-rolling

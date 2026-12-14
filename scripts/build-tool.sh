@@ -54,7 +54,8 @@ case "$TOOL" in
   redumper-gui) PKG=redumper-gui;  SPEC=fedora/redumper-gui/redumper-gui.spec;           BR=build-redumper-gui ;;
   dreamdump)    PKG=dreamdump;     SPEC=fedora/dreamdump/dreamdump.spec;                 BR=build-dreamdump ;;
   protectionscan) PKG=protectionscan; SPEC=fedora/protectionscan/protectionscan.spec;    BR=build-protectionscan ;;
-  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan>" >&2; exit 2 ;;
+  ciderpress2)  PKG=ciderpress2;   SPEC=fedora/ciderpress2/ciderpress2.spec;             BR=build-ciderpress2 ;;
+  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan|ciderpress2>" >&2; exit 2 ;;
 esac
 
 ROOT=$(git rev-parse --show-toplevel)

@@ -47,6 +47,7 @@ here is red.
 sudo zypper addrepo https://download.opensuse.org/repositories/home:gmipf:media-preservation/16.0/home:gmipf:media-preservation.repo
 sudo zypper refresh
 sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo zypper install ciderpress2   # x86_64 only
 ```
 
 For Leap 16.1, swap `16.0` for `16.1` in the repo URL. For Tumbleweed, swap it for
@@ -365,6 +366,7 @@ has anything to do with `_service`.
 | aaru             | self-contained .NET (single-file) | 7            | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
 | mpf              | self-contained .NET × 3           | 9            | `mpf` meta + `mpf-check`/`mpf-cli`/`mpf-gui`; caps per subpackage; 5 icons |
 | protectionscan   | self-contained .NET (single-file) | 5            | both arch zips sha256-pinned; manpage from `--help`; selftest scan; no capability, it reads files only |
+| ciderpress2      | self-contained .NET (folder)      | 5            | x86_64 only (no arm64 upstream); zip sha256-pinned; manpage from `cp2 help`; upstream's tests on the source's TestData; no capability, it reads files only |
 | discimagecreator | **source build** (meson)          | 6            | four archives via `#/rename`; helper makefiles; two caps binaries; udev |
 
 > The counts and the pinned build numbers above were **measured** on 2026-07-20

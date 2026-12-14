@@ -48,6 +48,8 @@
 #                   debian/rules (mpf-pins.py check)
 #   protectionscan pins  the helper pins the two Linux zips both specs ship, and
 #                   every lane names that release (protectionscan-pins.py check)
+#   ciderpress2 pins  the helper pins the Linux zip and the formula the macOS
+#                   zip of the release every lane names (ciderpress2-pins.py check)
 #   texts           every package named in each text of its lanes, every lane
 #                   and formula in the README, every workflow in how-it-works
 #                   (texts-check.py offline; the live half runs in check-repo.yml)
@@ -271,6 +273,15 @@ fi
 if have python3; then
     if out=$(python3 scripts/protectionscan-pins.py check 2>&1); then ok "$out"
     else bad "protectionscan pins:"; printf '%s\n' "$out" >&2; fi
+fi
+
+# --- ciderpress2 pins -----------------------------------------------------------
+# The same, for cp2_<cp2ver>_linux-x64_sc.zip in ciderpress2-build.sh, and the
+# osx-x64 zip in the formula, whose sha256 the watcher compares with upstream's
+# every hour (ciderpress2-pins.py current).
+if have python3; then
+    if out=$(python3 scripts/ciderpress2-pins.py check 2>&1); then ok "$out"
+    else bad "ciderpress2 pins:"; printf '%s\n' "$out" >&2; fi
 fi
 
 # --- CHANGELOG.md -------------------------------------------------------------

@@ -129,6 +129,7 @@ outright. That is a property of the container, not a bug in the package — see 
 | `mpf` | three zips from the rolling release (Check, CLI, Avalonia) | all |
 | `dreamdump` | upstream source tarball as the `.orig` (read at build for the manpage and the opcode guard) + the amd64/arm64 release binaries as extras | all |
 | `protectionscan` | upstream source tarball as the `.orig` (LICENSE, README) + the linux-x64/linux-arm64 release zips as extras, both sha256-pinned | all |
+| `ciderpress2` | upstream source tarball as the `.orig` (LICENSE, NOTICE, the TestData of the build's tests) + the linux-x64 release zip as an extra, sha256-pinned | all, **amd64 only** |
 | `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + Debian 13** |
 
 `redumper-gui` needs rustc ≥ 1.92 (eframe/egui), and that floor is not written

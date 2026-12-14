@@ -25,6 +25,7 @@ byte-identical copies from releases of this repository.
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | ✅ ⁴ |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
 | [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
@@ -37,9 +38,14 @@ byte-identical copies from releases of this repository.
 ⁴ a cask with Redumper-GUI's own app; the redumper it runs is inside the app,
 the build `redumper-rgui` pins on Linux.
 
+⁵ x86_64 only: CiderPress II publishes no arm64 build for Linux. The package
+holds the command-line program `cp2`; the GUI is Windows-only.
+
+⁶ upstream's Intel build; on Apple silicon it runs under Rosetta 2.
+
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
 (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
-and `mpf-check` come with bash completion. It is generated from each tool's
+`mpf-check`, `protectionscan` and `cp2` come with bash completion. It is generated from each tool's
 source at the packaged version, so it also offers what the help text leaves
 out, such as redumper's `drive::test`, and the system and media-type codes MPF
 knows.
@@ -61,6 +67,7 @@ Which package reached which distribution when: [CHANGELOG.md](CHANGELOG.md).
 sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
 sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo dnf install ciderpress2      # x86_64 only
 ```
 
 ### openSUSE Leap 16.0, Leap 16.1 and Tumbleweed
@@ -69,7 +76,8 @@ sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump
 REPO=https://download.opensuse.org/repositories/home:gmipf:media-preservation
 sudo zypper addrepo "$REPO/16.0/home:gmipf:media-preservation.repo"
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump
+sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo zypper install ciderpress2   # x86_64 only
 ```
 
 For Leap 16.1, replace `16.0` with `16.1`. For Tumbleweed, replace it with
@@ -92,6 +100,7 @@ echo "deb [signed-by=/usr/share/keyrings/media-preservation.gpg] $REPO/ /" \
 
 sudo apt update
 sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionscan
+sudo apt install ciderpress2      # amd64 only
 ```
 
 On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too.
@@ -105,6 +114,7 @@ brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimag
 brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
 brew install gmipf/media-preservation/protectionscan
+brew install gmipf/media-preservation/ciderpress2
 brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
 ```

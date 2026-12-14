@@ -83,6 +83,8 @@ COMPLETIONS = [
          ref="%{mpfsnap}", ref_pick=r"[0-9]{14}\.([0-9a-f]{8,40})"),
     dict(pkg="protectionscan", cmd="protectionscan", gen="protectionscan", host="github",
          repo="SabreTools/BinaryObjectScanner", ref="%{psver}"),
+    dict(pkg="ciderpress2", cmd="cp2", gen="ciderpress2", host="github",
+         repo="fadden/CiderPress2", ref="v%{cp2ver}"),
 ]
 PACKAGES = list(dict.fromkeys(c["pkg"] for c in COMPLETIONS))
 

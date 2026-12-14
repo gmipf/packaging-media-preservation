@@ -258,6 +258,24 @@ packages:
         - bash -c "spectool -g protectionscan.spec 1>&2"
         - bash -c "ls -1 protectionscan-*.tar.gz | head -1"
 
+  # ciderpress2: repackage of upstream's self-contained linux-x64 release zip
+  # (Source1, sha256-pinned in ciderpress2-build.sh). Source0 is CiderPress II's
+  # SOURCE archive, for LICENSE, NOTICE and the TestData of %check, which the zip
+  # lacks; it is the primary archive, saved as ciderpress2-<v>.tar.gz. Source2/3
+  # are local, flat. Matched by FORM: the zip is `cp2_`, the glob cannot pick it.
+  ciderpress2:
+    paths:
+      - fedora/ciderpress2/
+    specfile_path: ciderpress2.spec
+    upstream_project_url: https://github.com/fadden/CiderPress2
+    actions:
+      # Mandatory -- see the mpf block.
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' ciderpress2.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g ciderpress2.spec 1>&2"
+        - bash -c "ls -1 ciderpress2-*.tar.gz | head -1"
+
 jobs:
   # Per-package commit jobs, each pinned to its OWN trigger branch
   # (build-<tool>). Two mechanisms together keep `dnf` clients from ever
@@ -490,3 +508,16 @@ jobs:
       - epel-all-x86_64
       - fedora-all-aarch64
       - epel-all-aarch64
+
+  # ciderpress2: x86_64 only, as upstream builds it (no linux-arm64 zip; the
+  # spec says ExclusiveArch: x86_64). EL8 included: the program needs glibc 2.17.
+  - job: copr_build
+    trigger: commit
+    branch: ^build-ciderpress2$
+    packages: [ciderpress2]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-all-x86_64

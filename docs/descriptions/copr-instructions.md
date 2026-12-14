@@ -3,6 +3,7 @@
 ```sh
 sudo dnf copr enable gmipf/media-preservation
 sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo dnf install ciderpress2    # x86_64 only
 ```
 
 **On Enterprise Linux (RHEL, CentOS Stream, AlmaLinux, Rocky, Oracle Linux 8/9/10), enable EPEL first:**
@@ -23,7 +24,9 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `protectionscan` runs ProtectionScan, the copy-protection scanner of BinaryObjectScanner (the library MPF uses for it), on files and folders; it also writes its findings to `protection-<date>_<time>.txt` in the current directory. On Enterprise Linux 8 it scans only with `-na` (`--no-archives`): the library it opens compressed archives with needs glibc 2.34, and a protection inside such an archive would go unreported without an error.
 
-`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump` and `protectionscan` are CLI-only.
+`ciderpress2` installs `cp2`, the command-line program of CiderPress II, for the disk images and file archives of vintage Apple computers (Apple II, early Macintosh): it lists, adds, extracts and converts files in them and creates new images. x86_64 only: CiderPress II publishes no arm64 build for Linux. Its desktop GUI is written for Windows and is not packaged.
+
+`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan` and `ciderpress2` are CLI-only.
 
 ## Drive access
 
@@ -49,6 +52,7 @@ A headless floppy dump needs root: the floppy node stays `root:disk`, and the `d
 - Redumper-GUI — https://github.com/Deterous/Redumper-GUI
 - dreamdump — https://codeberg.org/MoriGM/dreamdump
 - ProtectionScan — https://github.com/SabreTools/BinaryObjectScanner
+- CiderPress II — https://github.com/fadden/CiderPress2
 
 ## Packaging recipes
 

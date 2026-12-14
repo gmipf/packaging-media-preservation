@@ -22,11 +22,13 @@ on:
     paths:
       - 'Formula/**'
       - 'Casks/**'
+      - 'audit_exceptions/**'
       - '.github/workflows/homebrew.yml'
   pull_request:
     paths:
       - 'Formula/**'
       - 'Casks/**'
+      - 'audit_exceptions/**'
       - '.github/workflows/homebrew.yml'
   # The watchers (redumper, DIC, MPF, consumer pins, Aaru, Redumper GUI) call
   # this after they bumped a formula or cask: their push, made with the workflow
@@ -125,8 +127,15 @@ jobs:
                       otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" && !n++ { print $2 }'
                     done | sort -V | tail -n 1)
                 dep=$(brew info --json=v2 "$name" | jq -r '.formulae[0].requirements[] | select(.name == "macos") | .version // empty')
-                echo "its programs need macOS ${minos:-?}; the formula declares ${dep:-nothing}"
-                [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
+                # A floor at or below the oldest macOS Homebrew supports is no
+                # floor: brew style wants a bare `depends_on :macos` for it
+                # (OSDependsOn, "redundant minimum macOS version"), and so does
+                # this check. ciderpress2's programs say 10.15.
+                oldest=$(brew ruby -e 'puts MacOSVersion::SYMBOLS.values.map { |v| MacOSVersion.new(v) }.min' | tail -n 1)
+                want=${minos%%.*}
+                [ -n "$minos" ] && [ -n "$oldest" ] && [ "$want" -le "${oldest%%.*}" ] && want=
+                echo "its programs need macOS ${minos:-?}; the formula declares ${dep:-nothing} (oldest supported: ${oldest:-?})"
+                [ -n "$minos" ] && [ -n "$oldest" ] && [ "$want" = "$dep" ] \
                   || { echo "::error::depends_on macos does not match the programs of $name"; exit 1; }
                 ;;
             esac
