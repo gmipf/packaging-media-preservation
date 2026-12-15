@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Disc Xplorer
+GenericName=Disc Image Browser
+Comment=Browse, extract, and analyze disc images
+Exec=disc-xplorer %f
+Terminal=false
+Type=Application
+Icon=disc-xplorer
+Categories=Utility;
+MimeType=application/x-cd-image;
+Keywords=disc;image;iso;cue;bin;chd;extract;dump;redumper;preservation;

@@ -1,0 +1,12 @@
+# rpmlintrc for the media-preservation redumper-dx package (personal OBS home:
+# project). redumper-dx ships a permissions.d profile that grants cap_sys_rawio
+# to /usr/bin/redumper-dx so vendor SCSI passthrough (Plextor read method D8,
+# Kreon commands, ...) works without sudo — the same capability the rolling
+# redumper package carries, and the same one the Fedora/COPR (%caps) and
+# Debian/Ubuntu (postinst setcap) lanes ship for this pinned build.
+#
+# openSUSE's rpmlint flags any non-whitelisted permissions.d profile with
+# `permissions-file-unauthorized` (Badness 10). That code is a BlockedFilter in
+# opensuse.toml: it cannot be silenced with addFilter. For this personal repo
+# the capability is intentional and packager-reviewed, so drop its badness to 0.
+setBadness("permissions-file-unauthorized", 0)

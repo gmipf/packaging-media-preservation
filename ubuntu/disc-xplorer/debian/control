@@ -1,0 +1,62 @@
+Source: disc-xplorer
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# A real source build (Rust, Tauri), like redumper-gui and ps3dec: the crates and
+# the built frontend (dist/) travel in the orig tarball
+# (scripts/rust-vendor-tarball.sh) and the build runs offline.
+#
+# The cargo/rustc numbers are the DERIVED floor, written by scripts/msrv-sync.sh:
+# the lowest rustc among the targets this package ships to
+# (scripts/rust-targets.tsv). Ubuntu 22.04 and 24.04 carry rustc 1.75 under the
+# plain name and a versioned rustc-1.91/cargo-1.91, which the alternatives name;
+# debian/rules puts that one first on PATH. Debian 12 (1.63) has nothing that
+# reaches the floor.
+#
+# g++ and cmake: libflac-sys builds the bundled libFLAC with CMake, and FLAC's
+# project() names no LANGUAGES, so CMake also looks for a C++ compiler.
+# imagemagick renders the four hicolor sizes upstream does not ship.
+# redumper-dx: debian/rules checks that the dumper link resolves.
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.91) | cargo-1.91,
+               rustc (>= 1.91) | rustc-1.91,
+               gcc,
+               g++,
+               cmake,
+               pkg-config,
+               libwebkit2gtk-4.1-dev,
+               libjavascriptcoregtk-4.1-dev,
+               libsoup-3.0-dev,
+               libgtk-3-dev,
+               desktop-file-utils,
+               imagemagick,
+               redumper-dx
+Standards-Version: 4.6.2
+Homepage: https://github.com/whatever-industries/disc-xplorer
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: disc-xplorer
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         redumper-dx,
+         hicolor-icon-theme
+# The dump logs go into a 7z archive when 7zz, 7z or 7za is on PATH; without one
+# the app writes a ZIP instead.
+Recommends: 7zip | p7zip-full
+Description: browse, extract and analyze disc images, and dump discs
+ Disc Xplorer browses disc images and physical discs without mounting them:
+ ISO 9660, UDF, HFS, FAT and FATX, the console filesystems of GameCube, Wii,
+ Wii U, Xbox, 3DO, PC Engine and CD-i, and archives inside them. It extracts
+ files, plays and exports audio tracks, shows sectors in hex, converts
+ between image formats (CSO, ZSO, GCZ, WBFS, WUX, CHD to CUE/BIN, ECM) and
+ merges or splits CUE/BIN tracks.
+ .
+ It also dumps physical discs with redumper and shows the dump's progress,
+ error counters and logs. Upstream bundles one redumper build; this package
+ depends on redumper-dx, which carries exactly that build, and runs it. The
+ rolling redumper package can be installed next to it.
+ .
+ The app does not update itself; updates come through the package manager.

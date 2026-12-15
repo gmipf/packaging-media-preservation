@@ -1,0 +1,67 @@
+.TH DISC-XPLORER 1 "2026-12-16" "disc-xplorer 2.1.17" "User Commands"
+.SH NAME
+disc-xplorer \- browse, extract and analyze disc images, and dump discs
+.SH SYNOPSIS
+.B disc-xplorer
+.RI [ image ]
+.SH DESCRIPTION
+.B disc-xplorer
+is a desktop application that browses disc images and physical discs
+without mounting them. It extracts files and folders, plays and exports
+audio tracks, shows sectors in hex, compares images, converts between
+image formats and merges or splits CUE/BIN tracks. It reads ISO 9660,
+UDF, HFS, FAT, FATX and several console filesystems.
+.PP
+It also dumps physical discs with
+.BR redumper (1)
+and shows the dump's progress, error counters and logs.
+.PP
+Everything is done in the window. The only argument is an optional
+.IR image ,
+which is opened at start. Only one window runs at a time: started again
+with an
+.IR image ,
+the program hands it to the window that is already open.
+.SH DUMPER VERSION
+Upstream bundles one redumper build with the app. This package depends on
+.BR redumper-dx ,
+which carries exactly that build, and the app runs it as its bundled
+redumper. The rolling
+.B redumper
+package can be installed next to it; the two do not conflict. In the
+settings, the app can also be pointed at another redumper binary.
+.SH DRIVE ACCESS
+No root and no group membership are needed at a local desktop seat:
+.BR systemd\-logind (8)
+puts a
+.B uaccess
+ACL on the optical device node for the logged-in user, and the dumper
+binary carries the
+.B cap_sys_rawio
+file capability for vendor SCSI passthrough. Headless, SSH and cron
+sessions have no seat and therefore no ACL; they need the
+.B cdrom
+group or root.
+.SH UPDATES
+The app does not update itself; updates come through the package manager.
+.SH FILES
+.TP
+.I redumper
+Inside the program's private directory: a symlink to
+.IR /usr/bin/redumper-dx ,
+the dumper the app runs.
+.TP
+.I ~/.local/share/com.jaguar.optical\-disc\-explorer/
+The app's settings, which it keeps in the web view's local storage, and the
+web view's caches. Created at the first start.
+.SH SEE ALSO
+.BR redumper (1)
+.SH NOTES
+This manpage is written by the packager; upstream ships none. The version
+in the header is the release this text was written against, not the
+version you have installed. If your installed
+.B disc-xplorer
+is newer, this page may be behind.
+.SH AUTHOR
+Disc Xplorer is written by whatever-industries
+.RB ( https://github.com/whatever-industries/disc-xplorer ).

@@ -1,0 +1,35 @@
+Description: Do not update itself; the package manager does
+ Upstream's builds update themselves: at every start the app asks GitHub for
+ latest.json, and on a newer release it offers to download and install it
+ over itself. In a distribution package that would replace files the package
+ manager owns, or fail for lack of permission. The updater cannot be switched
+ off by a build option, so this patch leaves the plugin unregistered and drops
+ its permission. The crate stays in Cargo.lock, so the build still runs
+ --locked. The update check at start then fails, and the frontend only logs
+ that to the console (App.tsx catches it): no request goes out and no update
+ offer appears.
+Author: gmipf <gmipf64@gmail.com>
+Forwarded: not-needed
+
+diff -ru a/src-tauri/capabilities/default.json b/src-tauri/capabilities/default.json
+--- a/src-tauri/capabilities/default.json
++++ b/src-tauri/capabilities/default.json
+@@ -8,7 +8,6 @@
+     "core:window:allow-show",
+     "core:window:allow-set-theme",
+     "opener:default",
+-    "updater:default",
+     "dialog:default",
+     "dialog:allow-open",
+     "dialog:allow-save"
+diff -ru a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -10462,7 +10462,6 @@
+         .plugin(tauri_plugin_opener::init())
+         .plugin(tauri_plugin_dialog::init())
+         .plugin(tauri_plugin_shell::init())
+-        .plugin(tauri_plugin_updater::Builder::new().build())
+         .manage(skeleton::SkeletonState::default())
+         .manage(entry_tools::HashJobs::default())
+         .manage(MountedImages(Mutex::new(Vec::new())))

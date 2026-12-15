@@ -4,6 +4,7 @@
 sudo dnf copr enable gmipf/media-preservation
 sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2    # x86_64 only
+sudo dnf install disc-xplorer   # Fedora and EL 10 only
 ```
 
 **On Enterprise Linux (RHEL, CentOS Stream, AlmaLinux, Rocky, Oracle Linux 8/9/10), enable EPEL first:**
@@ -30,11 +31,13 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `greaseweazle` installs `gw`, the host tool of the Greaseweazle USB adapter: it reads floppy disks into flux images (SCP, HFE, KryoFlux) or sector images (IMG, ADF, D64, IMD and many more), writes them back, and converts between image formats without an adapter attached. Its udev rule, upstream's, gives the user at the local seat access to a connected adapter, so `gw` needs no group such as `dialout`. Teledisk images with advanced compression cannot be read: that decompressor is not freely licensed and is left out, as in Debian's own package.
 
+`disc-xplorer` is Disc Xplorer, a desktop app (the **Disc Xplorer** entry in the menu): it browses disc images and physical discs without mounting them, extracts files, converts between image formats, and dumps discs with redumper. It runs `redumper-dx`, the redumper build upstream bundles with it, which comes along as a dependency. It does not update itself; updates come through dnf. Fedora and EL 10 only: Enterprise Linux 8 and 9 lack the WebKitGTK and libsoup versions it needs. Built from source.
+
 `aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2`, `ps3dec` and `greaseweazle` are CLI-only.
 
 ## Drive access
 
-`cap_sys_rawio` is preset on the dumping tools (`redumper`, `redumper-rgui`, `redumper-mpf`, `aaru`, `aaru5`, DiscImageCreator; `dreamdump` needs none) so vendor SCSI passthrough commands (Plextor `0xD8`, etc.) work without `sudo` — and deliberately **not** on the GUIs or the MPF frontends, which drive those tools rather than a drive: a process holding file capabilities is non-dumpable, so the desktop portal refuses to authorise it and every file dialog it opens breaks.
+`cap_sys_rawio` is preset on the dumping tools (`redumper`, `redumper-rgui`, `redumper-mpf`, `redumper-dx`, `aaru`, `aaru5`, DiscImageCreator; `dreamdump` needs none) so vendor SCSI passthrough commands (Plextor `0xD8`, etc.) work without `sudo` — and deliberately **not** on the GUIs or the MPF frontends, which drive those tools rather than a drive: a process holding file capabilities is non-dumpable, so the desktop portal refuses to authorise it and every file dialog it opens breaks.
 
 Logged in at a local desktop seat you need **no group membership and no root** to read the drives either: systemd-logind grants a `uaccess` ACL to the device node automatically — for optical drives (`/dev/sr*`) via systemd's own rule, and for USB or legacy floppy drives via a udev rule these packages ship.
 
@@ -59,6 +62,7 @@ A headless floppy dump needs root: the floppy node stays `root:disk`, and the `d
 - CiderPress II — https://github.com/fadden/CiderPress2
 - ps3dec — https://github.com/Redrrx/ps3dec
 - Greaseweazle — https://github.com/keirf/greaseweazle
+- Disc Xplorer — https://github.com/whatever-industries/disc-xplorer
 
 ## Packaging recipes
 

@@ -28,7 +28,8 @@ byte-identical copies from releases of this repository.
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
 | [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | ✅ |
 | [Greaseweazle](https://github.com/keirf/greaseweazle) (`greaseweazle`) | reads and writes floppy disks at the flux level with a Greaseweazle USB adapter (`gw`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
+| [Disc Xplorer](https://github.com/whatever-industries/disc-xplorer) (`disc-xplorer`) | browses, extracts and converts disc images, and dumps discs with redumper | ✅ ⁷ | ✅ | ✅ | 13 | — |
+| `redumper-mpf`, `redumper-rgui`, `redumper-dx` | redumper builds pinned for MPF, Redumper-GUI and Disc Xplorer | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; on macOS DiscImageCreator does not reach floppy drives.
 
@@ -45,13 +46,16 @@ holds the command-line program `cp2`; the GUI is Windows-only.
 
 ⁶ upstream's Intel build; on Apple silicon it runs under Rosetta 2.
 
-On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
-(with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
-`mpf-check`, `protectionscan`, `cp2`, `ps3dec` and `gw` come with bash
-completion. It is generated from each tool's source at the packaged version,
-so it also offers what the help text leaves out, such as redumper's
-`drive::test`, the system and media-type codes MPF knows, and the disk formats
-Greaseweazle carries.
+⁷ Fedora and Enterprise Linux 10: Enterprise Linux 8 and 9 lack the WebKitGTK
+and libsoup versions it needs.
+
+On Linux, redumper, `redumper-mpf`, `redumper-rgui`, `redumper-dx`, dreamdump,
+DiscImageCreator (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and
+`aaru5`), `mpf-cli`, `mpf-check`, `protectionscan`, `cp2`, `ps3dec` and `gw`
+come with bash completion. It is generated from each tool's source at the
+packaged version, so it also offers what the help text leaves out, such as
+redumper's `drive::test`, the system and media-type codes MPF knows, and the
+disk formats Greaseweazle carries.
 
 Watchers check every upstream several times a day, and new upstream versions
 are packaged for all lanes automatically (`aaru5` is bumped by hand on
@@ -71,6 +75,7 @@ sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
 sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2      # x86_64 only
+sudo dnf install disc-xplorer     # Fedora and EL 10 only
 ```
 
 ### openSUSE Leap 16.0, Leap 16.1 and Tumbleweed
@@ -79,7 +84,7 @@ sudo dnf install ciderpress2      # x86_64 only
 REPO=https://download.opensuse.org/repositories/home:gmipf:media-preservation
 sudo zypper addrepo "$REPO/16.0/home:gmipf:media-preservation.repo"
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
+sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -106,9 +111,9 @@ sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionsc
 sudo apt install ciderpress2      # amd64 only
 ```
 
-On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too. `ps3dec` is
-available on every Ubuntu release above and on Debian 13; Debian 12's Rust is
-too old to build it.
+On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too. `ps3dec` and
+`disc-xplorer` are available on every Ubuntu release above and on Debian 13;
+Debian 12's Rust is too old to build them.
 
 ### macOS (Homebrew, Apple Silicon and Intel)
 

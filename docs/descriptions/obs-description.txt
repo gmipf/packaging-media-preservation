@@ -1,6 +1,6 @@
-Optical-disc preservation tools for openSUSE Leap 16.0, Leap 16.1 and Tumbleweed, for Ubuntu 26.04, 24.04 and 22.04, and for Debian 13 and Debian 12, on x86_64 and aarch64: redumper, DiscImageCreator (DIC + EccEdc + DVDAuth + unscrambler), Aaru (v6 plus the version-pinned stable aaru5), MPF (mpf-check + mpf-cli + mpf-gui), Redumper-GUI, dreamdump (Sega Dreamcast GD-ROMs; one of the four programs MPF starts itself, at the release MPF bundles), protectionscan (ProtectionScan, the copy-protection scanner of BinaryObjectScanner), ciderpress2 (CiderPress II's command-line program cp2, for the disk images and file archives of vintage Apple computers; x86_64 only, as CiderPress II publishes no arm64 build for Linux), ps3dec (decrypts PlayStation 3 disc images with the disc's key; not on Debian 12), and greaseweazle (gw, reads and writes floppy disks at the flux level with a Greaseweazle USB adapter).
+Optical-disc preservation tools for openSUSE Leap 16.0, Leap 16.1 and Tumbleweed, for Ubuntu 26.04, 24.04 and 22.04, and for Debian 13 and Debian 12, on x86_64 and aarch64: redumper, DiscImageCreator (DIC + EccEdc + DVDAuth + unscrambler), Aaru (v6 plus the version-pinned stable aaru5), MPF (mpf-check + mpf-cli + mpf-gui), Redumper-GUI, dreamdump (Sega Dreamcast GD-ROMs; one of the four programs MPF starts itself, at the release MPF bundles), protectionscan (ProtectionScan, the copy-protection scanner of BinaryObjectScanner), ciderpress2 (CiderPress II's command-line program cp2, for the disk images and file archives of vintage Apple computers; x86_64 only, as CiderPress II publishes no arm64 build for Linux), ps3dec (decrypts PlayStation 3 disc images with the disc's key; not on Debian 12), greaseweazle (gw, reads and writes floppy disks at the flux level with a Greaseweazle USB adapter), and disc-xplorer (Disc Xplorer: browses, extracts and converts disc images and dumps discs with redumper; not on Debian 12).
 
-Two of the packages are version pins, not alternatives: redumper-mpf is the build MPF bundles, redumper-rgui the one Redumper-GUI bundles. Install them only if you use that frontend; the rolling redumper is the one you want otherwise. They have fixed names and a moving version and upgrade in place.
+Three of the packages are version pins, not alternatives: redumper-mpf is the build MPF bundles, redumper-rgui the one Redumper-GUI bundles, redumper-dx the one Disc Xplorer bundles. Install them only if you use that frontend; the rolling redumper is the one you want otherwise. They have fixed names and a moving version and upgrade in place.
 
 Drive access
 
@@ -12,7 +12,7 @@ Two independent mechanisms carry that:
 
 - systemd-logind grants a uaccess ACL on the device node to whoever holds the active local seat — for optical drives (/dev/sr*) via systemd's own rule, and for USB or legacy floppy drives via a udev rule these packages ship. It appears the moment the package is installed; the drive does not need to be re-plugged.
 
-The capability sits on the dumping tools only (redumper, redumper-rgui, redumper-mpf, aaru, aaru5, DiscImageCreator) and deliberately not on any GUI or on the MPF frontends, which drive those tools rather than a drive: a process holding file capabilities is non-dumpable, so the desktop portal refuses to authorise it and every file dialog it opens dies. dreamdump gets none because it needs none: it sends only INQUIRY, SET CD SPEED and READ CD, which the kernel allows anyone who can open the drive.
+The capability sits on the dumping tools only (redumper, redumper-rgui, redumper-mpf, redumper-dx, aaru, aaru5, DiscImageCreator) and deliberately not on any GUI or on the MPF frontends, which drive those tools rather than a drive: a process holding file capabilities is non-dumpable, so the desktop portal refuses to authorise it and every file dialog it opens dies. dreamdump gets none because it needs none: it sends only INQUIRY, SET CD SPEED and READ CD, which the kernel allows anyone who can open the drive.
 
 Only headless / SSH / cron sessions, which have no seat, need more. For optical drives, add yourself to the cdrom group. A headless floppy dump needs root: the floppy node stays root:disk, and the disk group would expose every block device on the system, so it is not a safe substitute.
 
@@ -41,3 +41,4 @@ Upstream:
 - CiderPress II: https://github.com/fadden/CiderPress2
 - ps3dec: https://github.com/Redrrx/ps3dec
 - Greaseweazle: https://github.com/keirf/greaseweazle
+- Disc Xplorer: https://github.com/whatever-industries/disc-xplorer

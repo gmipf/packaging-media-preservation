@@ -24,6 +24,16 @@ Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
 lines are indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-16
+
+- Added `disc-xplorer` and `redumper-dx` on Fedora, EPEL, openSUSE, Debian and
+  Ubuntu. Disc Xplorer browses, extracts and converts disc images and dumps
+  discs with redumper; built from source, x86_64 and aarch64, without its
+  self-updater. `redumper-dx` is the redumper build upstream bundles with it,
+  and the package runs that one. `disc-xplorer` is on EPEL 10 only, as EPEL 8
+  and 9 lack the WebKitGTK and libsoup versions it needs, and not on Debian 12,
+  whose Rust is too old to build it; `redumper-dx` is everywhere.
+
 ## 2026-12-15
 
 - Added `greaseweazle` on macOS. `gw` is built from the same tarball as the

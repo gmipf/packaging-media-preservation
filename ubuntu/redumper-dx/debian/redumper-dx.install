@@ -1,0 +1,2 @@
+bin/redumper-dx usr/bin/
+debian/completions/redumper-dx usr/share/bash-completion/completions/

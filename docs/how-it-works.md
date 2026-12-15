@@ -54,11 +54,19 @@ Back to the [README](../README.md). Drive permissions have their own page:
   upstream's Teledisk decompressor for advanced compression, which is not
   freely licensed. Each build converts IBM PC, Amiga and Commodore 64 test
   images to flux and back and compares them byte for byte; on macOS too.
-- **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
-  the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
-  (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
-  `publish-nix.sh` and upgrades in place; `redumper-rgui` moves with the
-  Redumper-GUI release. Install one only if you use that frontend — the rolling
+- **Disc Xplorer** (`disc-xplorer`) is built from source (vendored crates) at
+  release tags, like Redumper-GUI. It is a Tauri app: its window shows a web
+  frontend, which the source tarball carries already built, because building
+  it takes npm and a newer Node than most build roots have, and no network. A
+  patch takes out the self-updater, so updates come through the package
+  manager only. Upstream bundles a redumper build; the package runs
+  `redumper-dx` in its place.
+- **`redumper-mpf` / `redumper-rgui` / `redumper-dx`** are fixed-name pins with
+  a moving version: the redumper build that MPF (`redumper-mpf`), Redumper-GUI
+  (`redumper-rgui`) and Disc Xplorer (`redumper-dx`) bundle. `redumper-mpf` is
+  auto-tracked hourly from MPF's `publish-nix.sh` and upgrades in place;
+  `redumper-rgui` moves with the Redumper-GUI release, `redumper-dx` with the
+  Disc Xplorer release. Install one only if you use that frontend — the rolling
   `redumper` is what you want otherwise. They coexist, each installing as
   `/usr/bin/<name>`.
 
@@ -108,8 +116,8 @@ upstream arch archives as separate `Source:` lines and pick the matching one in
 on every arch chroot, so an arch-conditional `Source:` would bake a single arch's
 binary into the SRPM and the aarch64 build would ship the x86 one. Both URLs share
 the same version macro, so a watcher bump carries them in lockstep. The
-source-built tools (DiscImageCreator, Redumper-GUI, ps3dec, Greaseweazle)
-simply compile per arch.
+source-built tools (DiscImageCreator, Redumper-GUI, ps3dec, Greaseweazle,
+Disc Xplorer) simply compile per arch.
 `epel-all` auto-tracks every active EPEL major
 (8/9/10 today, 11+ automatically), and the EPEL builds run on the CentOS
 Stream N + EPEL buildroot, so one `.elN` package covers RHEL, CentOS Stream,
@@ -376,6 +384,17 @@ build with the versioned `rustc-1.91`/`cargo-1.91`: `debian/control` names them
 as alternatives (`cargo (>= 1.91) | cargo-1.91`), and `debian/rules` puts
 `/usr/lib/rust-1.91/bin` first on `PATH` when it is installed, which
 `scripts/msrv-sync.sh` checks. Left out: Debian 12 (1.63).
+
+**Disc Xplorer** declares no minimum rustc. Its floor is 1.91, set by Ubuntu
+22.04 and 24.04, which build it with the versioned `rustc-1.91`/`cargo-1.91`
+like ps3dec. Left out: Debian 12 (1.63), and Enterprise Linux 8 and 9, which
+have neither WebKitGTK 4.1 nor libsoup 3, not even with EPEL and CRB
+(PowerTools on 8), measured on AlmaLinux 8 and 9. Its source tarball keeps
+every crate in a `<name>-<version>` directory. Without that,
+cargo-vendor-filterer, which leaves out what no Linux build needs, replaced
+crates the build needs with empty stubs wherever two versions of a crate were
+vendored and the build uses only the older one. `scripts/rust-vendor-tarball.sh`
+fails when a crate on the build's dependency graph is a stub, for every tool.
 
 **Enterprise Linux needs EPEL** at install time: `aaru` and `mpf-gui` need
 `libunwind`, and enterprise Linux ships it in EPEL, not in BaseOS/AppStream.

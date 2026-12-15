@@ -22,8 +22,9 @@ floppy drives via a udev rule these packages ship. It appears the moment the
 package is installed; the drive does not need to be re-plugged.
 
 The capability sits on the **dumping tools** — `redumper`, `redumper-rgui`,
-`redumper-mpf`, `aaru`, `aaru5` and DiscImageCreator — and deliberately **not** on
-any GUI (`mpf-gui`, `redumper-gui`) or on the MPF frontends, which orchestrate
+`redumper-mpf`, `redumper-dx`, `aaru`, `aaru5` and DiscImageCreator — and
+deliberately **not** on any GUI (`mpf-gui`, `redumper-gui`, `disc-xplorer`) or on
+the MPF frontends, which orchestrate
 those tools rather than talk to a drive. A process holding file capabilities is
 non-dumpable, and the desktop portal service then refuses to authorise it: giving
 a GUI `cap_sys_rawio` breaks every file dialog it opens.

@@ -1,0 +1,30 @@
+#!/usr/bin/make -f
+#
+# redumper-dx — repackage of upstream's statically-linked linux binary at the
+# build Disc Xplorer bundles, installed as /usr/bin/redumper-dx. No manpage on
+# purpose: the rolling redumper package ships redumper(1). Same shape as
+# ubuntu/redumper-rgui/debian/rules, which explains each step.
+
+%:
+	dh $@
+
+# The rename lives in the OVERRIDE, not in an execute_before_dh_auto_build hook:
+# an empty override REPLACES the step and the hook never fires (measured on
+# redumper-rgui). On arm64 the .orig tarball still carries the x86-64 binary, so
+# the arm64 zip (a Debtransform-Files extra) is unpacked and its binary installed
+# instead.
+override_dh_auto_build:
+ifeq ($(DEB_HOST_ARCH),arm64)
+	unzip -o redumper-b*-linux-arm64.zip
+	install -m 0755 redumper-b*-linux-arm64/bin/redumper bin/redumper-dx
+else
+	test ! -e bin/redumper || mv bin/redumper bin/redumper-dx
+endif
+
+override_dh_auto_test:
+
+# The upstream release binary is shipped as-is: stripping or dwz would make the
+# packaged binary differ from the published release.
+override_dh_strip:
+
+override_dh_dwz:

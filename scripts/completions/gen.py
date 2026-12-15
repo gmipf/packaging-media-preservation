@@ -65,6 +65,8 @@ COMPLETIONS = [
          repo="superg/redumper", ref="b%{rdbuild}"),
     dict(pkg="redumper-rgui", cmd="redumper-rgui", gen="redumper", host="github",
          repo="superg/redumper", ref="b%{rdbuild}"),
+    dict(pkg="redumper-dx", cmd="redumper-dx", gen="redumper", host="github",
+         repo="superg/redumper", ref="b%{rdbuild}"),
     dict(pkg="dreamdump", cmd="dreamdump", gen="dreamdump", host="codeberg",
          repo="MoriGM/dreamdump", ref="%{ddver}"),
     dict(pkg="discimagecreator", cmd="discimagecreator", aliases=["dic", "DiscImageCreator.out"],

@@ -1,0 +1,40 @@
+Source: redumper-dx
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# unzip: not for debian/rules -- for debtransform. Upstream ships the linux-x64
+# release as a .zip, and OBS turns it into the .orig tarball inside the BUILD ROOT,
+# where the only tools present are the ones named here.
+Build-Depends: debhelper-compat (= 13),
+               unzip
+Standards-Version: 4.6.2
+Homepage: https://github.com/superg/redumper
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: redumper-dx
+# arm64: the orig tarball (Debtransform-Tar) carries the linux-x64 binary;
+# debian/rules swaps in the linux-arm64 build (a Debtransform-Files extra) on an
+# arm64 build.
+Architecture: amd64 arm64
+# No ${shlibs:Depends}: the upstream binary is fully statically
+# linked (dh_shlibdeps finds no shared-library dependencies at all).
+Depends: ${misc:Depends}, libcap2-bin
+# No build number in the text below: the version carries it, and the watcher
+# moves only the version. A literal here would go stale on the first bump.
+Description: redumper build pinned by disc-xplorer
+ redumper is a low-level byte-perfect disc dumper for CD, DVD, HD-DVD and
+ Blu-ray, used by the Redump and No-Intro preservation projects.
+ .
+ This package ships the upstream build Disc Xplorer bundles, as
+ /usr/bin/redumper-dx; the package version is the build number.
+ disc-xplorer depends on it and runs it.
+ .
+ It installs alongside the rolling redumper package without conflicting. For
+ interactive use prefer that one -- it tracks upstream and carries the
+ redumper(1) manpage. This is a compatibility build, not a replacement.
+ .
+ On install the binary is given the cap_sys_rawio file capability so vendor
+ SCSI passthrough commands work without sudo; drive node access still requires
+ a local desktop seat (uaccess) or membership of the cdrom group.

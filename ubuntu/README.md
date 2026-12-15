@@ -41,7 +41,8 @@ LBA with `error: SYSTEM (Operation not permitted)`. The capability is the only
 difference between the two runs.
 
 The capability lands on the **dumping tools** only (`redumper`, `redumper-rgui`,
-`redumper-mpf`, `aaru`, `aaru5`, DiscImageCreator; `dreamdump` needs none). The GUIs
+`redumper-mpf`, `redumper-dx`, `aaru`, `aaru5`, DiscImageCreator; `dreamdump`
+needs none). The GUIs
 and the MPF frontends deliberately get none — a process with file capabilities is non-dumpable, so the
 desktop portal will not authorise it and its file dialogs stop working.
 
@@ -122,7 +123,7 @@ outright. That is a property of the container, not a bug in the package — see 
 
 | Tool | Upstream inputs | Targets |
 |---|---|---|
-| `redumper`, `redumper-rgui`, `redumper-mpf` | release zip + `LICENSE` + `README.md` | all |
+| `redumper`, `redumper-rgui`, `redumper-mpf`, `redumper-dx` | release zip + `LICENSE` + `README.md` | all |
 | `aaru5` | one release tarball | all |
 | `aaru` | binary tarball + source tarball (icons, `.desktop`, MIME xml) | all |
 | `discimagecreator` | DIC + EccEdc + DVDAuth + unscrambler, built from source | all |
@@ -133,6 +134,7 @@ outright. That is a property of the container, not a bug in the package — see 
 | `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + Debian 13** |
 | `greaseweazle` | vendored source tarball (greaseweazle without its non-free Teledisk decompressor, plus the sdists of bitarray, crcmod and pyserial, built into a private directory); the version carries `+vendored`, which sorts above Debian's own `+dfsg` | all |
 | `ps3dec` | vendored source tarball, like `redumper-gui`; Ubuntu 22.04/24.04 build with the versioned `rustc-1.91`/`cargo-1.91` | all but **Debian 12** |
+| `disc-xplorer` | vendored source tarball with the web frontend already built (no build root has npm's network or a new enough Node); Ubuntu 22.04/24.04 build with the versioned `rustc-1.91`/`cargo-1.91`, like `ps3dec` | all but **Debian 12** |
 
 `redumper-gui` needs rustc ≥ 1.92 (eframe/egui), and that floor is not written
 here: it is derived from the rows of `scripts/rust-targets.tsv` where the

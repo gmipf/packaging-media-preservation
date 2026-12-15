@@ -46,7 +46,7 @@ here is red.
 ```sh
 sudo zypper addrepo https://download.opensuse.org/repositories/home:gmipf:media-preservation/16.0/home:gmipf:media-preservation.repo
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
+sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -142,7 +142,9 @@ dumped). Confirmed:
 - `cap_sys_rawio=ep` lands on exactly the **dumping tools** after `%post`
   (measured with `/usr/sbin/getcap` on the installed package): `redumper`,
   `redumper-rgui`, `redumper-mpf`, `aaru`, `aaru5`, and DIC's `DiscImageCreator.out`
-  — six binaries, matching the six `permctl` entries.
+  — six binaries, matching the six `permctl` entries. `redumper-dx`, added
+  2026-12-16, is the seventh: measured the same way after installing it in a
+  Leap 16.0 and a Tumbleweed container.
   DIC's `EccEdc`/`unscrambler` are pure file tools and correctly get none.
   `DVDAuth.out` had the capability as well until 2026-11-17 and lost it: what it
   sends is allowed to anyone who can open the drive
@@ -360,9 +362,11 @@ has anything to do with `_service`.
 | redumper         | static binary                     | 5            | no shlib deps; stamped manpage |
 | redumper-rgui    | static binary, **pinned build**   | 4            | the build Redumper-GUI bundles, as `/usr/bin/redumper-rgui`; no manpage, by design |
 | redumper-mpf     | static binary, **pinned build**   | 4            | the build MPF bundles, as `/usr/bin/redumper-mpf`; no manpage, by design |
+| redumper-dx      | static binary, **pinned build**   | 6            | the build Disc Xplorer bundles, as `/usr/bin/redumper-dx`; no manpage, by design |
 | dreamdump        | static binary (Go), MPF's release | 5            | source tarball read at build: provenance check, opcode guard, generated manpage; **no capability**, none needed |
 | redumper-gui     | **source build** (Rust / egui)    | 5            | vendored crates; 9 icon sizes; **no capability**, by design |
 | ps3dec           | **source build** (Rust)           | 5            | vendored crates; manpage from `-h`; selftest decrypts an openssl-encrypted image; no capability, it reads files only |
+| disc-xplorer     | **source build** (Rust / Tauri)   | 6            | vendored crates + prebuilt web frontend; self-updater patched out; runs `redumper-dx`; 9 icon sizes; **no capability**, by design |
 | greaseweazle     | **source build** (Python + C)     | 4            | vendored bitarray/crcmod/pyserial in a private directory; manpage from every action's help; upstream's udev rule; selftest converts three image formats to flux and back |
 | aaru5            | single-file .NET + sidecar `.so`  | 7            | auto ELF deps; static manpage; udev |
 | aaru             | self-contained .NET (single-file) | 7            | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
@@ -380,13 +384,14 @@ has anything to do with `_service`.
 
 Every tool that *talks to a drive* grants its `cap_sys_rawio` capability through
 the **permissions framework** (see *Permissions framework & rpmlint*) instead of
-`%caps`. `redumper-gui` is the deliberate exception and gets **no capability at
-all**: it never touches the drive, it runs `redumper-rgui`, and the kernel grants
-file capabilities from the *executed file* — so the dumper is privileged no matter
-who starts it. Giving the GUI one would be actively harmful: a process that
-executes a file with capabilities is non-dumpable, `xdg-desktop-portal` refuses to
-identify it, and **every file dialog dies**. That is not theory — it is exactly
-what shipping `cap_sys_rawio` on `MPF.Avalonia` did to `mpf-gui`.
+`%caps`. `redumper-gui` and `disc-xplorer` are the deliberate exceptions and get
+**no capability at all**: they never touch the drive, they run `redumper-rgui` and
+`redumper-dx`, and the kernel grants file capabilities from the *executed file* —
+so the dumper is privileged no matter who starts it. Giving a GUI one would be
+actively harmful: a process that executes a file with capabilities is
+non-dumpable, `xdg-desktop-portal` refuses to identify it, and **every file
+dialog dies**. That is not theory — it is exactly what shipping `cap_sys_rawio`
+on `MPF.Avalonia` did to `mpf-gui`.
 
 `aaru`, `mpf` (all three subpackages) and `discimagecreator` map their .NET /
 Ninja names to openSUSE under the `%if 0%{?suse_version}` branches already present

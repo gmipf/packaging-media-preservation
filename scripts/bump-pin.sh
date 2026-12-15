@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# bump-pin.sh <redumper-mpf|redumper-rgui|aaru5|dreamdump> <version>
+# bump-pin.sh <redumper-mpf|redumper-rgui|redumper-dx|aaru5|dreamdump> <version>
 #
 # Advance a CONSUMER PIN to the upstream revision its consumer now bundles, in all
 # three lanes at once. Every pin has a FIXED package name and a moving version
@@ -8,7 +8,8 @@
 # aaru5 5.4.2 -> 5.5.0 -- that `dnf/zypper/apt upgrade` carries across installed
 # machines. No new package, no orphan.
 #
-# Called by .github/workflows/watch-consumer-pins.yml and watch-redumper-gui.yml.
+# Called by .github/workflows/watch-consumer-pins.yml, watch-redumper-gui.yml and
+# watch-disc-xplorer.yml.
 # Split out as a script so it can be run and verified locally before it ever runs
 # in CI -- measure the mechanism, do not trust that it works.
 #
@@ -24,13 +25,13 @@
 # Every rewrite is verified; a silent sed no-op fails loudly.
 set -euo pipefail
 
-PIN=${1:?usage: bump-pin.sh <redumper-mpf|redumper-rgui|aaru5|dreamdump> <version>}
+PIN=${1:?usage: bump-pin.sh <redumper-mpf|redumper-rgui|redumper-dx|aaru5|dreamdump> <version>}
 NEW=${2:?usage: bump-pin.sh <pin> <version>}
 
 # Per pin: which macro drives the version, what an acceptable value looks like,
 # how the upstream tag is spelled, and what to say in the changelog.
 case "$PIN" in
-    redumper-mpf|redumper-rgui)
+    redumper-mpf|redumper-rgui|redumper-dx)
         MACRO=rdbuild
         PATTERN='^[0-9]+$'
         TAG="b${NEW}"

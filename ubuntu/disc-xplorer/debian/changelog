@@ -1,0 +1,11 @@
+disc-xplorer (2.1.17-1) UNRELEASED; urgency=medium
+
+  * Initial package: Disc Xplorer 2.1.17 (Tauri: Rust with a React
+    frontend), built from source for amd64 and arm64 with every crate and
+    the built frontend in the source tarball.
+  * The bundled redumper comes from redumper-dx, which carries the build
+    upstream bundles.
+  * The self-updater is switched off; updates come through the package
+    manager.
+
+ -- gmipf <gmipf64@gmail.com>  Wed, 16 Dec 2026 00:50:00 +0100

@@ -38,7 +38,18 @@
 # published tarball stays the artifact of record: every lane, and every rebuild,
 # uses that exact tree.
 #
-# Needs network and a Rust toolchain; run it outside the command sandbox.
+# THE FRONTEND
+# ------------
+# disc-xplorer is a Tauri app: the window shows a web frontend (React and
+# TypeScript, built by Vite into dist/), and the Rust build embeds dist/ into the
+# program. Building it takes npm and Node 20.19 or newer (Vite 7); no build root
+# has the network npm needs, and Node on several targets is older (Ubuntu 22.04:
+# 12). So dist/ is built HERE, from upstream's package-lock.json with no install
+# scripts run, and goes into the tarball; node_modules does not. The Rust build on
+# every lane then finds the same dist/ upstream's own release is built from.
+#
+# Needs network and a Rust toolchain (and Node for disc-xplorer); run it outside
+# the command sandbox.
 #
 # Usage:
 #   scripts/rust-vendor-tarball.sh redumper-gui 1.0.1
@@ -58,6 +69,19 @@ PUBLISH=${3:-}
 #              tarballs are x86_64-filtered (its aarch64 builds work from them
 #              all the same), and changing that changes their bytes (TODO: both,
 #              with the next release).
+#   CARGODIR   where Cargo.toml sits inside upstream's tree; the vendored crates
+#              and .cargo/config.toml go next to it.
+#   FRONTEND   "npm": build dist/ before packing (see THE FRONTEND above).
+#   FEATURES   the cargo features the specs build with; the filter and the stub
+#              check below resolve the same dependency graph the build does.
+#   DIRS       "versioned": vendor every crate into a <name>-<version> directory
+#              (see THE STUB CHECK below). redumper-gui and ps3dec keep cargo's
+#              default names, which their published tarballs were made with;
+#              versioned names change those bytes (TODO: with their next release).
+CARGODIR=.
+FRONTEND=
+FEATURES=()
+DIRS=
 case "$TOOL" in
     redumper-gui)
         UPSTREAM_REPO="Deterous/Redumper-GUI"; TAG="v${VERSION}"
@@ -68,6 +92,15 @@ case "$TOOL" in
         UPSTREAM_REPO="Redrrx/ps3dec"; TAG="v${VERSION}"
         CRATE="ps3decrs"
         PLATFORMS=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu) ;;
+    disc-xplorer)
+        # The crate is tauri-app; the program the bundler would name disc-xplorer.
+        UPSTREAM_REPO="whatever-industries/disc-xplorer"; TAG="v${VERSION}"
+        CRATE="tauri-app"
+        PLATFORMS=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu)
+        CARGODIR=src-tauri
+        FRONTEND=npm
+        FEATURES=(--features tauri/custom-protocol)
+        DIRS=versioned ;;
     *) echo "unknown tool: $TOOL" >&2; exit 1 ;;
 esac
 
@@ -128,7 +161,7 @@ UPSTREAM_SHA=$(sha256sum "${WORK}/upstream.tar.gz" | cut -d' ' -f1)
 mkdir -p "${WORK}/${SRCDIR}"
 tar xzf "${WORK}/upstream.tar.gz" -C "${WORK}/${SRCDIR}" --strip-components=1
 
-pushd "${WORK}/${SRCDIR}" >/dev/null
+pushd "${WORK}/${SRCDIR}/${CARGODIR}" >/dev/null
 
 # Give cargo's MSRV-aware resolver a floor to aim at. Upstream declares no
 # rust-version, so without this it resolves to the newest semver-compatible
@@ -182,7 +215,9 @@ else
 fi
 
 echo ":: vendoring crates (filtered to ${PLATFORMS[*]})"
-cargo vendor-filterer "${PLATFORMS[@]/#/--platform=}" vendor >/dev/null
+VENDOR_OPTS=("${FEATURES[@]}")
+[ "$DIRS" != versioned ] || VENDOR_OPTS+=(--versioned-dirs)
+cargo vendor-filterer "${PLATFORMS[@]/#/--platform=}" "${VENDOR_OPTS[@]}" vendor >/dev/null
 
 mkdir -p .cargo
 cat > .cargo/config.toml <<'EOF'
@@ -193,7 +228,89 @@ replace-with = "vendored-sources"
 directory = "vendor"
 EOF
 
+# THE STUB CHECK
+# --------------
+# cargo-vendor-filterer does not drop the crates it judges unused on PLATFORMS:
+# it replaces each with a stub (a manifest and an empty src/lib.rs), so the
+# lockfile still resolves. 0.5.18 -- the newest release, and what the watchers
+# install -- judges wrong when a crate is vendored in two versions and the build
+# uses only the OLDER one: it keeps the unused newer version under the plain
+# directory name and stubs the one the build needs. Measured on disc-xplorer
+# 2.1.17: sha2 0.10.9 (a direct dependency), digest 0.10.7, block-buffer 0.10.4,
+# crypto-common 0.1.7, darling, darling_core and darling_macro 0.23.0 and
+# schemars_derive 0.8.22 came out empty, and the tarball built nowhere -- while
+# two runs of this script produced it byte for byte, which proves determinism
+# and nothing more. With --versioned-dirs every crate has a <name>-<version>
+# directory, there is nothing to mix up, and the same tree has no stub on the
+# build's graph.
+#
+# So ask the build's question: walk the dependency graph cargo resolves for each
+# platform, with the build's features and out of the vendored tree alone, and
+# fail if a crate on it has no source. CARGO_HOME is an empty directory, so a
+# cargo that did not read the vendored tree fails here; with this machine's
+# download cache it would have answered from there and found nothing wrong
+# (measured: 0 stubs reported on the broken tree).
+echo ":: checking that no crate the build needs was stubbed"
+for p in "${PLATFORMS[@]}"; do
+    CARGO_HOME="${WORK}/empty-cargo-home" cargo metadata --offline --locked \
+        --format-version 1 --filter-platform "$p" "${FEATURES[@]}" > "${WORK}/metadata.json"
+    python3 -I - "${WORK}/metadata.json" "${PWD}/vendor" "$p" <<'PY'
+import json
+import os
+import sys
+
+metadata, vendor, platform = sys.argv[1:]
+meta = json.load(open(metadata))
+packages = {p["id"]: p for p in meta["packages"]}
+nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+needed, todo = set(), [meta["resolve"]["root"]]
+while todo:
+    pkg = todo.pop()
+    if pkg not in needed:
+        needed.add(pkg)
+        todo.extend(d["pkg"] for d in nodes[pkg]["deps"])
+
+LIB_KINDS = {"lib", "rlib", "dylib", "proc-macro"}
+outside, stubs, crates = [], [], 0
+for pkg in sorted(needed):
+    p = packages[pkg]
+    if p["source"] is None:  # the tool itself and its path crates
+        continue
+    crates += 1
+    where = os.path.dirname(p["manifest_path"])
+    if os.path.dirname(where) != vendor:
+        outside.append(f'{p["name"]} {p["version"]} ({where})')
+        continue
+    libs = [t["src_path"] for t in p["targets"] if LIB_KINDS & set(t["kind"])]
+    if any(os.path.getsize(src) == 0 for src in libs):
+        stubs.append(f'{p["name"]} {p["version"]} ({os.path.basename(where)})')
+
+if outside or not crates:
+    print(f"{platform}: the check did not read the vendored tree:",
+          *outside, sep="\n  ", file=sys.stderr)
+    sys.exit(1)
+if stubs:
+    print(f"{platform}: the build needs these crates, but the vendored tree has only stubs:",
+          *stubs, sep="\n  ", file=sys.stderr)
+    sys.exit(1)
+print(f":: {platform}: {crates} crates on the build's graph, none stubbed")
+PY
+done
+
 popd >/dev/null
+
+if [ "$FRONTEND" = npm ]; then
+    # No install scripts: dependencies only unpack (esbuild's binary comes as an
+    # optional package of its own). The cache stays in WORK, outside $HOME.
+    echo ":: building the frontend (dist/) with Node $(node --version)"
+    pushd "${WORK}/${SRCDIR}" >/dev/null
+    [ ! -e dist ] || { echo "upstream's tree already has dist/ -- the layout moved" >&2; exit 1; }
+    npm_config_cache="${WORK}/npm-cache" npm ci --ignore-scripts --no-audit --no-fund
+    npm run build
+    [ -s dist/index.html ] || { echo "npm run build wrote no dist/index.html" >&2; exit 1; }
+    rm -rf node_modules
+    popd >/dev/null
+fi
 
 echo ":: packing ${TARBALL}"
 # Deterministic: same inputs -> byte-identical tarball, so anyone can rebuild
