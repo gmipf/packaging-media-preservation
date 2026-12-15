@@ -100,6 +100,24 @@ jobs:
           brew style --formula "${names[@]}"
           brew style --cask "${casks[@]}"
 
+      # On Intel, Homebrew's bin is /usr/local/bin, where the runner image keeps
+      # links to python.org's Pythons. python@3.15 then built but could not link
+      # ("Target /usr/local/bin/idle3.15 already exists"), and greaseweazle's
+      # virtualenv found no pip on it (run 49629938823, 2026-12-15). Those links
+      # go before anything installs; the step names each one.
+      - name: Clear python.org's links out of Homebrew's bin
+        run: |
+          set -euo pipefail
+          bin="$(brew --prefix)/bin" n=0
+          for l in "$bin"/*; do
+            [ -L "$l" ] || continue
+            t=$(readlink "$l")
+            case "$t" in
+              *Library/Frameworks/Python.framework/*) echo "rm $l -> $t"; rm "$l"; n=$((n + 1)) ;;
+            esac
+          done
+          echo "$n links to python.org's Python removed from $bin"
+
       - name: Install from source, test, audit
         run: |
           set -euo pipefail
