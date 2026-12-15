@@ -156,8 +156,26 @@ if have yamllint; then
 fi
 
 # --- actionlint -------------------------------------------------------------
+# actionlint (1.7.12, process.go: cmdExecution.run) writes each run: script
+# into the stdin pipe of shellcheck BEFORE it starts it. Linux gives a new pipe
+# 64 KiB, but only 8 KiB once all pipes of the user together pass
+# /proc/sys/fs/pipe-user-pages-soft, and several of our run: blocks are longer
+# than 8 KiB. actionlint then waits for a reader that it never starts, without a
+# word (measured 2026-12-16: container builds running as the same user pushed
+# the user over the limit; a goroutine dump showed the blocked write, holding
+# extra pipes open reproduced it, releasing them cured it). The timeout turns
+# that hang into a failure that names the cause; it normally takes under a
+# second.
 if have actionlint; then
-    if actionlint -oneline; then ok "actionlint ($(git ls-files '.github/workflows/*.yml' | wc -l) workflows)"
+    timeout 120 actionlint -oneline; al_rc=$?
+    if [ "$al_rc" = 0 ]; then ok "actionlint ($(git ls-files '.github/workflows/*.yml' | wc -l) workflows)"
+    elif [ "$al_rc" = 124 ]; then
+        pipe=$(python3 -I -c 'import fcntl, os; r, w = os.pipe(); print(fcntl.fcntl(w, 1032))' 2>/dev/null) || pipe=unknown
+        if [ "$pipe" = 65536 ]; then
+            bad "actionlint hung for 120 s, and a new pipe here still gets 64 KiB: cause unknown"
+        else
+            bad "actionlint hung for 120 s: a new pipe here gets $pipe bytes, not 64 KiB, so this user's pipes are over /proc/sys/fs/pipe-user-pages-soft (see the comment above this check). Run the lint again once fewer pipes are open."
+        fi
     else bad "actionlint found the above"; fi
 fi
 
