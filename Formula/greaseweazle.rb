@@ -56,7 +56,7 @@ class Greaseweazle < Formula
     inreplace "setup.py", "from setuptools_scm import get_version",
                           "get_version = lambda: '#{version}'"
     venv = virtualenv_create(libexec, "python3.15", system_site_packages: false)
-    venv.pip_install Dir["vendor/*.tar.gz"].sort
+    venv.pip_install Dir["vendor/*.tar.gz"]
     venv.pip_install resources
     venv.pip_install_and_link buildpath
   end
@@ -64,7 +64,7 @@ class Greaseweazle < Formula
   test do
     # The compiled routines load (without them gw only warns, and runs), and
     # every module comes from this keg, certifi from its formula.
-    system libexec/"bin/python", "-c", <<~PYTHON, libexec, Formula["certifi"].opt_prefix
+    system libexec/"bin/python", "-c", <<~PYTHON, libexec, formula_opt_prefix("certifi")
       import importlib, sys
       from greaseweazle import optimised
       from greaseweazle.optimised import optimised as ext
