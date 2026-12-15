@@ -774,6 +774,11 @@ case "$MSRV_RC" in
        echo "     Der Bau bricht dann NICHT ab: er akzeptiert ein zu altes rustc und"
        echo "     scheitert erst mitten in cargo, mit einer Meldung ueber ein Crate."
        echo "     Beheben: scripts/msrv-sync.sh (ohne --check), Ergebnis committen." ;;
+    3) printf '%s\n' "$MSRV_OUT" | sed -n 's/^ *\(DRIFT\|GUARD\) /  \x1b[31mFEHLER\x1b[0m /p'
+       echo "  -> debian/control nennt ein versioniertes cargo-X.Y, das debian/rules nicht"
+       echo "     auf PATH legt (/usr/lib/rust-X.Y/bin). Der Bau faende dort kein cargo"
+       echo "     oder das zu alte Standard-cargo. msrv-sync.sh kann das NICHT beheben:"
+       echo "     den Waechter von Hand in debian/rules setzen (Vorlage: GUARD in scripts/test-msrv.py)." ;;
     *) printf '  \033[33mUNKLAR\033[0m Boden nicht messbar — keine Messung, keine Entwarnung\n'
        printf '%s\n' "$MSRV_OUT" | sed 's/^/    /' ;;
 esac

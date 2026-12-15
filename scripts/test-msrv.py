@@ -20,7 +20,9 @@ package: old table layout, old msrv-disable usage), against the first draft
 (msrv-sync wrote files before an exit 2; msrv-disable exited 3 when only OBS
 rows fell) and against single-line mutants: one floor for all packages,
 alternatives not derived, an unknown package skipped, the empty-column check
-removed, every package's cells flipped, a global floor in add-repo.
+removed, every package's cells flipped, a global floor in add-repo. The
+debian/rules PATH guard cases were seen red against the scripts before
+msrv-sync checked it (no check at all; add-repo wrote OBS first).
 """
 import datetime
 import os
@@ -86,8 +88,27 @@ def spec(pkg, floor):
     return f"Name: {pkg}\nBuildRequires:  rust >= {floor}\nBuildRequires:  cargo\n"
 
 
+# debian/rules of a package that builds with a versioned toolchain somewhere.
+# Such a toolchain installs to /usr/lib/rust-X.Y/bin, off PATH under the plain
+# names; this puts the one that is installed first, refuses two, and leaves
+# PATH alone when there is none.
+GUARD = ("RUST_VERSIONED := $(wildcard /usr/lib/rust-1.*/bin)\n"
+         "ifneq ($(word 2,$(RUST_VERSIONED)),)\n"
+         "$(error more than one versioned Rust toolchain in the build root: $(RUST_VERSIONED))\n"
+         "endif\n"
+         "ifneq ($(RUST_VERSIONED),)\n"
+         "export PATH := $(RUST_VERSIONED):$(PATH)\n"
+         "endif\n")
+
+
+def rules(guard=GUARD):
+    return "#!/usr/bin/make -f\nexport CARGO_NET_OFFLINE := true\n" + guard + "\n%:\n\tdh $@\n"
+
+
 RG_CTL = "ubuntu/redumper-gui/debian/control"
 PS_CTL = "ubuntu/ps3dec/debian/control"
+RG_RULES = "ubuntu/redumper-gui/debian/rules"
+PS_RULES = "ubuntu/ps3dec/debian/rules"
 FILES = {
     "scripts/rust-targets.tsv": tsv(),
     ".packit.yaml": PACKIT,
@@ -99,6 +120,7 @@ FILES = {
     "fedora/ps3dec/ps3dec.spec": spec("ps3dec", "1.91"),
     "opensuse/ps3dec/ps3dec.spec": spec("ps3dec", "1.91"),
     PS_CTL: control("ps3dec", "cargo (>= 1.91) | cargo-1.91", "rustc (>= 1.91) | rustc-1.91"),
+    PS_RULES: rules(),
 }
 
 # OBS: the deb repositories are disabled at project level, enabled per package.
@@ -307,6 +329,28 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = r.run("msrv-sync.sh", "--check")
     check("sync: a column no recipe declares", (rc, "for ps3dec" in out), (2, True))
 
+    # --- the PATH guard in debian/rules ----------------------------------------------
+    # A control that names cargo-X.Y without a rules that puts /usr/lib/rust-X.Y/bin
+    # first builds with no cargo at all, or with a default one below the floor.
+    # msrv-sync writes the alternatives, so it is the one that has to refuse.
+    first = "RV := $(firstword $(wildcard /usr/lib/rust-1.*/bin))\nifneq ($(RV),)\nexport PATH := $(RV):$(PATH)\nendif\n"
+    for label, text in [
+        ("no guard", rules("")),
+        ("no debian/rules at all", None),
+        ("a prefix even when nothing is installed (an empty PATH entry: the current directory)",
+         rules(GUARD.replace("ifneq ($(RUST_VERSIONED),)\nexport PATH := $(RUST_VERSIONED):$(PATH)\nendif\n",
+                             "export PATH := $(RUST_VERSIONED):$(PATH)\n"))),
+        ("two toolchains, the first one silently taken", rules(first)),
+        ("appended instead of prepended", rules(GUARD.replace("$(RUST_VERSIONED):$(PATH)", "$(PATH):$(RUST_VERSIONED)"))),
+    ]:
+        rc, out = repo({PS_RULES: text}).run("msrv-sync.sh", "--check")
+        check(f"guard: {label}", (rc, PS_RULES in out), (3, True))
+    check("guard: a package without versioned alternatives needs none",
+          repo({RG_RULES: rules("")}).run("msrv-sync.sh", "--check")[0], 0)
+    r = repo({PS_RULES: rules(""), "fedora/ps3dec/ps3dec.spec": spec("ps3dec", "1.92")})
+    check("guard: write mode refuses", r.run("msrv-sync.sh")[0], 3)
+    check("guard: and writes nothing, the drift elsewhere included", r.changed(), [])
+
     # --- msrv-disable ---------------------------------------------------------------
     r = repo()
     check("disable: redumper-gui 1.93 switches EPEL off", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 10)
@@ -368,7 +412,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("add-repo: refused, nothing written", (r.changed(), r.osc_writes()), ([], []))
     check("add-repo: unknown flag", r.run("obs/add-repo.sh", *ARGS, "1.91", "--bogus")[0], 2)
 
+    # redumper-gui would ship there with rustc-1.97, and its rules has no guard.
     r = repo()
+    rc, out = r.run("obs/add-repo.sh", *ARGS, "1.97", "--via=rustc-1.97", "--apply")
+    check("add-repo: a toolchain a package's rules cannot select", (rc, RG_RULES in out), (2, True))
+    check("add-repo: refused before OBS, nothing written", (r.changed(), r.osc_writes()), ([], []))
+
+    r = repo({RG_RULES: rules()})
     rc, out = r.run("obs/add-repo.sh", *ARGS, "1.97", "--via=rustc-1.97", "--apply")
     check("add-repo: a new versioned toolchain, --apply", rc, 0)
     check("add-repo: both ship, every package enabled", r.osc_writes(),

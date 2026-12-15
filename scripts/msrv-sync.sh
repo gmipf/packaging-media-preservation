@@ -30,6 +30,9 @@
 #   2  the inventory is unreadable, or NOT ONE declaration was found anywhere
 #      (an empty search result is not "all clear" -- it is a broken search)
 #   1  --check only: a declaration disagrees with the floor
+#   3  a package's debian/control would name a versioned toolchain (cargo-X.Y)
+#      that its debian/rules does not put on PATH -- a hand edit, which running
+#      this script cannot fix; nothing is written
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,7 +47,7 @@ esac
 [ -r "$TARGETS" ] || { echo "ERROR: cannot read $TARGETS -- refusing to guess a floor" >&2; exit 2; }
 
 python3 - "$REPO" "$TARGETS" "$MODE" <<'PY'
-import os, re, sys
+import os, re, shutil, subprocess, sys, tempfile
 
 repo, targets_p, mode = sys.argv[1], sys.argv[2], sys.argv[3]
 check_only = (mode == "--check")
@@ -157,17 +160,91 @@ if empty:
           file=sys.stderr)
     sys.exit(2)
 
+# ---- the PATH guard a versioned alternative needs ----
+# A versioned toolchain (Ubuntu's rustc-X.Y / cargo-X.Y) installs to
+# /usr/lib/rust-X.Y/bin and is NOT on PATH under the plain names. So the
+# alternatives written above are only half of it: where apt picks cargo-1.91,
+# the build calls `cargo` and gets none at all, or the default one below the
+# floor. debian/rules has to put the installed one first on PATH, and this
+# script cannot write that -- it can only refuse to write alternatives a
+# package's rules would not use.
+#
+# Asked of the rules file's BEHAVIOUR, not its spelling: make evaluates it
+# against fake toolchain trees (its /usr/lib/rust- path pointed at a scratch
+# directory) and prints the PATH a recipe would get. Exactly one toolchain must
+# come first; none must leave PATH as it was (an unconditional prefix leaves an
+# empty entry, which is the current directory); two must stop the build rather
+# than depend on glob order.
+def guard_problems(rules_p, versions):
+    if not os.path.isfile(rules_p):
+        return ["does not exist"]
+    text = open(rules_p, encoding="utf-8").read()
+    if "/usr/lib/rust-" not in text:
+        return ["never looks in /usr/lib/rust-X.Y/bin"]
+    make = shutil.which("make")
+    if make is None:
+        print("ERROR: make is not installed -- cannot evaluate debian/rules", file=sys.stderr)
+        sys.exit(2)
+    base = "/usr/bin:/bin"
+    with tempfile.TemporaryDirectory() as tmp:
+        def path_with(installed):
+            d = tempfile.mkdtemp(dir=tmp)
+            for v in installed:
+                os.makedirs(os.path.join(d, "lib", f"rust-{v}", "bin"))
+            rules = os.path.join(d, "rules")
+            open(rules, "w", encoding="utf-8").write(text.replace("/usr/lib/rust-", d + "/lib/rust-"))
+            r = subprocess.run([make, "-s", "--no-print-directory", "-f", rules,
+                                "--eval", 'msrv-sync-path: ; @printf "%s\\n" "$$PATH"', "msrv-sync-path"],
+                               cwd=d, env={"PATH": base, "LC_ALL": "C"}, capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=60, check=False)
+            got = r.stdout.strip().split("\n")[-1] if r.returncode == 0 else None
+            return got, d, r.stderr.strip().split("\n")[-1]
+        out = []
+        got, _, err = path_with([])
+        if got != base:
+            out.append(f"changes PATH with no versioned toolchain installed: {got!r}"
+                       if got is not None else f"fails with no versioned toolchain installed: {err}")
+        for v in versions:
+            got, d, err = path_with([v])
+            want = os.path.join(d, "lib", f"rust-{v}", "bin")
+            if got is None or got.split(":")[0] != want:
+                out.append(f"does not put /usr/lib/rust-{v}/bin first on PATH when rustc-{v} is installed"
+                           + (f" ({err})" if got is None else ""))
+        if path_with([versions[0], "1.999"])[0] is not None:
+            out.append("builds with two versioned toolchains installed instead of stopping")
+        return out
+
+
+guards = []
+for p in table.packages:
+    if alts[p]:
+        rel = os.path.join("ubuntu", p, "debian", "rules")
+        guards += [(rel, f"{what}, but {p}'s debian/control names "
+                         + ", ".join(f"cargo-{v}" for v in alts[p])) for what in
+                   guard_problems(os.path.join(repo, rel), alts[p])]
+
 summary = ", ".join(f"{p} {floors[p]}" for p in table.packages)
 print(f"derived floors {summary} (lowest rustc among each package's ship rows); "
       f"{sum(hits.values())} declaration(s) inspected")
 
 if check_only:
+    for rel, ln, what in disagree:
+        print(f"  DRIFT {rel}:{ln} {what}")
+    for rel, what in guards:
+        print(f"  GUARD {rel}: {what}")
+    if guards:
+        sys.exit(3)
     if disagree:
-        for rel, ln, what in disagree:
-            print(f"  DRIFT {rel}:{ln} {what}")
         sys.exit(1)
     print("  all declarations state their package's floor")
     sys.exit(0)
+
+if guards:
+    for rel, what in guards:
+        print(f"  GUARD {rel}: {what}", file=sys.stderr)
+    print("ERROR: nothing written -- add the guard to debian/rules first (GUARD in scripts/test-msrv.py is one)",
+          file=sys.stderr)
+    sys.exit(3)
 
 # Written only now: an exit 2 above must leave the tree as it found it, not
 # half-rewritten for the packages that happened to be walked first.

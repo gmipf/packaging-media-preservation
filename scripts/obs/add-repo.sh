@@ -37,7 +37,8 @@
 # Exit codes:
 #   0  dry run printed, or --apply succeeded and verified
 #   2  bad usage, unreadable inventory, upstream project/repository not found,
-#      or the repository already exists
+#      the repository already exists, or msrv-sync.sh refused the recipes --
+#      nothing written, neither here nor in OBS
 #   3  applied, but the verification read-back disagreed -- look before retrying
 set -euo pipefail
 
@@ -263,9 +264,47 @@ def osc_meta(kind, args, payload=None):
     return subprocess.run(cmd, text=True, capture_output=True)
 
 
+# --- 5. the inventory row and the recipes, BEFORE anything in OBS -------------
+# A shipping row with via rustc-X.Y adds a toolchain alternative to that
+# package's debian/control, and msrv-sync.sh is what writes it. Same reasoning as
+# in msrv-disable.sh: the row and the recipes are halves of one fact.
+#
+# Local first, OBS second: msrv-sync.sh refuses (exit 3) an alternative that a
+# package's debian/rules would not put on PATH, and that has to stop this script
+# while nothing has been written anywhere. The table is restored, msrv-sync wrote
+# nothing, and OBS was never asked. The other way round left a repository enabled
+# for a package whose recipe could not build there.
+original = open(targets_p, encoding="utf-8").read()
+lines = list(table.lines)
+last = max(r.n for r in table.rows if r["lane"] == "obs")
+lines.insert(last + 1, row)
+open(targets_p, "w", encoding="utf-8").write("\n".join(lines))
+try:
+    rust_targets.Table(targets_p)  # what was written must read back
+except rust_targets.TableError as e:
+    open(targets_p, "w", encoding="utf-8").write(original)
+    print(f"ERROR: the new row does not read back ({e}). Table restored, nothing written.",
+          file=sys.stderr)
+    sys.exit(2)
+sync = subprocess.run(["bash", os.path.join(repo, "scripts", "msrv-sync.sh")])
+if sync.returncode not in (0, 10):
+    open(targets_p, "w", encoding="utf-8").write(original)
+    print(f"ERROR: msrv-sync.sh exited {sync.returncode} (above). Table restored, nothing "
+          "written, OBS untouched.", file=sys.stderr)
+    sys.exit(2)
+print(f"  rust-targets.tsv: row added ({', '.join(f'{p} {status[p]}' for p in table.packages)})")
+
+
+def half_state():
+    print("       rust-targets.tsv and the recipes ARE written: commit them only once OBS",
+          file=sys.stderr)
+    print("       has the repository too, or revert them with git.", file=sys.stderr)
+
+
 r = osc_meta("prj", [project], new_meta)
 if r.returncode != 0:
     print("ERROR: writing the project meta failed:", r.stderr.strip(), file=sys.stderr)
+    half_state()
     sys.exit(3)
 print(f"  project meta written ({name} added)")
 
@@ -273,6 +312,7 @@ for p in enable_in:
     cur = osc_meta("pkg", [project, p])
     if cur.returncode != 0:
         print(f"ERROR: cannot read package meta for {p}: {cur.stderr.strip()}", file=sys.stderr)
+        half_state()
         sys.exit(3)
     src = cur.stdout
     if f'<enable repository="{name}"/>' in src:
@@ -287,28 +327,9 @@ for p in enable_in:
     w = osc_meta("pkg", [project, p], out)
     if w.returncode != 0:
         print(f"ERROR: writing package meta for {p} failed: {w.stderr.strip()}", file=sys.stderr)
+        half_state()
         sys.exit(3)
     print(f"  {p}: enabled")
-
-# --- 5. the inventory row, in the same operation -------------------------------
-lines = list(table.lines)
-last = max(r.n for r in table.rows if r["lane"] == "obs")
-lines.insert(last + 1, row)
-open(targets_p, "w", encoding="utf-8").write("\n".join(lines))
-try:
-    rust_targets.Table(targets_p)  # what was written must read back
-except rust_targets.TableError as e:
-    print(f"ERROR: the row was written but the table no longer reads: {e}", file=sys.stderr)
-    sys.exit(3)
-print(f"  rust-targets.tsv: row added ({', '.join(f'{p} {status[p]}' for p in table.packages)})")
-# A shipping row with via rustc-X.Y adds a toolchain alternative to that
-# package's debian/control, and msrv-sync.sh is what writes it. Same reasoning as
-# in msrv-disable.sh: the row and the recipes are halves of one fact.
-sync = subprocess.run(["bash", os.path.join(repo, "scripts", "msrv-sync.sh")])
-if sync.returncode not in (0, 10):
-    print(f"ERROR: msrv-sync.sh exited {sync.returncode} -- the row is written, the recipes "
-          "are NOT in step. Do not commit this half-state.", file=sys.stderr)
-    sys.exit(3)
 
 # --- 6. read back. Writing is not the same as having written. ------------------
 back = subprocess.run(["osc", "meta", "prj", project], text=True, capture_output=True).stdout
