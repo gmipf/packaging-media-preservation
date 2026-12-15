@@ -87,6 +87,8 @@ COMPLETIONS = [
          repo="fadden/CiderPress2", ref="v%{cp2ver}"),
     dict(pkg="ps3dec", cmd="ps3dec", gen="ps3dec", host="github",
          repo="Redrrx/ps3dec", ref="v%{version}"),
+    dict(pkg="greaseweazle", cmd="gw", gen="greaseweazle", host="github",
+         repo="keirf/greaseweazle", ref="v%{version}"),
 ]
 PACKAGES = list(dict.fromkeys(c["pkg"] for c in COMPLETIONS))
 
@@ -209,8 +211,12 @@ def generate(c):
     optional = getattr(mod, "OPTIONAL_FILES", set())
     src = {f: fetch(RAW[c["host"]].format(repo=c["repo"], ref=ref, path=f), missing_ok=f in optional)
            for f in mod.FILES}
-    # libraries the upstream source pins itself (mpf: the NuGet versions in its csproj)
+    # files of the same revision that those name (greaseweazle: the disk
+    # definition files diskdefs.cfg imports), and libraries the upstream source
+    # pins itself (mpf: the NuGet versions in its csproj)
     try:
+        for f in mod.more_files(src) if hasattr(mod, "more_files") else []:
+            src[f] = fetch(RAW[c["host"]].format(repo=c["repo"], ref=ref, path=f))
         for repo, dref, f in mod.deps(src) if hasattr(mod, "deps") else []:
             src[f"{repo}/{f}"] = fetch(RAW["github"].format(repo=repo, ref=dref, path=f))
     except mod.ParseError as e:

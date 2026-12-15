@@ -1,0 +1,13 @@
+greaseweazle (1.23+vendored-1) UNRELEASED; urgency=medium
+
+  * Initial package: Greaseweazle 1.23 with bitarray 3.12.5, crcmod 1.7 and
+    pyserial 3.5 built into its own directory, so it installs on every
+    series, including those whose bitarray is older than the 3.0 it needs.
+  * Leaves out td0_lzss.c, which is not freely licensed: Teledisk images with
+    advanced compression cannot be read, as with Debian's package.
+  * Ships upstream's udev rule, so gw needs neither sudo nor a group.
+  * gw(1) is generated from the help of every action; upstream ships no
+    manpage. The build converts IBM PC, Amiga and Commodore 64 test images to
+    flux and back and compares them byte for byte.
+
+ -- gmipf <gmipf64@gmail.com>  Tue, 15 Dec 2026 18:30:00 +0100

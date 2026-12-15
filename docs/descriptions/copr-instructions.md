@@ -2,7 +2,7 @@
 
 ```sh
 sudo dnf copr enable gmipf/media-preservation
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec
+sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2    # x86_64 only
 ```
 
@@ -28,7 +28,9 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `ps3dec` decrypts the disc images of PlayStation 3 games, as dumped for Redump, with the disc's data key: given with `--dk`, or looked up by the image's name in a `keys/` directory. It writes a decrypted copy next to the image and leaves the input as it is. Built from source.
 
-`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2` and `ps3dec` are CLI-only.
+`greaseweazle` installs `gw`, the host tool of the Greaseweazle USB adapter: it reads floppy disks into flux images (SCP, HFE, KryoFlux) or sector images (IMG, ADF, D64, IMD and many more), writes them back, and converts between image formats without an adapter attached. Its udev rule, upstream's, gives the user at the local seat access to a connected adapter, so `gw` needs no group such as `dialout`. Teledisk images with advanced compression cannot be read: that decompressor is not freely licensed and is left out, as in Debian's own package.
+
+`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2`, `ps3dec` and `greaseweazle` are CLI-only.
 
 ## Drive access
 
@@ -56,6 +58,7 @@ A headless floppy dump needs root: the floppy node stays `root:disk`, and the `d
 - ProtectionScan — https://github.com/SabreTools/BinaryObjectScanner
 - CiderPress II — https://github.com/fadden/CiderPress2
 - ps3dec — https://github.com/Redrrx/ps3dec
+- Greaseweazle — https://github.com/keirf/greaseweazle
 
 ## Packaging recipes
 

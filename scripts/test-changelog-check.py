@@ -44,7 +44,7 @@ TREE = c.tree()
 DREAMDUMP = "- Added `dreamdump` on Fedora, EPEL, openSUSE, Debian and Ubuntu. The"
 
 # --- the tree as the check sees it ---------------------------------------------
-check("tree: 12 Linux packages x 5 distributions + 8 formulae + 2 casks", len(TREE), 70)
+check("tree: 13 Linux packages x 5 distributions + 8 formulae + 2 casks", len(TREE), 75)
 check("tree: Formula/mpf.rb is macOS", ("mpf", "macOS") in TREE, True)
 check("tree: Casks/mpf-gui.rb is macOS", ("mpf-gui", "macOS") in TREE, True)
 check("tree: Formula/redumper-mpf.rb is macOS", ("redumper-mpf", "macOS") in TREE, True)

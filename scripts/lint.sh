@@ -344,13 +344,15 @@ else bad "Rust floor:"; printf '%s\n' "$out" >&2; fi
 # cannot fetch it by URL) has to stay byte-identical to the Fedora one, or one
 # lane quietly runs an older guard. Only the scripts: the manpage templates
 # (*.1.in) differ on purpose (Debian installs to /usr/lib, uses a symlink, keeps
-# the license under /usr/share/doc).
+# the license under /usr/share/doc). A Fedora patch whose Debian copy sits in
+# debian/patches/ under the same name is held to the same rule: two copies of a
+# fix drift apart the same way.
 if have cmp; then
     n=0 differ=""
-    for f in fedora/*/*-build.sh fedora/*/*-manpage.sh; do
+    for f in fedora/*/*-build.sh fedora/*/*-manpage.sh fedora/*/*.patch; do
         [ -e "$f" ] || continue
         pkg=$(basename "$(dirname "$f")") name=$(basename "$f")
-        for c in "opensuse/$pkg/$name" "ubuntu/$pkg/debian/$name"; do
+        for c in "opensuse/$pkg/$name" "ubuntu/$pkg/debian/$name" "ubuntu/$pkg/debian/patches/$name"; do
             [ -e "$c" ] || continue
             n=$((n + 1))
             cmp -s "$f" "$c" || differ="$differ $c"

@@ -1,0 +1,48 @@
+Source: greaseweazle
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# A Python source build, with bitarray, crcmod and pyserial vendored into the
+# orig tarball (scripts/python-vendor-tarball.sh): greaseweazle needs bitarray
+# 3, which Debian 12 and Ubuntu 22.04/24.04 do not have, and the build runs
+# offline. pip installs all four into a private directory, built for the
+# series' default python3.
+# python3-requests: gw(1) is written by running `gw <action> --help` for every
+# action, and the info action imports requests as it loads.
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-dev,
+               python3-pip,
+               python3-setuptools,
+               python3-wheel,
+               python3-requests
+Standards-Version: 4.6.2
+Homepage: https://github.com/keirf/greaseweazle
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: greaseweazle
+Architecture: any
+# python3-requests: `gw info` and `gw update` ask GitHub for the latest
+# firmware; it comes from the distribution, so it takes the distribution's
+# security updates.
+Depends: ${python3:Depends},
+         ${shlibs:Depends},
+         ${misc:Depends},
+         python3-requests
+Description: read and write floppy disks at the flux level with a Greaseweazle
+ Greaseweazle is a USB adapter that connects a PC floppy drive, or a Shugart
+ drive of an older machine, to a computer and reads and writes the disk's
+ magnetic flux directly. gw, its host tool, reads disks into flux images
+ (SCP, HFE, KryoFlux) or decoded sector images (IMG, ADF, D64, IMD and many
+ more), writes images back, converts between image formats without an
+ adapter attached, and updates the adapter's firmware.
+ .
+ A udev rule grants the user logged in at the seat access to a connected
+ Greaseweazle, so gw needs neither sudo nor a group such as dialout.
+ .
+ This build leaves out the decompressor for Teledisk images with advanced
+ compression, which is not freely licensed; every other Teledisk image can
+ be read. bitarray, crcmod and pyserial are built into the package's own
+ directory.

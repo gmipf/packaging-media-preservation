@@ -46,7 +46,7 @@ here is red.
 ```sh
 sudo zypper addrepo https://download.opensuse.org/repositories/home:gmipf:media-preservation/16.0/home:gmipf:media-preservation.repo
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec
+sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -363,6 +363,7 @@ has anything to do with `_service`.
 | dreamdump        | static binary (Go), MPF's release | 5            | source tarball read at build: provenance check, opcode guard, generated manpage; **no capability**, none needed |
 | redumper-gui     | **source build** (Rust / egui)    | 5            | vendored crates; 9 icon sizes; **no capability**, by design |
 | ps3dec           | **source build** (Rust)           | 5            | vendored crates; manpage from `-h`; selftest decrypts an openssl-encrypted image; no capability, it reads files only |
+| greaseweazle     | **source build** (Python + C)     | 4            | vendored bitarray/crcmod/pyserial in a private directory; manpage from every action's help; upstream's udev rule; selftest converts three image formats to flux and back |
 | aaru5            | single-file .NET + sidecar `.so`  | 7            | auto ELF deps; static manpage; udev |
 | aaru             | self-contained .NET (single-file) | 7            | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
 | mpf              | self-contained .NET × 3           | 9            | `mpf` meta + `mpf-check`/`mpf-cli`/`mpf-gui`; caps per subpackage; 5 icons |

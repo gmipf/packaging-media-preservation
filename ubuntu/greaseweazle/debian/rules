@@ -1,0 +1,70 @@
+#!/usr/bin/make -f
+#
+# greaseweazle -- a Python source build: greaseweazle and the vendored
+# bitarray, crcmod and pyserial (sdists in vendor/ of the orig tarball, made by
+# scripts/python-vendor-tarball.sh) go into the private directory
+# /usr/lib/greaseweazle, built for the series' default python3. Mirrors
+# fedora/greaseweazle's spec.
+#
+# debian/greaseweazle-build.sh is the Fedora lane's helper and
+# debian/patches/greaseweazle-no-td02imd.patch the Fedora lane's patch, both
+# byte for byte (lint.sh).
+#
+# The version is 1.23+vendored-N, not 1.23-N: Debian 13 and Ubuntu 26.04 carry
+# their own greaseweazle as <upstream>+dfsg, and a plain 1.23 would sort below
+# it. "+vendored" sorts above "+dfsg", so this package is an upgrade of theirs.
+
+# The build uses the interpreter by its versioned path, as the C extensions
+# carry its ABI tag. gw names /usr/bin/python3, as Debian policy asks: the
+# Depends dh_python3 writes for those extensions hold python3 at this version
+# for as long as the package is installed.
+PY := /usr/bin/$(shell py3versions -d)
+# The upstream version, for setup.py and gw(1): without the Debian revision
+# and without +vendored.
+VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//' -e 's/+vendored$$//')
+LIBDIR := /usr/lib/greaseweazle
+
+%:
+	dh $@ --with python3
+
+override_dh_auto_configure:
+
+# pip builds the vendored sdists and greaseweazle, offline, into a staging
+# directory in the build tree. gw(1) comes from the help of every action; the
+# generator fails the build rather than write a page without them.
+override_dh_auto_build:
+	$(PY) --version
+	sh debian/greaseweazle-build.sh install $(PY) $(VERSION) _stage
+	sh debian/greaseweazle-build.sh manpage $(PY) _stage $(VERSION) > gw.1
+
+# Runs the private directory as built, on the builder's CPU: the compiled
+# routines must load, and test images in three disk formats must survive a
+# round trip through a flux image byte for byte.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/greaseweazle-build.sh selftest $(PY) _stage
+endif
+
+# No bytecode here: dh_python3 byte-compiles the private directory in the
+# postinst and removes it in the prerm, as for any Debian Python package.
+# Upstream's own udev rule: uaccess for the adapter's USB device and its
+# ttyACM node, ModemManager kept off it, and the /dev/greaseweazle link.
+override_dh_auto_install:
+	install -d debian/greaseweazle$(LIBDIR) debian/greaseweazle/usr/bin
+	cp -a _stage/. debian/greaseweazle$(LIBDIR)/
+	sh debian/greaseweazle-build.sh wrapper /usr/bin/python3 $(LIBDIR) > debian/greaseweazle/usr/bin/gw
+	chmod 0755 debian/greaseweazle/usr/bin/gw
+	install -D -m0644 scripts/49-greaseweazle.rules \
+	    debian/greaseweazle/usr/lib/udev/rules.d/49-greaseweazle.rules
+
+# The private directory is not on any search path dh_python3 knows, so it is
+# named here.
+override_dh_python3:
+	dh_python3 $(LIBDIR)
+
+# The helper writes the version into setup.py in place (setup.py otherwise
+# asks setuptools_scm, which reads git). Undo exactly that line, so a second
+# build in the same tree finds the source as dpkg-source left it; debian/clean
+# removes what the build created.
+override_dh_auto_clean:
+	sed -i "s/^get_version = lambda: '.*'$$/from setuptools_scm import get_version/" setup.py

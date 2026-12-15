@@ -1,0 +1,7 @@
+gw.1
+_stage/
+vendor-build/
+vendor-licenses/
+build/
+src/greaseweazle.egg-info/
+src/greaseweazle/__init__.py

@@ -1,0 +1,22 @@
+#!/bin/sh
+# postinst -- make the shipped udev rule take effect on an adapter that is
+# ALREADY connected (parity with the RPM's %post). Reloading the rule set only
+# affects future uevents, so a Greaseweazle plugged in right now would stay
+# root-only until it is unplugged and plugged in again. Re-emit a change event
+# for the adapter's USB device and the ttyACM nodes instead. Best effort: a
+# container or chroot has no udevd.
+set -e
+
+case "$1" in
+    configure)
+        if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload-rules >/dev/null 2>&1 || true
+            udevadm trigger --subsystem-match=usb --attr-match=product=Greaseweazle --action=change >/dev/null 2>&1 || true
+            udevadm trigger --subsystem-match=tty --sysname-match='ttyACM*' --action=change >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

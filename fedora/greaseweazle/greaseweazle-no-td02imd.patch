@@ -1,0 +1,84 @@
+Description: Build without td0_lzss.c, which is not freely licensed
+ src/greaseweazle/optimised/td0_lzss.c is Dave Dunfield's TD02IMD code,
+ "All rights reserved", so the source tarball leaves it out
+ (scripts/python-vendor-tarball.sh in the packaging repo), as Debian's does.
+ This patch drops it from the C extension's sources and its entry point from
+ optimised.c, and makes gw refuse a Teledisk image that uses advanced
+ compression with a message, instead of failing on the missing function.
+ Every other Teledisk image is read as before.
+Author: gmipf <gmipf64@gmail.com>
+Forwarded: not-needed
+
+diff -ru a/setup.py b/setup.py
+--- a/setup.py
++++ b/setup.py
+@@ -31,8 +31,7 @@
+                                'src/greaseweazle/optimised/apple_gcr_6a2.c',
+                                'src/greaseweazle/optimised/apple2.c',
+                                'src/greaseweazle/optimised/c64.c',
+-                               'src/greaseweazle/optimised/mac.c',
+-                               'src/greaseweazle/optimised/td0_lzss.c'],
++                               'src/greaseweazle/optimised/mac.c'],
+                     extra_compile_args = extra_compile_args)
+       ],
+       entry_points= {
+diff -ru a/src/greaseweazle/image/td0.py b/src/greaseweazle/image/td0.py
+--- a/src/greaseweazle/image/td0.py
++++ b/src/greaseweazle/image/td0.py
+@@ -39,8 +39,10 @@
+
+         if sig == b'td':
+             print('TD0: Advanced compression')
+-            error.check(optimised.enabled,
+-                        'TD0: Decompression requires optimised C extension')
++            # The decompressor (TD02IMD, td0_lzss.c) is not freely licensed
++            # and is left out of this build, as in Debian's.
++            error.check(False, 'TD0: Images with advanced compression are'
++                        ' not supported by this build')
+             dat = dat[:12] + optimised.td0_unpack(dat[12:])
+
+         # data_rate[7] = global FM flag
+diff -ru a/src/greaseweazle/optimised/optimised.c b/src/greaseweazle/optimised/optimised.c
+--- a/src/greaseweazle/optimised/optimised.c
++++ b/src/greaseweazle/optimised/optimised.c
+@@ -447,32 +447,6 @@
+     return out;
+ }
+
+-uint8_t *td0_unpack(uint8_t *packeddata, unsigned int size,
+-                    unsigned int *unpacked_size);
+-
+-static PyObject *
+-py_td0_unpack(PyObject *self, PyObject *args)
+-{
+-    Py_buffer in;
+-    PyObject *out_obj = NULL;
+-    unsigned int out_len;
+-    uint8_t *out;
+-
+-    if (!PyArg_ParseTuple(args, "y*", &in))
+-        return NULL;
+-
+-    out = td0_unpack((uint8_t *)in.buf, in.len, &out_len);
+-    if (out == NULL)
+-        goto fail;
+-
+-    out_obj = PyBytes_FromStringAndSize((char *)out, out_len);
+-    free(out);
+-
+-fail:
+-    PyBuffer_Release(&in);
+-    return out_obj;
+-}
+-
+ static PyMethodDef modulefuncs[] = {
+     { "flux_to_bitcells", flux_to_bitcells, METH_VARARGS, NULL },
+     { "decode_flux", decode_flux, METH_VARARGS, NULL },
+@@ -484,7 +458,6 @@
+     { "encode_c64_gcr", py_encode_c64_gcr, METH_VARARGS, NULL },
+     { "decode_apple2_sector", py_decode_apple2_sector, METH_VARARGS, NULL },
+     { "encode_apple2_sector", py_encode_apple2_sector, METH_VARARGS, NULL },
+-    { "td0_unpack", py_td0_unpack, METH_VARARGS, NULL },
+     { NULL }
+ };
+

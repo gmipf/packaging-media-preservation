@@ -47,6 +47,13 @@ Back to the [README](../README.md). Drive permissions have their own page:
   build decrypts a test image that `openssl` encrypted, once with the key given
   and once with the key looked up in `keys/`, and compares the result byte for
   byte.
+- **Greaseweazle** (`greaseweazle`, command `gw`) is built from source at
+  release tags: its C routines, and the pinned bitarray, crcmod and pyserial it
+  needs, compiled for the distribution's Python into the package's own
+  directory, since most targets lack bitarray 3. The source tarball leaves out
+  upstream's Teledisk decompressor for advanced compression, which is not
+  freely licensed. Each build converts IBM PC, Amiga and Commodore 64 test
+  images to flux and back and compares them byte for byte.
 - **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
   the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
   (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
@@ -55,8 +62,8 @@ Back to the [README](../README.md). Drive permissions have their own page:
   `redumper` is what you want otherwise. They coexist, each installing as
   `/usr/bin/<name>`.
 
-`redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2` and
-`ps3dec` are CLI-only.
+`redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2`,
+`ps3dec` and `greaseweazle` are CLI-only.
 
 ## Automation
 
@@ -101,8 +108,8 @@ upstream arch archives as separate `Source:` lines and pick the matching one in
 on every arch chroot, so an arch-conditional `Source:` would bake a single arch's
 binary into the SRPM and the aarch64 build would ship the x86 one. Both URLs share
 the same version macro, so a watcher bump carries them in lockstep. The
-source-built tools (DiscImageCreator, Redumper-GUI, ps3dec) simply compile per
-arch.
+source-built tools (DiscImageCreator, Redumper-GUI, ps3dec, Greaseweazle)
+simply compile per arch.
 `epel-all` auto-tracks every active EPEL major
 (8/9/10 today, 11+ automatically), and the EPEL builds run on the CentOS
 Stream N + EPEL buildroot, so one `.elN` package covers RHEL, CentOS Stream,

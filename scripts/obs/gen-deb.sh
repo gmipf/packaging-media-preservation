@@ -78,7 +78,7 @@ REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 # network, so the crates must travel with the source) published on OUR release.
 # That is not a re-host of someone else's bytes -- it is this lane's own build
 # input, and the RPM spec names the very same file.
-DEB_TOOLS=(redumper redumper-rgui redumper-mpf aaru aaru5 discimagecreator mpf redumper-gui dreamdump protectionscan ciderpress2 ps3dec)
+DEB_TOOLS=(redumper redumper-rgui redumper-mpf aaru aaru5 discimagecreator mpf redumper-gui dreamdump protectionscan ciderpress2 ps3dec greaseweazle)
 
 gen_one() {   # gen_one <tool> [<output dir>, default opensuse/<tool>]
     local tool=$1

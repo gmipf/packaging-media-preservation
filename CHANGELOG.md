@@ -30,6 +30,11 @@ lines are indented. Every other line is free text and is not checked.
   decrypts PlayStation 3 disc images with the disc's key; on Linux built from
   source, x86_64 and aarch64, on macOS upstream's own build. Not on Debian 12,
   whose Rust is too old to build it.
+- Added `greaseweazle` on Fedora, EPEL, openSUSE, Debian and Ubuntu. Its
+  command `gw` reads and writes floppy disks at the flux level with a
+  Greaseweazle USB adapter; built from source, x86_64 and aarch64, with the
+  Python modules it needs in its own directory. Teledisk images with advanced
+  compression cannot be read: that decompressor is not freely licensed.
 
 ## 2026-12-14
 

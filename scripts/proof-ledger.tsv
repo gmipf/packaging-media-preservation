@@ -147,6 +147,9 @@ redumper-mpf|opensuse|x86_64|vendor-cap|2026-07-17|5e9f878ba666f767|log:proofs/r
 aaru|opensuse|x86_64|node-floppy|2026-07-15|e6a316029155c287|log:proofs/aaru-opensuse-node-floppy-x86_64.log|opensuse/aaru/70-aaru-floppy.rules,opensuse/aaru/aaru.spec
 aaru5|opensuse|x86_64|node-floppy|2026-07-15|b33098b557096e98|log:proofs/aaru5-opensuse-node-floppy-x86_64.log|opensuse/aaru5/70-aaru5-floppy.rules,opensuse/aaru5/aaru5.spec
 discimagecreator|opensuse|x86_64|node-floppy|-|-|not-yet|opensuse/discimagecreator/70-discimagecreator-floppy.rules,opensuse/discimagecreator/discimagecreator.spec
+greaseweazle|fedora|x86_64|node-usb|-|-|not-yet|fedora/greaseweazle/greaseweazle.spec
+greaseweazle|debian|x86_64|node-usb|-|-|not-yet|ubuntu/greaseweazle/debian/greaseweazle.postinst
+greaseweazle|opensuse|x86_64|node-usb|-|-|not-yet|opensuse/greaseweazle/greaseweazle.spec
 redumper|macos|x86_64|vendor-iokit|2026-12-02|4e7955330d85106b|log:proofs/redumper-macos-vendor-iokit-x86_64.log|Formula/redumper.rb
 redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/redumper-mpf-macos-vendor-iokit-x86_64.log|Formula/redumper-mpf.rb
 discimagecreator|macos|x86_64|vendor-iokit|2026-12-07|78503beb8248f5b1|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
