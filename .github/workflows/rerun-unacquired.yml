@@ -23,6 +23,7 @@ on:
       - watch-dic-releases
       - watch-mpf-rolling
       - watch-protectionscan
+      - watch-ps3dec
       - watch-redumper-gui
       - watch-redumper-releases
     types: [completed]

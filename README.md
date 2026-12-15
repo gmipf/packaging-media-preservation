@@ -26,7 +26,7 @@ byte-identical copies from releases of this repository.
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
 | [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
-| [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | — |
+| [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | ✅ |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
@@ -118,6 +118,7 @@ brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
 brew install gmipf/media-preservation/protectionscan
 brew install gmipf/media-preservation/ciderpress2
+brew install gmipf/media-preservation/ps3dec
 brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
 ```

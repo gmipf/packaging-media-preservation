@@ -276,6 +276,22 @@ packages:
         - bash -c "spectool -g ciderpress2.spec 1>&2"
         - bash -c "ls -1 ciderpress2-*.tar.gz | head -1"
 
+  # ps3dec: a Rust source build like redumper-gui; Source0 is our vendored
+  # tarball (scripts/rust-vendor-tarball.sh), Source1/2 are local, flat.
+  # Matched by FORM: `-vendored.tar.xz` cannot pick ps3dec-build.sh.
+  ps3dec:
+    paths:
+      - fedora/ps3dec/
+    specfile_path: ps3dec.spec
+    upstream_project_url: https://github.com/Redrrx/ps3dec
+    actions:
+      # Mandatory -- see the mpf and redumper-gui blocks.
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' ps3dec.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g ps3dec.spec 1>&2"
+        - bash -c "ls -1 ps3dec-*-vendored.tar.xz | head -1"
+
 jobs:
   # Per-package commit jobs, each pinned to its OWN trigger branch
   # (build-<tool>). Two mechanisms together keep `dnf` clients from ever
@@ -521,3 +537,19 @@ jobs:
     targets:
       - fedora-all-x86_64
       - epel-all-x86_64
+
+  # ps3dec: Rust floor 1.91 (scripts/rust-targets.tsv), met by Fedora 43+
+  # (1.100) and EL 8/9/10 (1.97). Upstream builds x86_64 and aarch64; the
+  # vendored tarball carries the crates of both.
+  - job: copr_build
+    trigger: commit
+    branch: ^build-ps3dec$
+    packages: [ps3dec]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-all-x86_64
+      - fedora-all-aarch64
+      - epel-all-aarch64

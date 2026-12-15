@@ -40,6 +40,7 @@ WIRING = {
     "watch-consumer-pins.yml": [("codeberg", "MoriGM/dreamdump", "fedora/dreamdump")],
     "watch-protectionscan.yml": [("github", "SabreTools/BinaryObjectScanner", "fedora/protectionscan")],
     "watch-ciderpress2.yml": [("github", "fadden/CiderPress2", "fedora/ciderpress2")],
+    "watch-ps3dec.yml": [("github", "Redrrx/ps3dec", "fedora/ps3dec")],
 }
 EXEMPT = {
     "watch-distro-lifecycle.yml": "follows distribution end-of-life dates, no upstream project",

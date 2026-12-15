@@ -114,7 +114,9 @@ jobs:
             # A formula that installs upstream's prebuilt programs names the
             # macOS they were built for (LC_BUILD_VERSION minos, the newest of
             # its programs): brew would otherwise install them on a macOS they
-            # were not built for. The libraries next to them (redumper's libc++
+            # were not built for. A program linked for an older target carries
+            # LC_VERSION_MIN_MACOSX instead, its `version` the same floor
+            # (ps3dec's x86_64 build: 10.12, measured with llvm-otool). The libraries next to them (redumper's libc++
             # says 14.0 or 15.0) do not count: dyld compares no library's minos
             # with the running macOS, only the symbols it needs.
             # discimagecreator is built here, for the macOS it is built on.
@@ -124,7 +126,8 @@ jobs:
                 minos=$(find "$(brew --cellar "$name")" -type f -exec file {} + \
                   | awk -F': ' '$2 ~ /Mach-O.*executable/ { print $1 }' \
                   | while IFS= read -r x; do
-                      otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" && !n++ { print $2 }'
+                      otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION"); m = ($2 == "LC_VERSION_MIN_MACOSX") }
+                                           (b && $1 == "minos" || m && $1 == "version") && !n++ { print $2 }'
                     done | sort -V | tail -n 1)
                 dep=$(brew info --json=v2 "$name" | jq -r '.formulae[0].requirements[] | select(.name == "macos") | .version // empty')
                 # A floor at or below the oldest macOS Homebrew supports is no

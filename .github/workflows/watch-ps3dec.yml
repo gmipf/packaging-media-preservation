@@ -1,0 +1,258 @@
+name: watch-ps3dec
+
+# ps3dec (Redrrx/ps3dec) publishes numbered releases, v<major>.<minor>.<patch>.
+# Like redumper-gui it is built FROM SOURCE on every Linux lane, so a new release
+# means vendoring its crates here and publishing the tarball as a release asset
+# of this repository before anything is committed (watch-redumper-gui.yml and
+# scripts/rust-vendor-tarball.sh say why). The macOS formula repackages
+# upstream's own darwin builds of the same tag.
+#
+# Every lane moves in one commit: both specs, the Debian changelog, the bash
+# completion from the new tag's source, the .dsc, and the formula. Before that
+# commit the new tarball is built here, offline from what Source0 names, and
+# ps3dec-build.sh renders the manpage and runs the selftest on the result: a
+# release whose help no longer parses or that no longer decrypts the test image
+# stops this run instead of going red on every build farm.
+#
+# RUST FLOOR: as for redumper-gui, a release that raises the floor above a
+# target switches that target off (scripts/msrv-disable.sh, COPR) and raises
+# the floor in the recipes (OBS); the last package built there stays.
+
+# full-automation-exception: ps3dec/partial-wildcard — as for redumper-gui: .packit.yaml lists epel-all-<arch>, so a wildcard can only be removed WHOLE; msrv-disable.sh exit 3 refuses loudly instead of dropping targets that still build (Boot 6, 2026-12-15)
+
+on:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Look for a new upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          MARKER=fedora/ps3dec/.upstream-tag
+
+          # An archived upstream never releases again; ask that first.
+          bash scripts/upstream-archived.sh github Redrrx/ps3dec fedora/ps3dec
+
+          # Stable releases only, sorted on the numeric triple (v3.0.10 above
+          # v3.0.9), not on the string.
+          TAG=$(gh api 'repos/Redrrx/ps3dec/releases?per_page=20' --jq '
+            [ .[]
+              | select(.draft == false and .prerelease == false
+                       and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
+              | .tag_name ]
+            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
+            | last
+          ')
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "::error::No v<x.y.z> release found in the 20 most recent -- upstream may have changed its tag naming"
+            exit 1
+          fi
+
+          LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
+          if [ "$TAG" = "$LOCAL" ]; then
+            echo "Tag unchanged ($LOCAL) -- nothing to do"
+            exit 0
+          fi
+          echo "Upstream release moved: $LOCAL -> $TAG"
+          echo "tag=$TAG"         >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # ---- everything below runs ONLY on a real new release ----
+
+      - name: Switch off targets the new Rust floor leaves behind
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          set -uo pipefail
+          DECL=$(gh api "repos/Redrrx/ps3dec/contents/Cargo.toml?ref=${TAG}" --jq .content \
+                 | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
+          if [ -z "$DECL" ]; then
+            FLOOR=$(python3 scripts/rust_targets.py floor ps3dec) || {
+              echo "::error::scripts/rust_targets.py could not derive ps3dec's floor -- see above"; exit 1; }
+            echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
+            exit 0
+          fi
+          # rc=0; ... || rc=$? -- a bare call would end the step (bash -e) on
+          # the very exit codes this step branches on.
+          rc=0
+          bash scripts/msrv-disable.sh ps3dec "$DECL" || rc=$?
+          echo "msrv-disable exit ${rc}"
+          case "$rc" in
+            0)  echo "floor holds -- nothing switched off" ;;
+            10) echo "targets switched off; .packit.yaml, rust-targets.tsv and the recipe floors changed" ;;
+            3)  echo "::error::Only part of a packit target wildcard fell below the new Rust floor. .packit.yaml lists epel-all-<arch> / fedora-all-<arch>, so the wildcard can only be removed whole -- removing it would also drop targets that still build. Expand it into explicit chroots by hand, then re-run this workflow. Nothing was changed."
+                exit 1 ;;
+            *)  echo "::error::msrv-disable.sh failed with ${rc} -- see the log above. Do not ship this release until it is resolved."
+                exit 1 ;;
+          esac
+
+      - name: Vendor the crates and publish the tarball
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          cargo --version
+          cargo install --locked cargo-vendor-filterer
+          bash scripts/rust-vendor-tarball.sh ps3dec "$VERSION" --publish
+          rm -f "ps3dec-${VERSION}-vendored.tar.xz"
+
+      - name: Advance every lane
+        if: steps.check.outputs.tag
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          SPEC=fedora/ps3dec/ps3dec.spec
+          MSG="Automated sync to upstream ps3dec release ${TAG}."
+
+          # ---- fedora ----
+          sed -i "s|^Version:.*|Version:        ${VERSION}|" "$SPEC"
+          grep -q "^Version:        ${VERSION}$" "$SPEC" || { echo "::error::Version rewrite did not land"; exit 1; }
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
+          CL=$(mktemp)
+          {
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' \
+              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VERSION"
+            printf -- '- %s Release reset to 1.\n\n' "$MSG"
+          } > "$CL"
+          sed -i "/^%changelog/r $CL" "$SPEC"; rm -f "$CL"
+          printf '%s\n' "$TAG" > fedora/ps3dec/.upstream-tag
+
+          # ---- opensuse (verified rewrites) and debian ----
+          bash scripts/opensuse-bump.sh ps3dec "$VERSION" "$TAG" "$MSG" Version="$VERSION"
+          bash scripts/deb/bump-changelog.sh ubuntu/ps3dec "$VERSION" "$MSG"
+          printf '%s\n' "$TAG" > ubuntu/ps3dec/.upstream-tag
+
+          # rpmspec: gen.py and gen-deb.sh read the spec's macros and Source: URLs.
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          # Bash completion from the new tag's src/args.rs, before gen-deb.sh:
+          # the Debian copy travels in debian.tar.gz. An argument struct of
+          # another shape fails this run instead of shipping a wrong list.
+          python3 scripts/completions/gen.py write ps3dec
+          # The .dsc names the vendored tarball: regenerate it, or OBS keeps
+          # building the previous release, green and wrong.
+          bash scripts/obs/gen-deb.sh ps3dec
+
+          # ---- macOS: the formula names the same release ----
+          # Downloads the source archive and both darwin builds for their sha256
+          # BEFORE the commit: a build upstream has not uploaded yet stops this
+          # run with nothing committed, and the next run tries again.
+          python3 scripts/brew-sync.py --write ps3dec
+
+      - name: Build the new release offline and run the selftest
+        if: steps.check.outputs.tag
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          # From what Source0 now names -- the published asset, not a local
+          # copy -- the way every build farm will get it: offline, --locked.
+          T=$(mktemp -d)
+          mapfile -t src_urls < <(rpmspec -P fedora/ps3dec/ps3dec.spec \
+            | awk '/^Source0:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
+          [ "${#src_urls[@]}" -eq 1 ] || { echo "::error::no URL Source0 in the spec -- did the Source0 line change?"; exit 1; }
+          curl -fsSL "${src_urls[0]}" -o "$T/src.tar.xz" \
+            || { echo "::error::could not fetch ${src_urls[0]} -- is the release asset published?"; exit 1; }
+          tar -xf "$T/src.tar.xz" -C "$T"
+          # RUSTUP_TOOLCHAIN: upstream's rust-toolchain.toml pins one release,
+          # which rustup would otherwise download; the farms use their own.
+          ( cd "$T/ps3dec-${VERSION}" \
+            && RUSTUP_TOOLCHAIN=stable CARGO_HOME="$T/cargo-home" CARGO_NET_OFFLINE=true \
+               cargo build --release --offline --locked )
+          bin="$T/ps3dec-${VERSION}/target/release/ps3dec"
+          sh fedora/ps3dec/ps3dec-build.sh manpage "$bin" "$VERSION" > "$T/ps3dec.1" \
+            || { echo "::error::ps3dec ${VERSION}: its help no longer has the shape ps3dec-build.sh renders the manpage from -- see above"; exit 1; }
+          sh fedora/ps3dec/ps3dec-build.sh selftest "$bin" \
+            || { echo "::error::ps3dec ${VERSION} fails the selftest (decrypting the test image) -- see above"; exit 1; }
+          rm -rf "$T"
+
+      - name: Commit, push, trigger
+        id: commit
+        if: steps.check.outputs.tag
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # .packit.yaml and rust-targets.tsv travel WITH the bump when a target
+          # was switched off: the version without the target list would ship to
+          # a chroot that cannot compile it.
+          git add fedora/ps3dec opensuse/ps3dec ubuntu/ps3dec Formula/ps3dec.rb \
+                  .packit.yaml scripts/rust-targets.tsv
+          if git diff --cached --quiet; then
+            echo "::error::ps3dec moved to ${TAG}, but the rewrite changed no file."
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+          git config user.name  "ps3dec-watcher"
+          git config user.email "actions@github.com"
+          git commit -m "chore: ps3dec ${TAG}"
+          # main can move under us (another watcher, a human push): rebase onto
+          # the new tip and retry, fail loudly only if it still will not go.
+          pushed=
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::push to main rejected (attempt $attempt) -- rebasing onto the new tip"
+            git fetch -q origin main
+            git rebase origin/main
+          done
+          [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+
+          # Trigger branch = main's tree + a landing README, force-pushed: fires
+          # ONLY the ps3dec COPR job (.packit.yaml, ^build-ps3dec$).
+          # Manual single build: scripts/build-tool.sh ps3dec.
+          git checkout -q -b trigger-tmp
+          # shellcheck disable=SC2016  # the backticks are Markdown, meant literally
+          printf '# build-ps3dec — ps3dec (Fedora/COPR trigger branch)\n\nAuto-managed **trigger branch** for the `ps3dec` package: a push here fires\nits COPR build via Packit, nothing else rebuilds. Canonical source is\n`main` (do not edit here). Packaging: `fedora/ps3dec/`.\n' > README.md
+          git add README.md
+          git commit -q -m "trigger: ps3dec build (branch landing README)"
+          bash scripts/push-retry.sh -f origin trigger-tmp:build-ps3dec || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
+
+      # Late, not lost: copr-reconcile.yml re-pushes the trigger of a version COPR
+      # never got within six hours, and goes red itself if that does not help.
+      - name: Note a COPR trigger that copr-reconcile will catch up
+        if: steps.commit.outputs.trigger_failed == '1'
+        run: |
+          echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+  # Tell OBS to re-pull the recipe from main and rebuild what changed.
+  obs:
+    needs: watch
+    # always(): OBS must not be skipped because the COPR trigger failed.
+    if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/obs-trigger.yml
+    secrets: inherit
+
+  # Build and test the bumped formula on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not
+  # run on this commit by itself.
+  brew:
+    needs: watch
+    if: needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main

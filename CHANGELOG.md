@@ -26,9 +26,10 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-15
 
-- Added `ps3dec` on Fedora, EPEL, openSUSE, Debian and Ubuntu. It decrypts
-  PlayStation 3 disc images with the disc's key; built from source, x86_64
-  and aarch64. Not on Debian 12, whose Rust is too old to build it.
+- Added `ps3dec` on Fedora, EPEL, openSUSE, Debian, Ubuntu and macOS. It
+  decrypts PlayStation 3 disc images with the disc's key; on Linux built from
+  source, x86_64 and aarch64, on macOS upstream's own build. Not on Debian 12,
+  whose Rust is too old to build it.
 
 ## 2026-12-14
 

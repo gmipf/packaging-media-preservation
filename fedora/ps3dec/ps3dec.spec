@@ -1,5 +1,9 @@
-# Cargo's release profile sets strip = true, so an auto-generated
+# Cargo's release profile sets strip = true, so on EL an auto-generated
 # debuginfo/debugsource pair would be empty and the build would fail on it.
+# Fedora's build section exports its own RUSTFLAGS (-Cdebuginfo=2 -Cstrip=none,
+# measured on F43), which override the profile: there the shipped binary keeps
+# its symbol table, while the debug sections are stripped at install
+# (rpmlint: unstripped-binary-or-object). No debuginfo package on either.
 # With no debuginfo, the /usr/lib/.build-id links point at nothing.
 %global debug_package %{nil}
 %global _build_id_links none

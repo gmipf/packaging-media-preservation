@@ -212,6 +212,11 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   the build helper's own `verify` accepts it; the formula gets the macOS zip.
   Other zips under a release we already ship turn it red instead of being
   pinned under the same version.
+- **ps3dec** follows ps3dec's releases (`v<major>.<minor>.<patch>`).
+  `watch-ps3dec.yml` polls hourly, vendors the new release's crates and
+  publishes the tarball like redumper-gui's, then builds it offline from that
+  tarball and runs the manpage generator and the selftest on the result before
+  it commits; the formula gets upstream's two macOS builds of the same tag.
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -234,8 +239,8 @@ See `.packit.yaml` for the per-tool trigger configuration.
 
 ### macOS
 
-The redumper, DiscImageCreator, MPF, Aaru and consumer-pin watchers rewrite the
-Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
+The redumper, DiscImageCreator, MPF, Aaru, ProtectionScan, CiderPress II, ps3dec
+and consumer-pin watchers rewrite the Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
 commit as the other lanes (`scripts/brew-sync.py`, which takes every version
 from the Fedora spec and downloads each new source for its checksum), then run
 `homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
@@ -412,7 +417,7 @@ and floppy dumping (no tool reaches a floppy there).
 ├── .packit.yaml            # Packit config: one COPR build job per package (Fedora / EPEL)
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
-├── Formula/                # Homebrew tap (redumper, discimagecreator, mpf, redumper-mpf, aaru)
+├── Formula/                # Homebrew tap, one formula per command-line tool
 ├── Casks/                  # Homebrew tap, apps (mpf-gui, redumper-gui)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
@@ -439,6 +444,7 @@ The workflows in `.github/workflows/`:
 | `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
+| `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |

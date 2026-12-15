@@ -152,6 +152,21 @@ FORMULAE = {
              GH + "/fadden/CiderPress2/releases/download/v{V}/cp2_{V}_osx-x64_sc.zip"),
         ],
     },
+    # ps3dec's release: its source archive and upstream's two darwin builds
+    # (unversioned file names; the tag in the path carries the version).
+    "ps3dec": {
+        "spec": "fedora/ps3dec/ps3dec.spec",
+        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
+        "version": None,  # the url gives it
+        "slots": [
+            (r"https://github\.com/Redrrx/ps3dec/archive/refs/tags/v[0-9.]+\.tar\.gz",
+             GH + "/Redrrx/ps3dec/archive/refs/tags/v{V}.tar.gz"),
+        ] + [
+            (rf"https://github\.com/Redrrx/ps3dec/releases/download/v[0-9.]+/ps3dec-{arch}-apple-darwin\.tar\.gz",
+             GH + f"/Redrrx/ps3dec/releases/download/v{{V}}/ps3dec-{arch}-apple-darwin.tar.gz")
+            for arch in ("aarch64", "x86_64")
+        ],
+    },
     "discimagecreator": {
         "spec": "fedora/discimagecreator/discimagecreator.spec",
         "fields": {
