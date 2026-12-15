@@ -1,0 +1,41 @@
+Source: ps3dec
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# A real source build (Rust), like redumper-gui: the crates travel in the orig
+# tarball (scripts/rust-vendor-tarball.sh) and the build runs offline.
+#
+# The numbers below are the DERIVED floor, written by scripts/msrv-sync.sh: the
+# lowest rustc among the targets this package ships to
+# (scripts/rust-targets.tsv). Upstream states 1.88. Ubuntu 22.04 and 24.04
+# carry rustc 1.75 under the plain name, below it, and a versioned
+# rustc-1.91/cargo-1.91, which the alternatives name; debian/rules puts that
+# one first on PATH. Debian 12 (1.63) has nothing that reaches the floor.
+# openssl: the selftest in debian/rules encrypts its test image with it.
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.91) | cargo-1.91,
+               rustc (>= 1.91) | rustc-1.91,
+               gcc,
+               openssl
+Standards-Version: 4.6.2
+Homepage: https://github.com/Redrrx/ps3dec
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: ps3dec
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends},
+         ${misc:Depends}
+Description: decrypt PlayStation 3 disc images
+ ps3dec decrypts the disc images of PlayStation 3 games, as dumped for
+ Redump, with the disc's data key. It reads the region map in the image's
+ first sector, decrypts the encrypted regions (AES-128-CBC) and writes a
+ decrypted copy next to the image; the input is never modified.
+ .
+ The key is given on the command line, or looked up by the image's name in a
+ keys directory. Several images can be decrypted in a full-screen queue, and
+ an interrupted run continues where it stopped.
+ .
+ This is Redrrx's ps3dec, a Rust rewrite of the original PS3Dec, built from
+ source.

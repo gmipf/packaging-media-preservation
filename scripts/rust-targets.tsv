@@ -34,16 +34,16 @@
 # claimed trixie-backports had no newer rustc -- that was wrong, and it was wrong
 # in a public upstream issue too. Re-measure before trusting a row that is old.
 #
-# lane	target	rustc	via	measured	note	redumper-gui
-copr	fedora-43+	1.100	default	2026-12-15	rolling Fedora; F43 has 1.100.0	ship
-copr	epel-8	1.97	default	2026-12-15	1.97.1	ship
-copr	epel-9	1.97	default	2026-12-15	1.97.1	ship
-copr	epel-10	1.97	default	2026-12-15	1.97.1	ship
-obs	openSUSE_Leap_16.0	1.100	default	2026-12-15	rust 1.100.0; versioned rust1.78 to rust1.100 installable	ship
-obs	openSUSE_Leap_16.1	1.99	default	2026-12-15	rust 1.99.0, x86_64 and aarch64 (rust1.100 is in the OBS chain via SUSE:SLFO:1.3); added with scripts/obs/add-repo.sh	ship
-obs	openSUSE_Tumbleweed	1.100	default	2026-12-15	1.100.1	ship
-obs	Debian_13	1.99	trixie-backports	2026-12-15	1.99.1 from trixie-backports; plain trixie ships 1.85.1	ship
-obs	xUbuntu_26.04	1.93	default	2026-12-15	1.93.1; versioned rustc-1.91/1.92/1.93/1.97 also in the archive	ship
-obs	Debian_12	1.63	default	2026-12-15	neither bookworm-backports nor a versioned rustc-X.Y package carries a newer rustc	out
-obs	xUbuntu_22.04	1.91	rustc-1.91	2026-12-15	default 1.75; rustc-1.91 (1.91.1) is the newest versioned toolchain	out
-obs	xUbuntu_24.04	1.91	rustc-1.91	2026-12-15	default 1.75; versioned rustc-1.91 and rustc-1.97 both in the archive	out
+# lane	target	rustc	via	measured	note	redumper-gui	ps3dec
+copr	fedora-43+	1.100	default	2026-12-15	rolling Fedora; F43 has 1.100.0	ship	ship
+copr	epel-8	1.97	default	2026-12-15	1.97.1	ship	ship
+copr	epel-9	1.97	default	2026-12-15	1.97.1	ship	ship
+copr	epel-10	1.97	default	2026-12-15	1.97.1	ship	ship
+obs	openSUSE_Leap_16.0	1.100	default	2026-12-15	rust 1.100.0; versioned rust1.78 to rust1.100 installable	ship	ship
+obs	openSUSE_Leap_16.1	1.99	default	2026-12-15	rust 1.99.0, x86_64 and aarch64 (rust1.100 is in the OBS chain via SUSE:SLFO:1.3); added with scripts/obs/add-repo.sh	ship	ship
+obs	openSUSE_Tumbleweed	1.100	default	2026-12-15	1.100.1	ship	ship
+obs	Debian_13	1.99	trixie-backports	2026-12-15	1.99.1 from trixie-backports; plain trixie ships 1.85.1	ship	ship
+obs	xUbuntu_26.04	1.93	default	2026-12-15	1.93.1; versioned rustc-1.91/1.92/1.93/1.97 also in the archive	ship	ship
+obs	Debian_12	1.63	default	2026-12-15	neither bookworm-backports nor a versioned rustc-X.Y package carries a newer rustc	out	out
+obs	xUbuntu_22.04	1.91	rustc-1.91	2026-12-15	default 1.75; rustc-1.91 (1.91.1) is the newest versioned toolchain	out	ship
+obs	xUbuntu_24.04	1.91	rustc-1.91	2026-12-15	default 1.75; versioned rustc-1.91 and rustc-1.97 both in the archive	out	ship

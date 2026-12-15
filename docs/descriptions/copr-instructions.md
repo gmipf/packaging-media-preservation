@@ -2,7 +2,7 @@
 
 ```sh
 sudo dnf copr enable gmipf/media-preservation
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec
 sudo dnf install ciderpress2    # x86_64 only
 ```
 
@@ -26,7 +26,9 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `ciderpress2` installs `cp2`, the command-line program of CiderPress II, for the disk images and file archives of vintage Apple computers (Apple II, early Macintosh): it lists, adds, extracts and converts files in them and creates new images. x86_64 only: CiderPress II publishes no arm64 build for Linux. Its desktop GUI is written for Windows and is not packaged.
 
-`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan` and `ciderpress2` are CLI-only.
+`ps3dec` decrypts the disc images of PlayStation 3 games, as dumped for Redump, with the disc's data key: given with `--dk`, or looked up by the image's name in a `keys/` directory. It writes a decrypted copy next to the image and leaves the input as it is. Built from source.
+
+`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2` and `ps3dec` are CLI-only.
 
 ## Drive access
 
@@ -53,6 +55,7 @@ A headless floppy dump needs root: the floppy node stays `root:disk`, and the `d
 - dreamdump — https://codeberg.org/MoriGM/dreamdump
 - ProtectionScan — https://github.com/SabreTools/BinaryObjectScanner
 - CiderPress II — https://github.com/fadden/CiderPress2
+- ps3dec — https://github.com/Redrrx/ps3dec
 
 ## Packaging recipes
 

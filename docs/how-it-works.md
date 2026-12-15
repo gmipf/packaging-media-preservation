@@ -42,6 +42,11 @@ Back to the [README](../README.md). Drive permissions have their own page:
   packaged. Each build runs upstream's own program and library tests
   (`cp2 debug-test`, `debug-test-da`, `debug-test-fc`) on the test images of the
   source archive.
+- **ps3dec** is built from source (vendored crates) at release tags, like
+  Redumper-GUI. It decrypts PlayStation 3 disc images with the disc's key. Each
+  build decrypts a test image that `openssl` encrypted, once with the key given
+  and once with the key looked up in `keys/`, and compares the result byte for
+  byte.
 - **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
   the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
   (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
@@ -50,7 +55,8 @@ Back to the [README](../README.md). Drive permissions have their own page:
   `redumper` is what you want otherwise. They coexist, each installing as
   `/usr/bin/<name>`.
 
-`redumper`, `discimagecreator`, `dreamdump`, `protectionscan` and `ciderpress2` are CLI-only.
+`redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2` and
+`ps3dec` are CLI-only.
 
 ## Automation
 
@@ -94,8 +100,9 @@ upstream arch archives as separate `Source:` lines and pick the matching one in
 `%prep` / `%install` via `%ifarch` — packit builds ONE SRPM that COPR then builds
 on every arch chroot, so an arch-conditional `Source:` would bake a single arch's
 binary into the SRPM and the aarch64 build would ship the x86 one. Both URLs share
-the same version macro, so a watcher bump carries them in lockstep. The two
-source-built tools (DiscImageCreator, Redumper-GUI) simply compile per arch.
+the same version macro, so a watcher bump carries them in lockstep. The
+source-built tools (DiscImageCreator, Redumper-GUI, ps3dec) simply compile per
+arch.
 `epel-all` auto-tracks every active EPEL major
 (8/9/10 today, 11+ automatically), and the EPEL builds run on the CentOS
 Stream N + EPEL buildroot, so one `.elN` package covers RHEL, CentOS Stream,
@@ -328,6 +335,13 @@ Ubuntu 22.04 (default 1.75, versioned up to `rustc-1.91`), Ubuntu 24.04 (default
 1.75; its versioned `rustc-1.97` is not wired up yet) and Debian 12 (1.63, and its
 backports carry no rustc). The declared floor is derived per package from
 `scripts/rust-targets.tsv`, so it can sit above upstream's minimum.
+
+**ps3dec** needs rustc ≥ 1.88 (upstream's `rust-version`); its declared floor
+is 1.91, set by Ubuntu 22.04 and 24.04. Their default rustc is 1.75, so they
+build with the versioned `rustc-1.91`/`cargo-1.91`: `debian/control` names them
+as alternatives (`cargo (>= 1.91) | cargo-1.91`), and `debian/rules` puts
+`/usr/lib/rust-1.91/bin` first on `PATH` when it is installed, which
+`scripts/msrv-sync.sh` checks. Left out: Debian 12 (1.63).
 
 **Enterprise Linux needs EPEL** at install time: `aaru` and `mpf-gui` need
 `libunwind`, and enterprise Linux ships it in EPEL, not in BaseOS/AppStream.

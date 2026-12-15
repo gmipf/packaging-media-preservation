@@ -53,17 +53,31 @@ PUBLISH=${3:-}
 #   CRATE      the root package's name in Cargo.lock -- the one entry whose own
 #              version cargo may fix up (see THE LOCKFILE below). Not always the
 #              packaging name.
-#   PLATFORMS  the targets whose crates are vendored. redumper-gui keeps
-#              x86_64 only for now: its published tarballs are x86_64-filtered,
-#              and changing that changes their bytes (TODO: both, with the next
-#              release).
+#   PLATFORMS  the targets whose crates are vendored: every arch the package
+#              builds for. redumper-gui keeps x86_64 only for now: its published
+#              tarballs are x86_64-filtered (its aarch64 builds work from them
+#              all the same), and changing that changes their bytes (TODO: both,
+#              with the next release).
 case "$TOOL" in
     redumper-gui)
         UPSTREAM_REPO="Deterous/Redumper-GUI"; TAG="v${VERSION}"
         CRATE="redumper-gui"
         PLATFORMS=(x86_64-unknown-linux-gnu) ;;
+    ps3dec)
+        # The crate is ps3decrs; the program it builds is ps3dec.
+        UPSTREAM_REPO="Redrrx/ps3dec"; TAG="v${VERSION}"
+        CRATE="ps3decrs"
+        PLATFORMS=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu) ;;
     *) echo "unknown tool: $TOOL" >&2; exit 1 ;;
 esac
+
+# Upstream may pin a toolchain in rust-toolchain.toml (ps3dec 3.0.0: 1.99.0).
+# Under rustup, as on the GitHub runner, that file would choose the cargo that
+# vendors here, and rustup may fetch it first. Vendoring does not depend on the
+# toolchain -- the lockfile is upstream's, or resolved for the floor below -- so
+# take the installed stable one. The file stays in the tarball: no build root has
+# rustup, and the distribution cargo there does not read it.
+export RUSTUP_TOOLCHAIN=stable
 
 # The MSRV floor the lockfile must resolve for. DERIVED, never declared: it is the
 # lowest rustc among the targets THIS TOOL ships to, and that list lives in

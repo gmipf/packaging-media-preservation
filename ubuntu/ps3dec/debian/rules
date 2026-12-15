@@ -1,0 +1,65 @@
+#!/usr/bin/make -f
+#
+# ps3dec -- a real Rust source build, like redumper-gui. Mirrors
+# fedora/ps3dec's spec.
+#
+# The crates travel inside the orig tarball (vendor/ plus upstream's Cargo.lock,
+# produced by scripts/rust-vendor-tarball.sh) and .cargo/config.toml redirects
+# crates-io at them, because no OBS build root has network. The build must
+# therefore never try to resolve anything.
+#
+# debian/ps3dec-build.sh is the Fedora lane's helper, byte for byte (lint.sh):
+# ps3dec(1) from the binary's help, and the selftest.
+
+# Ubuntu 22.04 and 24.04 reach the floor only through debian/control's
+# versioned alternatives, rustc-1.91/cargo-1.91, which install to
+# /usr/lib/rust-1.91/bin and put nothing on PATH under the plain names. The one
+# installed goes first on PATH, so `cargo` below is that one. With none
+# installed (every other series) PATH stays as it is; two would leave the
+# choice to glob order, so they stop the build. scripts/msrv-sync.sh --check
+# evaluates this block and refuses the alternatives without it.
+RUST_VERSIONED := $(wildcard /usr/lib/rust-1.*/bin)
+ifneq ($(word 2,$(RUST_VERSIONED)),)
+$(error more than one versioned Rust toolchain in the build root: $(RUST_VERSIONED))
+endif
+ifneq ($(RUST_VERSIONED),)
+export PATH := $(RUST_VERSIONED):$(PATH)
+endif
+
+# Keep cargo's caches inside the build tree: the build user's HOME is not
+# writable under sbuild, and nothing here should outlive the build anyway.
+export CARGO_HOME := $(CURDIR)/debian/cargo-home
+export CARGO_NET_OFFLINE := true
+
+%:
+	dh $@
+
+# dh_clean deletes *.orig by default, taking them for leftovers of a failed
+# patch. The vendored crate tree legitimately contains Cargo.toml.orig files
+# (cargo vendor writes them), and cargo verifies each one against
+# .cargo-checksum.json, so without them the offline build fails.
+override_dh_clean:
+	dh_clean -X.orig
+
+# --locked: exactly the Cargo.lock the tarball was vendored from, or fail. The
+# log names the toolchain the PATH above selected.
+override_dh_auto_build:
+	cargo --version
+	cargo build --release --offline --locked
+	sh debian/ps3dec-build.sh manpage target/release/ps3dec \
+	    "$$(dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//')" > ps3dec.1
+
+# Runs the binary this build ships, on the builder's CPU: it decrypts a test
+# image encrypted with openssl, once with the key given and once with the key
+# from keys/, and both must come back byte for byte.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/ps3dec-build.sh selftest target/release/ps3dec
+endif
+
+# Cargo's release profile already sets strip = true, so there are no symbols to
+# extract and an automatic -dbgsym package would be empty.
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_dwz:

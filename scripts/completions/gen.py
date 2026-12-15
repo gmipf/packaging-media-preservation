@@ -85,6 +85,8 @@ COMPLETIONS = [
          repo="SabreTools/BinaryObjectScanner", ref="%{psver}"),
     dict(pkg="ciderpress2", cmd="cp2", gen="ciderpress2", host="github",
          repo="fadden/CiderPress2", ref="v%{cp2ver}"),
+    dict(pkg="ps3dec", cmd="ps3dec", gen="ps3dec", host="github",
+         repo="Redrrx/ps3dec", ref="v%{version}"),
 ]
 PACKAGES = list(dict.fromkeys(c["pkg"] for c in COMPLETIONS))
 

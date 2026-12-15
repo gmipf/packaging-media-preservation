@@ -26,6 +26,7 @@ byte-identical copies from releases of this repository.
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
 | [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
+| [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | — |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; no tool reaches a floppy drive on macOS.
@@ -45,7 +46,7 @@ holds the command-line program `cp2`; the GUI is Windows-only.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, dreamdump, DiscImageCreator
 (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and `aaru5`), `mpf-cli`
-`mpf-check`, `protectionscan` and `cp2` come with bash completion. It is generated from each tool's
+`mpf-check`, `protectionscan`, `cp2` and `ps3dec` come with bash completion. It is generated from each tool's
 source at the packaged version, so it also offers what the help text leaves
 out, such as redumper's `drive::test`, and the system and media-type codes MPF
 knows.
@@ -66,7 +67,7 @@ Which package reached which distribution when: [CHANGELOG.md](CHANGELOG.md).
 ```sh
 sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec
 sudo dnf install ciderpress2      # x86_64 only
 ```
 
@@ -76,7 +77,7 @@ sudo dnf install ciderpress2      # x86_64 only
 REPO=https://download.opensuse.org/repositories/home:gmipf:media-preservation
 sudo zypper addrepo "$REPO/16.0/home:gmipf:media-preservation.repo"
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan
+sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -103,7 +104,9 @@ sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionsc
 sudo apt install ciderpress2      # amd64 only
 ```
 
-On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too.
+On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too. `ps3dec` is
+available on every Ubuntu release above and on Debian 13; Debian 12's Rust is
+too old to build it.
 
 ### macOS (Homebrew, Apple Silicon and Intel)
 

@@ -1,0 +1,9 @@
+ps3dec (3.0.0-1) UNRELEASED; urgency=medium
+
+  * Initial package: Redrrx's ps3dec 3.0.0, built from source for amd64 and
+    arm64 with every crate vendored into the source tarball. The build
+    decrypts a test image encrypted with openssl and compares the result
+    byte for byte. ps3dec(1) is generated from the binary's help; upstream
+    ships no manpage.
+
+ -- gmipf <gmipf64@gmail.com>  Tue, 15 Dec 2026 16:00:00 +0100

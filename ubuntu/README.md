@@ -131,6 +131,7 @@ outright. That is a property of the container, not a bug in the package — see 
 | `protectionscan` | upstream source tarball as the `.orig` (LICENSE, README) + the linux-x64/linux-arm64 release zips as extras, both sha256-pinned | all |
 | `ciderpress2` | upstream source tarball as the `.orig` (LICENSE, NOTICE, the TestData of the build's tests) + the linux-x64 release zip as an extra, sha256-pinned | all, **amd64 only** |
 | `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + Debian 13** |
+| `ps3dec` | vendored source tarball, like `redumper-gui`; Ubuntu 22.04/24.04 build with the versioned `rustc-1.91`/`cargo-1.91` | all but **Debian 12** |
 
 `redumper-gui` needs rustc ≥ 1.92 (eframe/egui), and that floor is not written
 here: it is derived from the rows of `scripts/rust-targets.tsv` where the
