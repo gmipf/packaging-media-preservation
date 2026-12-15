@@ -31,7 +31,13 @@ commits, and the version names DIC's commit only. Homebrew upgrades a keg only
 when version or `revision` grows, so --write counts `revision` up when it
 rewrote a url under the same version and drops the line when the version moves.
 --check cannot judge the revision (it depends on what came before), only the
-urls and the version.
+urls and the version. A formula whose url gives the version gets a `revision`
+only from brew-pypi.py (below); --write drops it with a new url.
+
+A formula marked "pypi" also installs packages from PyPI that no spec names
+(greaseweazle: requests and what it needs). Their url lines belong to
+brew-pypi.py, which keeps them at the newest releases and checks their form;
+this script skips them. Any other formula's PyPI url is an unknown url.
 
 A formula's "spec" may be several files, read as one text: mpf's commit is in
 fedora/mpf/.rolling-sha, not in the spec (the spec names MPF's rolling tag).
@@ -53,6 +59,8 @@ import sys
 import urllib.request
 
 GH = "https://github.com"
+# PyPI's file host: the resources brew-pypi.py writes.
+PYPI_HOST = "https://files.pythonhosted.org/"
 # redumper's upstream sources, for redumper and for the pinned redumper-mpf.
 REDUMPER_SLOTS = [
     (r"https://github\.com/superg/redumper/archive/refs/tags/b\d+\.tar\.gz",
@@ -167,6 +175,19 @@ FORMULAE = {
             for arch in ("aarch64", "x86_64")
         ],
     },
+    # Our tarball of greaseweazle's release (scripts/python-vendor-tarball.sh).
+    # Its PyPI resources are no spec's: brew-pypi.py writes them ("pypi").
+    "greaseweazle": {
+        "spec": "fedora/greaseweazle/greaseweazle.spec",
+        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
+        "version": None,  # the url gives it
+        "slots": [
+            (r"https://github\.com/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-[0-9.]+"
+             r"/greaseweazle-[0-9.]+-vendored\.tar\.xz",
+             GH + "/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-{V}/greaseweazle-{V}-vendored.tar.xz"),
+        ],
+        "pypi": True,
+    },
     "discimagecreator": {
         "spec": "fedora/discimagecreator/discimagecreator.spec",
         "fields": {
@@ -271,8 +292,12 @@ def parse(cfg, text):
     lines = text.split("\n")
     slots, owned = {}, set()
     url_lines = [i for i, line in enumerate(lines) if URL_LINE.match(line)]
+    # A formula marked "pypi" leaves its PyPI resources to brew-pypi.py, which
+    # checks their form; any other formula has none.
+    if cfg.get("pypi"):
+        owned = {i for i in url_lines if URL_LINE.match(lines[i]).group(2).startswith(PYPI_HOST)}
     for k, (rx, _) in enumerate(cfg["slots"]):
-        hits = [i for i in url_lines if re.fullmatch(rx, URL_LINE.match(lines[i]).group(2))]
+        hits = [i for i in url_lines if i not in owned and re.fullmatch(rx, URL_LINE.match(lines[i]).group(2))]
         if len(hits) != 1:
             raise ValueError(f"slot {k} ({rx}): {len(hits)} url lines match, expected 1")
         i = hits[0]
@@ -340,6 +365,9 @@ def rewrite(cfg, formula_text, spec_text, fetch=sha256_of):
         version_moved = VERSION_LINE.match(lines[vi]).group(2) != want_version
         lines[vi] = f'{VERSION_LINE.match(lines[vi]).group(1)}version "{want_version}"'
         lines = revise(lines, version_moved, url_moved)
+    elif url_moved:
+        # The url gives the version: a new url is a new version.
+        lines = revise(lines, True, True)
     new = "\n".join(lines)
     left = drift(cfg, new, spec_text)
     if left:

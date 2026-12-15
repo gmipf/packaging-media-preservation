@@ -174,6 +174,35 @@ check("rewrite: nothing to do downloads nothing", (b.rewrite(R, r_rb, r_spec, fe
 check("rewrite: a fetch that returns no sha256 is an error",
       outcome(b.rewrite, R, r_rb, r_next, fetch=lambda u: "<html>"), "ValueError")
 
+# --- greaseweazle: our tarball in a slot, PyPI resources left to brew-pypi.py -------
+GW = b.FORMULAE["greaseweazle"]
+gw_rb, gw_spec = read("Formula/greaseweazle.rb"), read(GW["spec"])
+GWV = b.spec_fields(gw_spec, GW["fields"])["V"]
+gw_next = gw_spec.replace(f"Version:        {GWV}\n", "Version:        9.99\n")
+gw_nopypi = {k: v for k, v in GW.items() if k != "pypi"}
+gw_other = r_rb.replace("  def install",
+                        '  resource "idna" do\n    url "https://files.pythonhosted.org/packages/00/00/'
+                        + "0" * 60 + '/idna-3.22.tar.gz"\n    sha256 "' + "0" * 64 + '"\n  end\n\n  def install', 1)
+assert gw_next != gw_spec and gw_other != r_rb and "files.pythonhosted.org" in gw_rb, "fixtures did not apply"
+check("greaseweazle: as committed", b.drift(GW, gw_rb, gw_spec), [])
+check("greaseweazle: new release -> the tarball url", [d.rsplit("/", 1)[1] for d in
+      b.drift(GW, gw_rb, gw_next)], ["greaseweazle-9.99-vendored.tar.xz"])
+check("greaseweazle: without the pypi mark its resources are unknown urls",
+      outcome(b.drift, gw_nopypi, gw_rb, gw_spec), "ValueError")
+check("a formula without the pypi mark refuses a PyPI resource", outcome(b.drift, R, gw_other, r_spec), "ValueError")
+calls.clear()
+gw_new = b.rewrite(GW, gw_rb, gw_next, fetch=fake)
+check("greaseweazle rewrite: downloads the new tarball only", [u.rsplit("/", 1)[1] for u in calls],
+      ["greaseweazle-9.99-vendored.tar.xz"])
+check("greaseweazle rewrite: the PyPI resources untouched",
+      [x for x in gw_new.split("\n") if "pythonhosted" in x or x.startswith("    sha256")],
+      [x for x in gw_rb.split("\n") if "pythonhosted" in x or x.startswith("    sha256")])
+gw_rev = gw_rb.replace("  license ", "  revision 2\n  license ", 1)
+assert "revision" not in gw_rb and gw_rev != gw_rb, "fixtures did not apply"
+check("greaseweazle: a new release drops brew-pypi.py's revision", revision(b.rewrite(GW, gw_rev, gw_next, fetch=fake)),
+      0)
+check("greaseweazle: the same release keeps it", b.rewrite(GW, gw_rev, gw_spec, fetch=fake) == gw_rev, True)
+
 # --- casks: one url template, a version line, one checksum per architecture ---------
 G = b.CASKS["redumper-gui"]
 g_rb, g_spec = read("Casks/redumper-gui.rb"), read(G["spec"])

@@ -21,6 +21,7 @@ on:
       - watch-ciderpress2
       - watch-consumer-pins
       - watch-dic-releases
+      - watch-greaseweazle
       - watch-mpf-rolling
       - watch-protectionscan
       - watch-ps3dec

@@ -30,8 +30,8 @@ on:
       - 'Casks/**'
       - 'audit_exceptions/**'
       - '.github/workflows/homebrew.yml'
-  # The watchers (redumper, DIC, MPF, consumer pins, Aaru, Redumper GUI) call
-  # this after they bumped a formula or cask: their push, made with the workflow
+  # The watchers call this after they bumped a formula or cask (greaseweazle's
+  # also after a PyPI resource moved): their push, made with the workflow
   # token, starts no workflow by itself.
   workflow_call:
     inputs:
@@ -119,9 +119,11 @@ jobs:
             # (ps3dec's x86_64 build: 10.12, measured with llvm-otool). The libraries next to them (redumper's libc++
             # says 14.0 or 15.0) do not count: dyld compares no library's minos
             # with the running macOS, only the symbols it needs.
-            # discimagecreator is built here, for the macOS it is built on.
+            # discimagecreator and greaseweazle are built here, for the macOS
+            # they are built on (greaseweazle's gw is a Python script; its
+            # compiled modules are bundles, not programs).
             case "$(basename "$f" .rb)" in
-              discimagecreator) ;;
+              discimagecreator|greaseweazle) ;;
               *)
                 minos=$(find "$(brew --cellar "$name")" -type f -exec file {} + \
                   | awk -F': ' '$2 ~ /Mach-O.*executable/ { print $1 }' \

@@ -19,7 +19,11 @@ name: watch-greaseweazle
 # and back byte for byte stops this run instead of going red on every build
 # farm.
 #
-# There is no macOS formula yet, so no brew job.
+# The macOS formula moves in that commit too: brew-sync.py points it at the new
+# tarball. Its PyPI resources (requests and what it needs) are in no spec:
+# brew-pypi.py moves them to PyPI's newest releases every hour, release or not,
+# and commits a change of its own alone. Either way the brew job then builds and
+# tests the formula on both Macs.
 
 on:
   schedule:
@@ -34,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
+      brew: ${{ steps.commit.outputs.brew }}
     steps:
       - uses: actions/checkout@v5
 
@@ -126,6 +131,10 @@ jobs:
           # building the previous release, green and wrong.
           bash scripts/obs/gen-deb.sh greaseweazle
 
+          # ---- macOS: the formula names the same tarball ----
+          # Downloads the tarball just published for its sha256.
+          python3 scripts/brew-sync.py --write greaseweazle
+
       - name: Build the new release offline and run the selftest
         if: steps.check.outputs.tag
         env:
@@ -160,23 +169,50 @@ jobs:
           cd /
           rm -rf "$T"
 
+      # ---- every hour, release or not ----
+
+      # After brew-sync (a release has moved the formula's url, and so drops its
+      # revision), before the commit, so a release and its resources land
+      # together. A run brew-pypi.py stops (PyPI unreachable, a requirement it
+      # will not judge) writes nothing and does not hold back the Linux lanes:
+      # the release is committed without it, and the last step turns the run red.
+      - name: Keep the formula's PyPI resources at their newest releases
+        id: pypi
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 scripts/brew-pypi.py --write greaseweazle | tee "$RUNNER_TEMP/pypi.log"
+
       - name: Commit, push, trigger
         id: commit
-        if: steps.check.outputs.tag
         env:
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           set -euo pipefail
-          git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle
-          if git diff --cached --quiet; then
-            echo "::error::Greaseweazle moved to ${TAG}, but the rewrite changed no file."
-            exit 1
+          # What brew-pypi.py moved, one line each, for the commit message.
+          moved=$(sed -n 's|^Formula/greaseweazle\.rb: ||p' "$RUNNER_TEMP/pypi.log" 2>/dev/null \
+                  | grep -vx 'PyPI resources already the newest' || true)
+          if [ -n "$TAG" ]; then
+            git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle Formula/greaseweazle.rb
+            if git diff --cached --quiet; then
+              echo "::error::Greaseweazle moved to ${TAG}, but the rewrite changed no file."
+              exit 1
+            fi
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            subject="chore: greaseweazle ${TAG}"
+          else
+            git add Formula/greaseweazle.rb
+            if git diff --cached --quiet; then
+              echo "No new release, and the formula's PyPI resources are the newest -- nothing to commit"
+              exit 0
+            fi
+            subject="chore: greaseweazle formula, PyPI resources"
           fi
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "brew=true" >> "$GITHUB_OUTPUT"
 
           git config user.name  "greaseweazle-watcher"
           git config user.email "actions@github.com"
-          git commit -m "chore: greaseweazle ${TAG}"
+          if [ -n "$moved" ]; then git commit -m "$subject" -m "$moved"; else git commit -m "$subject"; fi
           # main can move under us (another watcher, a human push): rebase onto
           # the new tip and retry, fail loudly only if it still will not go.
           pushed=
@@ -187,6 +223,8 @@ jobs:
             git rebase origin/main
           done
           [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+          # A formula change alone builds nothing on Linux.
+          [ -n "$TAG" ] || exit 0
 
           # Trigger branch = main's tree + a landing README, force-pushed: fires
           # ONLY the greaseweazle COPR job (.packit.yaml, ^build-greaseweazle$).
@@ -205,6 +243,12 @@ jobs:
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
 
+      - name: Fail on a PyPI bump brew-pypi.py stopped
+        if: steps.pypi.outcome == 'failure'
+        run: |
+          echo "::error::brew-pypi.py stopped (see its step): the formula's PyPI resources did not move this hour"
+          exit 1
+
   # Tell OBS to re-pull the recipe from main and rebuild what changed.
   obs:
     needs: watch
@@ -217,3 +261,14 @@ jobs:
       actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
+
+  # Build and test the changed formula on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not
+  # run on this commit by itself. always(): the commit is on main even when a
+  # later step of the watch job failed.
+  brew:
+    needs: watch
+    if: always() && needs.watch.outputs.brew == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main

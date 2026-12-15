@@ -53,7 +53,7 @@ Back to the [README](../README.md). Drive permissions have their own page:
   directory, since most targets lack bitarray 3. The source tarball leaves out
   upstream's Teledisk decompressor for advanced compression, which is not
   freely licensed. Each build converts IBM PC, Amiga and Commodore 64 test
-  images to flux and back and compares them byte for byte.
+  images to flux and back and compares them byte for byte; on macOS too.
 - **`redumper-mpf` / `redumper-rgui`** are fixed-name pins with a moving version:
   the redumper build that MPF (`redumper-mpf`) and Redumper-GUI
   (`redumper-rgui`) bundle. `redumper-mpf` is auto-tracked hourly from MPF's
@@ -231,6 +231,8 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   builds it offline with the recipes' patch and runs the manpage generator
   and the selftest on the result before it commits. A release whose
   `install_requires` differ from those the pins were chosen for stops it.
+  The formula's PyPI resources move every hour, release or not (see macOS
+  below).
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -253,8 +255,8 @@ See `.packit.yaml` for the per-tool trigger configuration.
 
 ### macOS
 
-The redumper, DiscImageCreator, MPF, Aaru, ProtectionScan, CiderPress II, ps3dec
-and consumer-pin watchers rewrite the Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
+The redumper, DiscImageCreator, MPF, Aaru, ProtectionScan, CiderPress II, ps3dec,
+Greaseweazle and consumer-pin watchers rewrite the Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
 commit as the other lanes (`scripts/brew-sync.py`, which takes every version
 from the Fedora spec and downloads each new source for its checksum), then run
 `homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
@@ -264,11 +266,24 @@ every cask is installed, audited, started and checked, and removed again
 the config its launcher writes). A formula that installs upstream's prebuilt
 programs names the macOS they were built for, and `homebrew.yml` checks that
 against the programs themselves (redumper and Aaru: macOS 12, MPF: 14);
-DiscImageCreator is compiled on the Mac it is installed on. An audit that fails
+DiscImageCreator and Greaseweazle are compiled on the Mac they are installed
+on. An audit that fails
 is run once more a minute later, because `--online` also asks upstream's
 servers, which time out now and then; one that fails twice stays red. It also
 runs weekly, and `scripts/lint.sh` fails whenever a formula or cask names other
 sources than its spec.
+
+The formula `greaseweazle` also installs requests and what it needs from PyPI,
+which no spec names: the Linux lanes take them from the distribution, which
+updates them. Homebrew installs exactly the files a formula names, so
+`scripts/brew-pypi.py` keeps them at PyPI's newest releases, run by
+`watch-greaseweazle.yml` every hour: the newest final release with a source
+archive that is not yanked, satisfies every requirement on it and was uploaded
+at least a day ago (as long as Homebrew's own pip waits). certifi comes from its
+Homebrew formula, which carries Homebrew's CA store, so the formula moves to the
+Python Homebrew builds certifi for. A change counts the formula's `revision` up,
+so existing installs take it, and goes through `homebrew.yml` like a release. A
+requirement it cannot judge stops it, red, with nothing written.
 
 Since late November 2026 GitHub has often had no Apple Silicon runner free. A
 job it finds none for is cancelled after 15 minutes without running a step, and
@@ -422,7 +437,12 @@ byte, and converted both to AaruFormat with the same checksum. Its
 file, because without a terminal that first run ends every command with exit
 code 12. Not available on macOS: `aaru5` (Aaru 5.4 has no macOS device layer
 either, and its macOS builds are unsigned), dreamdump (Linux and Windows only),
-and floppy dumping (no tool reaches a floppy there).
+and floppy dumping with a USB floppy drive (no tool reaches one there).
+Greaseweazle (`greaseweazle`) is built from the same source tarball as the
+Linux packages, with the same patch, into a virtualenv of Homebrew's Python
+that sees no site-packages but its own and certifi's; its `brew test` converts the same test
+images to flux and back. Whether a plain user reaches the adapter on macOS
+has not been measured yet.
 
 ## Layout
 
@@ -459,7 +479,7 @@ The workflows in `.github/workflows/`:
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
 | `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |
-| `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies |
+| `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies, keeps the formula's PyPI resources current |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |

@@ -27,10 +27,10 @@ byte-identical copies from releases of this repository.
 | [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
 | [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | ✅ |
-| [Greaseweazle](https://github.com/keirf/greaseweazle) (`greaseweazle`) | reads and writes floppy disks at the flux level with a Greaseweazle USB adapter (`gw`) | ✅ | ✅ | ✅ | ✅ | — |
+| [Greaseweazle](https://github.com/keirf/greaseweazle) (`greaseweazle`) | reads and writes floppy disks at the flux level with a Greaseweazle USB adapter (`gw`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `redumper-mpf`, `redumper-rgui` | redumper builds pinned for MPF and Redumper-GUI | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
-¹ optical drives only; no tool reaches a floppy drive on macOS.
+¹ optical drives only; on macOS DiscImageCreator does not reach floppy drives.
 
 ² `mpf-cli` and `mpf-check` in the formula `mpf`, MPF's GUI in the cask
 `mpf-gui`.
@@ -121,6 +121,7 @@ brew install gmipf/media-preservation/aaru
 brew install gmipf/media-preservation/protectionscan
 brew install gmipf/media-preservation/ciderpress2
 brew install gmipf/media-preservation/ps3dec
+brew install gmipf/media-preservation/greaseweazle
 brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
 ```

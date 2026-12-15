@@ -113,7 +113,10 @@
 # System Integrity Protection disabled and macOS asked for no folder permission
 # there at all, so that run could not have failed for the reason it was meant
 # to show (2026-12-02, see the proof logs). aaru has no row: its macOS build has
-# no device layer (see the coverage check in proof-status.sh).
+# no device layer (see the coverage check in proof-status.sh). greaseweazle's row
+# is node-usb, as on Linux: the adapter is a USB serial device (/dev/cu.*), and
+# nothing in the formula grants access to it, where the Linux lanes ship
+# upstream's udev rule. Whether a plain user reaches it is not measured yet.
 # A cask (Casks/) is sliced the same way: everything but what a version bump
 # moves (version, sha256, url) or what only describes it. Its row carries the
 # name of the dumper inside the app: redumper-gui's is redumper-rgui|macos, the
@@ -153,4 +156,5 @@ greaseweazle|opensuse|x86_64|node-usb|-|-|not-yet|opensuse/greaseweazle/greasewe
 redumper|macos|x86_64|vendor-iokit|2026-12-02|4e7955330d85106b|log:proofs/redumper-macos-vendor-iokit-x86_64.log|Formula/redumper.rb
 redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/redumper-mpf-macos-vendor-iokit-x86_64.log|Formula/redumper-mpf.rb
 discimagecreator|macos|x86_64|vendor-iokit|2026-12-07|78503beb8248f5b1|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
+greaseweazle|macos|x86_64|node-usb|-|-|not-yet|Formula/greaseweazle.rb
 redumper-rgui|macos|x86_64|vendor-iokit|2026-12-02|58d3f395007e8708|log:proofs/redumper-rgui-macos-vendor-iokit-x86_64.log|Casks/redumper-gui.rb

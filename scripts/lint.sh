@@ -37,7 +37,9 @@
 #   Debian lane     opensuse/<tool>/{.dsc,debian.tar.gz,_service} are what
 #                   gen-deb.sh generates from ubuntu/<tool>/debian/ right now
 #   macOS lane      Formula/*.rb name the upstream sources their Fedora spec
-#                   names (brew-sync.py --check)
+#                   names (brew-sync.py --check), their PyPI resources are in
+#                   the form brew-pypi.py writes (--check), and a patch after
+#                   __END__ is a Fedora patch of the same package, byte for byte
 #   CHANGELOG.md    every recipe has a line that added it, and nothing the log
 #                   still ships has lost its recipe (changelog-check.py)
 #   DIC helpers     EccEdc, DVDAuth and unscrambler pinned to the same commits in
@@ -242,6 +244,26 @@ fi
 if have python3; then
     if out=$(python3 scripts/brew-sync.py --check 2>&1); then ok "macOS lane: formulae name the sources their specs name"
     else bad "macOS lane:"; printf '%s\n' "$out" >&2; fi
+    # The resources brew-pypi.py moves every hour: a hand edit it would not
+    # have written stops the next run, so it is refused here first.
+    if out=$(python3 scripts/brew-pypi.py --check 2>&1); then ok "macOS lane: PyPI resources in the form brew-pypi.py writes"
+    else bad "macOS lane:"; printf '%s\n' "$out" >&2; fi
+fi
+# A formula carries its patch after __END__ (patch :DATA): a third copy of the
+# fix next to fedora/ and debian/patches/, which drifts the same way.
+if have cmp; then
+    n=0 differ=""
+    for f in Formula/*.rb; do
+        grep -qx '__END__' "$f" || continue
+        n=$((n + 1)) same=""
+        for p in fedora/"$(basename "$f" .rb)"/*.patch; do
+            [ -e "$p" ] && cmp -s "$p" <(sed '1,/^__END__$/d' "$f") && same=1
+        done
+        [ -n "$same" ] || differ="$differ $f"
+    done
+    if [ "$n" -eq 0 ]; then bad "formula patches: no formula with __END__ -- the layout moved"
+    elif [ -n "$differ" ]; then bad "formula patch after __END__ is no fedora/<formula>/*.patch byte for byte:$differ"
+    else ok "formula patches identical to fedora/ ($n formulae)"; fi
 fi
 
 # --- DIC helpers --------------------------------------------------------------
