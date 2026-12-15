@@ -1,0 +1,219 @@
+name: watch-greaseweazle
+
+# Greaseweazle (keirf/greaseweazle) publishes numbered releases, v<major>.<minor>
+# and now and then v<major>.<minor>.<patch>. It is built FROM SOURCE on every
+# Linux lane, from a tarball of our own: upstream's tag without the Teledisk
+# decompressor that is not freely licensed, plus the pinned sdists of bitarray,
+# crcmod and pyserial (scripts/python-vendor-tarball.sh says why). So a new
+# release means building that tarball and publishing it as a release asset of
+# this repository before anything is committed. The vendoring script stops a
+# release whose install_requires differ from those the pins were chosen for,
+# and one in which the excluded file moved.
+#
+# Every lane moves in one commit: both specs, the Debian changelog, the bash
+# completion from the new tag's source, and the .dsc. Before that commit the
+# new tarball is built here, offline from what Source0 names, with the
+# recipes' patch, and greaseweazle-build.sh renders the manpage and runs the
+# selftest on the result: a release the patch no longer applies to, whose
+# help no longer parses, or that no longer converts the test images to flux
+# and back byte for byte stops this run instead of going red on every build
+# farm.
+#
+# There is no macOS formula yet, so no brew job.
+
+on:
+  schedule:
+    - cron: '27 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Look for a new upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          MARKER=fedora/greaseweazle/.upstream-tag
+
+          # An archived upstream never releases again; ask that first.
+          bash scripts/upstream-archived.sh github keirf/greaseweazle fedora/greaseweazle
+
+          # Stable releases only, two or three numbers (v1.17.1 follows v1.17),
+          # sorted on the numbers (v1.100 above v1.99), not on the string.
+          TAG=$(gh api 'repos/keirf/greaseweazle/releases?per_page=20' --jq '
+            [ .[]
+              | select(.draft == false and .prerelease == false
+                       and (.tag_name | test("^v[0-9]+\\.[0-9]+(\\.[0-9]+)?$")))
+              | .tag_name ]
+            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
+            | last
+          ')
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "::error::No v<x.y> release found in the 20 most recent -- upstream may have changed its tag naming"
+            exit 1
+          fi
+
+          LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
+          if [ "$TAG" = "$LOCAL" ]; then
+            echo "Tag unchanged ($LOCAL) -- nothing to do"
+            exit 0
+          fi
+          echo "Upstream release moved: $LOCAL -> $TAG"
+          echo "tag=$TAG"         >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # ---- everything below runs ONLY on a real new release ----
+
+      - name: Vendor the dependencies and publish the tarball
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          bash scripts/python-vendor-tarball.sh greaseweazle "$VERSION" --publish
+          rm -f "greaseweazle-${VERSION}-vendored.tar.xz"
+
+      - name: Advance every lane
+        if: steps.check.outputs.tag
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          SPEC=fedora/greaseweazle/greaseweazle.spec
+          MSG="Automated sync to upstream Greaseweazle release ${TAG}."
+
+          # ---- fedora ----
+          sed -i "s|^Version:.*|Version:        ${VERSION}|" "$SPEC"
+          grep -q "^Version:        ${VERSION}$" "$SPEC" || { echo "::error::Version rewrite did not land"; exit 1; }
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
+          CL=$(mktemp)
+          {
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' \
+              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VERSION"
+            printf -- '- %s Release reset to 1.\n\n' "$MSG"
+          } > "$CL"
+          sed -i "/^%changelog/r $CL" "$SPEC"; rm -f "$CL"
+          printf '%s\n' "$TAG" > fedora/greaseweazle/.upstream-tag
+
+          # ---- opensuse (verified rewrites) and debian ----
+          bash scripts/opensuse-bump.sh greaseweazle "$VERSION" "$TAG" "$MSG" Version="$VERSION"
+          # +vendored: the source is our tarball, not upstream's (Debian's own
+          # package of it is <version>+dfsg).
+          bash scripts/deb/bump-changelog.sh ubuntu/greaseweazle "${VERSION}+vendored" "$MSG"
+          printf '%s\n' "$TAG" > ubuntu/greaseweazle/.upstream-tag
+
+          # rpmspec: gen.py and gen-deb.sh read the spec's macros and Source: URLs.
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          # Bash completion from the new tag's source, before gen-deb.sh: the
+          # Debian copy travels in debian.tar.gz. A command line of another
+          # shape (a new action, an argument type or a disk-format file the
+          # generator does not know) fails this run instead of shipping a
+          # wrong list.
+          python3 scripts/completions/gen.py write greaseweazle
+          # The .dsc names the vendored tarball: regenerate it, or OBS keeps
+          # building the previous release, green and wrong.
+          bash scripts/obs/gen-deb.sh greaseweazle
+
+      - name: Build the new release offline and run the selftest
+        if: steps.check.outputs.tag
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          # What every lane builds with: the distribution's Python, pip,
+          # setuptools and wheel, and requests (the manpage runs the help of
+          # every action, and gw info imports requests as it loads).
+          sudo apt-get install -y -qq python3-dev python3-pip python3-setuptools \
+            python3-wheel python3-requests >/dev/null
+          # From what Source0 now names -- the published asset, not a local
+          # copy -- the way every build farm will get it.
+          T=$(mktemp -d)
+          mapfile -t src_urls < <(rpmspec -P fedora/greaseweazle/greaseweazle.spec \
+            | awk '/^Source0:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
+          [ "${#src_urls[@]}" -eq 1 ] || { echo "::error::no URL Source0 in the spec -- did the Source0 line change?"; exit 1; }
+          curl -fsSL "${src_urls[0]}" -o "$T/src.tar.xz" \
+            || { echo "::error::could not fetch ${src_urls[0]} -- is the release asset published?"; exit 1; }
+          tar -xf "$T/src.tar.xz" -C "$T"
+          helper="$PWD/fedora/greaseweazle/greaseweazle-build.sh"
+          patchfile="$PWD/fedora/greaseweazle/greaseweazle-no-td02imd.patch"
+          cd "$T/greaseweazle-${VERSION}"
+          patch -p1 --no-backup-if-mismatch < "$patchfile" \
+            || { echo "::error::greaseweazle ${VERSION}: the recipes' patch no longer applies (setup.py's source list changed?) -- see above"; exit 1; }
+          sh "$helper" install /usr/bin/python3 "$VERSION" _stage \
+            || { echo "::error::greaseweazle ${VERSION} does not build with the vendored dependencies -- see above"; exit 1; }
+          sh "$helper" manpage /usr/bin/python3 _stage "$VERSION" > "$T/gw.1" \
+            || { echo "::error::greaseweazle ${VERSION}: its help no longer has the shape greaseweazle-build.sh renders the manpage from -- see above"; exit 1; }
+          sh "$helper" selftest /usr/bin/python3 _stage \
+            || { echo "::error::greaseweazle ${VERSION} fails the selftest (test images to flux and back) -- see above"; exit 1; }
+          cd /
+          rm -rf "$T"
+
+      - name: Commit, push, trigger
+        id: commit
+        if: steps.check.outputs.tag
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle
+          if git diff --cached --quiet; then
+            echo "::error::Greaseweazle moved to ${TAG}, but the rewrite changed no file."
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+          git config user.name  "greaseweazle-watcher"
+          git config user.email "actions@github.com"
+          git commit -m "chore: greaseweazle ${TAG}"
+          # main can move under us (another watcher, a human push): rebase onto
+          # the new tip and retry, fail loudly only if it still will not go.
+          pushed=
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::push to main rejected (attempt $attempt) -- rebasing onto the new tip"
+            git fetch -q origin main
+            git rebase origin/main
+          done
+          [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+
+          # Trigger branch = main's tree + a landing README, force-pushed: fires
+          # ONLY the greaseweazle COPR job (.packit.yaml, ^build-greaseweazle$).
+          # Manual single build: scripts/build-tool.sh greaseweazle.
+          git checkout -q -b trigger-tmp
+          # shellcheck disable=SC2016  # the backticks are Markdown, meant literally
+          printf '# build-greaseweazle — greaseweazle (Fedora/COPR trigger branch)\n\nAuto-managed **trigger branch** for the `greaseweazle` package: a push here\nfires its COPR build via Packit, nothing else rebuilds. Canonical source is\n`main` (do not edit here). Packaging: `fedora/greaseweazle/`.\n' > README.md
+          git add README.md
+          git commit -q -m "trigger: greaseweazle build (branch landing README)"
+          bash scripts/push-retry.sh -f origin trigger-tmp:build-greaseweazle || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
+
+      # Late, not lost: copr-reconcile.yml re-pushes the trigger of a version COPR
+      # never got within six hours, and goes red itself if that does not help.
+      - name: Note a COPR trigger that copr-reconcile will catch up
+        if: steps.commit.outputs.trigger_failed == '1'
+        run: |
+          echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+  # Tell OBS to re-pull the recipe from main and rebuild what changed.
+  obs:
+    needs: watch
+    # always(): OBS must not be skipped because the COPR trigger failed.
+    if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/obs-trigger.yml
+    secrets: inherit

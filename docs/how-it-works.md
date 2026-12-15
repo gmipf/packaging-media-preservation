@@ -224,6 +224,13 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   publishes the tarball like redumper-gui's, then builds it offline from that
   tarball and runs the manpage generator and the selftest on the result before
   it commits; the formula gets upstream's two macOS builds of the same tag.
+- **greaseweazle** follows Greaseweazle's releases (`v<major>.<minor>`, now
+  and then with a third number). `watch-greaseweazle.yml` polls hourly,
+  builds and publishes the source tarball (upstream's tag without the
+  Teledisk decompressor, plus the pinned bitarray, crcmod and pyserial), then
+  builds it offline with the recipes' patch and runs the manpage generator
+  and the selftest on the result before it commits. A release whose
+  `install_requires` differ from those the pins were chosen for stops it.
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -452,6 +459,7 @@ The workflows in `.github/workflows/`:
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
 | `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |
+| `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |
