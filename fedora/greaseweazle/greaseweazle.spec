@@ -7,7 +7,8 @@
 # EL8's default python3 is 3.6, which greaseweazle (3.8 or newer) does not run
 # on. Its python3.12 stack does: python3.12-rpm-macros points %%{python3} and
 # %%{python3_version} at it (measured 2026-12-15), so everything below names
-# the interpreter only through those macros.
+# the interpreter through those macros; only the python(abi) it requires is
+# written out (see there).
 %if 0%{?rhel} == 8
 %global pyp python3.12
 %else
@@ -16,7 +17,7 @@
 
 Name:           greaseweazle
 Version:        1.23
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Read and write floppy disks at the flux level with a Greaseweazle
 
 # greaseweazle itself is Unlicense. The package's private directory also holds
@@ -65,7 +66,14 @@ BuildRequires:  python3.12-rpm-macros
 BuildRequires:  systemd-rpm-macros
 # The C extensions are built for exactly this Python (their file names carry
 # its ABI tag), in a directory the dependency generators do not scan.
+%if 0%{?rhel} == 8
+# Written out on EL8: the SRPM is made before any BuildRequires is installed,
+# and there %%{python3_version} asks for a /usr/bin/python3.6 the build root
+# does not have and comes back empty (COPR build 11495982).
+Requires:       python(abi) = 3.12
+%else
 Requires:       python(abi) = %{python3_version}
+%endif
 # `gw info` and `gw update` ask GitHub for the latest firmware. requests comes
 # from the distribution, so it takes the distribution's security updates.
 Requires:       %{pyp}-requests
@@ -142,6 +150,11 @@ udevadm trigger --subsystem-match=tty --sysname-match='ttyACM*' --action=change 
 %{_udevrulesdir}/49-greaseweazle.rules
 
 %changelog
+* Tue Dec 15 2026 gmipf <gmipf64@gmail.com> - 1.23-2
+- EL8: python(abi) = 3.12 written out. COPR makes the SRPM before
+  python3.12-rpm-macros is installed, and there %%{python3_version} came
+  back empty.
+
 * Tue Dec 15 2026 gmipf <gmipf64@gmail.com> - 1.23-1
 - Initial package. Greaseweazle 1.23 with bitarray 3.12.5, crcmod 1.7 and
   pyserial 3.5 built into its own directory, so it installs on every target,
