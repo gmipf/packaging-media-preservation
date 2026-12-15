@@ -43,6 +43,16 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq build-essential debhelper devscripts equivs >/dev/null 2>&1
+# Our own packages come from this series' OBS repository, as in the build farm,
+# whose build roots have the project itself in their path: redumper-gui
+# Build-Depends on redumper-rgui.
+if [ -n "${OBS_REPO:-}" ]; then
+    apt-get install -y -qq curl gpg ca-certificates >/dev/null 2>&1
+    curl -fsSL "$OBS_REPO/Release.key" | gpg --dearmor > /usr/share/keyrings/media-preservation.gpg
+    echo "deb [signed-by=/usr/share/keyrings/media-preservation.gpg] $OBS_REPO/ /" \
+        > /etc/apt/sources.list.d/media-preservation.list
+    apt-get update -qq
+fi
 cd /work
 dsc=$(ls out/*.dsc)
 dpkg-source -x "$dsc" tree >/dev/null 2>&1
@@ -64,6 +74,15 @@ else
     exit 1
 fi
 EOF
+
+# The OBS repository of the image's series: debian:13 -> Debian_13,
+# ubuntu:26.04 -> xUbuntu_26.04.
+case "$IMAGE" in
+    *debian:*) SERIES="Debian_${IMAGE##*:}" ;;
+    *ubuntu:*) SERIES="xUbuntu_${IMAGE##*:}" ;;
+    *) SERIES="" ;;
+esac
+OBS_REPO=${SERIES:+https://download.opensuse.org/repositories/home:/gmipf:/media-preservation/$SERIES}
 
 rc=0
 for tool in "$@"; do
@@ -101,8 +120,8 @@ for tool in "$@"; do
             rc=1; continue; }
 
     # 4. the real oracle
-    podman run --rm -v "$d:/work:z" "$IMAGE" bash /work/../build.sh 2>/dev/null \
-      || podman run --rm -v "$d:/work:z" -v "$WORK/build.sh:/build.sh:z" "$IMAGE" \
+    podman run --rm -e OBS_REPO="$OBS_REPO" -v "$d:/work:z" "$IMAGE" bash /work/../build.sh 2>/dev/null \
+      || podman run --rm -e OBS_REPO="$OBS_REPO" -v "$d:/work:z" -v "$WORK/build.sh:/build.sh:z" "$IMAGE" \
              bash /build.sh || rc=1
 done
 exit $rc

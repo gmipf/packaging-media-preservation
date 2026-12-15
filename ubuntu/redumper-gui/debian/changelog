@@ -1,3 +1,12 @@
+redumper-gui (1.2.1-2) UNRELEASED; urgency=medium
+
+  * Link the pinned dumper by its real name, /usr/bin/redumper-rgui. Since
+    redumper729 was renamed to redumper-rgui in July 2026, the link pointed at
+    /usr/bin/redumper729, which no package installs any more, so the GUI could
+    not start a dump. The build now fails if that link does not resolve.
+
+ -- gmipf <gmipf64@gmail.com>  Tue, 15 Dec 2026 01:20:00 +0100
+
 redumper-gui (1.2.1-1) UNRELEASED; urgency=medium
 
   * Automated sync to upstream redumper-gui release v1.2.1.

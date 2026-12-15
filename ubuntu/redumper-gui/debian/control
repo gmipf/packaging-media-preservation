@@ -17,11 +17,14 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # The numbers below are the DERIVED floor, written by scripts/msrv-sync.sh: the
 # lowest rustc among the targets this package ships to (scripts/rust-targets.tsv),
 # which can sit above upstream's 1.92. README.md states the gap outright.
+# redumper-rgui is here only so debian/rules can check that the link to the
+# dumper resolves (the same reason the openSUSE spec has it in BuildRequires).
 Build-Depends: debhelper-compat (= 13),
                cargo (>= 1.93),
                rustc (>= 1.93),
                gcc,
-               imagemagick
+               imagemagick,
+               redumper-rgui
 Standards-Version: 4.6.2
 Homepage: https://github.com/Deterous/Redumper-GUI
 Rules-Requires-Root: no
