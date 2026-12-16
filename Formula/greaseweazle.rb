@@ -23,6 +23,7 @@ class Greaseweazle < Formula
   url "https://github.com/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-1.23/greaseweazle-1.23-vendored.tar.xz"
   sha256 "e5957c92c2d7c2fca1c4bf448d489225f31dd59db6bfb2f4c6abbd96fe5625d6"
   license all_of: ["Unlicense", "PSF-2.0", "MIT", "BSD-3-Clause"]
+  revision 1
 
   depends_on "certifi"
   depends_on "python@3.15"
@@ -43,8 +44,8 @@ class Greaseweazle < Formula
   end
 
   resource "urllib3" do
-    url "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz"
-    sha256 "63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63"
+    url "https://files.pythonhosted.org/packages/d4/a4/bbf89623456fed491a6620fb1983795ae40d3bdd29baa3816895f4047240/urllib3-2.8.1.tar.gz"
+    sha256 "e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95"
   end
 
   # Drops td0_lzss.c from the build (see the patch's description).
