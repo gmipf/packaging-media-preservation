@@ -1,0 +1,52 @@
+proof: redumper-dx | fedora | vendor-cap
+date: 2026-12-16
+lane/VM: test-fedora (Fedora Linux 44 KDE Plasma), repo COPR gmipf/media-preservation
+user groups: "gmipf wheel" (NO cdrom/disk/plugdev) -> groupless
+drive: PLEXTOR DVDR PX-760A (USB 0dc4:0061) -> /dev/sr1, mixed-mode CD
+       (ID_CDROM_MEDIA_CD=1, 4 tracks: 2 data, 2 audio; 342905 blocks), not mounted
+       node ACL from systemd's uaccess (CURRENT_TAGS=:systemd:uaccess:seat:):
+       user:gmipf:rw- ; /etc/udev/rules.d empty
+mechanism: Fedora %caps(cap_sys_rawio=ep) in fedora/redumper-dx/redumper-dx.spec
+note: redumper-dx is the redumper build disc-xplorer pins (b779), installed as
+      /usr/bin/redumper-dx next to the rolling redumper and the other pins.
+script: dx-d8.sh /dev/sr1, run over ssh as the account above; every run is cut by
+      `timeout 50`. Raw output kept outside the repo (.tmp/vm/dx-d8-fedora.out).
+
+--- delivery (as installed from COPR, never hand-touched) ---
+$ getcap /usr/bin/redumper-dx
+/usr/bin/redumper-dx cap_sys_rawio=ep
+$ rpm -qf /usr/bin/redumper-dx
+redumper-dx-779-1.fc44.x86_64
+$ /usr/bin/redumper-dx --version -> redumper (build: b779)
+
+--- GREEN (cap present): D8 vendor read reaches the drive ---
+$ redumper-dx disc --verbose --drive=/dev/sr1 --image-path=. --image-name=t
+redumper (build: b779)
+  inquiry: PLEXTOR - DVDR PX-760A (revision level: G107, vendor specific: SpiralDrive v1.0.0)
+  configuration: PLEXTOR (read offset: +30, C2 shift: 295, pre-gap start: -75,
+                 read method: D8, sector order: DATA_C2_SUB)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # lead-in start via D8
+\ [  0%] LBA:    -74/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }
+\ [  0%] LBA:    -73/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }
+  ... full pre-gap -75..-1 read ...
+| [  6%] LBA:  21167/342905, errors: { SCSIs: 0, C2s: 0, Q: 47 }  # last line before the cut
+counters over the whole run: distinct negative LBAs read = 75, lines with
+"SCSIs: [1-9]" = 0, "Operation not permitted" = 0
+rc=124 (cut by `timeout 50` -- the cap question is answered at LBA -75)
+
+--- RED (A/B: cap stripped with `setcap -r`, then restored by reinstalling) ---
+$ sudo setcap -r /usr/bin/redumper-dx ; getcap -> ''      # cap gone
+$ redumper-dx disc ... (same command)
+redumper (build: b779)
+  inquiry: PLEXTOR - DVDR PX-760A (revision level: G107, vendor specific: SpiralDrive v1.0.0)
+  configuration: PLEXTOR (... read method: D8, ...)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }error: SYSTEM (Operation not permitted)
+rc=255 ; distinct negative LBAs = 1, "Operation not permitted" = 1   # EPERM at the first D8 read
+$ sudo dnf -q -y reinstall redumper-dx ; rc=0
+$ getcap /usr/bin/redumper-dx -> /usr/bin/redumper-dx cap_sys_rawio=ep   # restored by the package
+
+VERDICT: PROVEN. The cap is package-delivered on /usr/bin/redumper-dx and is
+load-bearing: with it the D8 (opcode 0xD8, >=0xC0) lead-in read succeeds
+groupless for the full -75..-1 pre-gap; without it the identical read fails EPERM
+at LBA -75 (kernel blk_verify_command gate). Reinstalling the package put the cap
+back, so the VM ended in the delivered state.

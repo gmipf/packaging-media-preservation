@@ -129,14 +129,14 @@ aaru5|fedora|x86_64|vendor-cap|-|-|not-yet|fedora/aaru5/aaru5.spec
 discimagecreator|fedora|x86_64|vendor-cap|-|-|not-yet|fedora/discimagecreator/discimagecreator.spec
 redumper|fedora|x86_64|vendor-cap|2026-07-15|fb0579d39f362d6f|log:proofs/redumper-fedora-vendor-cap-x86_64.log|fedora/redumper/redumper.spec
 redumper-rgui|fedora|x86_64|vendor-cap|2026-07-17|baea572f33459419|log:proofs/redumper-rgui-fedora-vendor-cap-x86_64.log|fedora/redumper-rgui/redumper-rgui.spec
-redumper-dx|fedora|x86_64|vendor-cap|-|-|not-yet|fedora/redumper-dx/redumper-dx.spec
+redumper-dx|fedora|x86_64|vendor-cap|2026-12-16|789cb9353af0c98f|log:proofs/redumper-dx-fedora-vendor-cap-x86_64.log|fedora/redumper-dx/redumper-dx.spec
 redumper-mpf|fedora|x86_64|vendor-cap|2026-07-17|e197168dc1f3b88c|log:proofs/redumper-mpf-fedora-vendor-cap-x86_64.log|fedora/redumper-mpf/redumper-mpf.spec
 aaru|fedora|x86_64|node-floppy|2026-07-15|30ea05e5c84e003a|log:proofs/aaru-fedora-node-floppy-x86_64.log|fedora/aaru/70-aaru-floppy.rules,fedora/aaru/aaru.spec
 aaru5|fedora|x86_64|node-floppy|2026-07-15|e89c652cc880fe3e|log:proofs/aaru5-fedora-node-floppy-x86_64.log|fedora/aaru5/70-aaru5-floppy.rules,fedora/aaru5/aaru5.spec
 discimagecreator|fedora|x86_64|node-floppy|-|-|not-yet|fedora/discimagecreator/70-discimagecreator-floppy.rules,fedora/discimagecreator/discimagecreator.spec
 redumper|debian|x86_64|vendor-cap|2026-07-15|5111b9c6410cdef5|log:proofs/redumper-debian-vendor-cap-x86_64.log|ubuntu/redumper/debian/redumper.postinst
 redumper-rgui|debian|x86_64|vendor-cap|2026-07-17|0e8578b2c1070b04|log:proofs/redumper-rgui-debian-vendor-cap-x86_64.log|ubuntu/redumper-rgui/debian/redumper-rgui.postinst
-redumper-dx|debian|x86_64|vendor-cap|-|-|not-yet|ubuntu/redumper-dx/debian/redumper-dx.postinst
+redumper-dx|debian|x86_64|vendor-cap|2026-12-16|9999ec1d1ed46ae9|log:proofs/redumper-dx-debian-vendor-cap-x86_64.log|ubuntu/redumper-dx/debian/redumper-dx.postinst
 redumper-mpf|debian|x86_64|vendor-cap|2026-07-17|f95d1286074e0120|log:proofs/redumper-mpf-debian-vendor-cap-x86_64.log|ubuntu/redumper-mpf/debian/redumper-mpf.postinst
 aaru|debian|x86_64|vendor-cap|2026-07-15|94e4f73523de3c9f|log:proofs/aaru-debian-vendor-cap-x86_64.log|ubuntu/aaru/debian/aaru.postinst
 aaru5|debian|x86_64|vendor-cap|-|-|not-yet|ubuntu/aaru5/debian/aaru5.postinst
@@ -149,7 +149,7 @@ aaru5|opensuse|x86_64|vendor-cap|-|-|not-yet|opensuse/aaru5/aaru5.spec
 discimagecreator|opensuse|x86_64|vendor-cap|-|-|not-yet|opensuse/discimagecreator/discimagecreator.spec
 redumper|opensuse|x86_64|vendor-cap|2026-07-15|776b3afa06906366|log:proofs/redumper-opensuse-vendor-cap-x86_64.log|opensuse/redumper/redumper.spec
 redumper-rgui|opensuse|x86_64|vendor-cap|2026-07-17|7df6e2e85b248834|log:proofs/redumper-rgui-opensuse-vendor-cap-x86_64.log|opensuse/redumper-rgui/redumper-rgui.spec
-redumper-dx|opensuse|x86_64|vendor-cap|-|-|not-yet|opensuse/redumper-dx/redumper-dx.spec
+redumper-dx|opensuse|x86_64|vendor-cap|2026-12-16|8bb787cef8d3314a|log:proofs/redumper-dx-opensuse-vendor-cap-x86_64.log|opensuse/redumper-dx/redumper-dx.spec
 redumper-mpf|opensuse|x86_64|vendor-cap|2026-07-17|5e9f878ba666f767|log:proofs/redumper-mpf-opensuse-vendor-cap-x86_64.log|opensuse/redumper-mpf/redumper-mpf.spec
 aaru|opensuse|x86_64|node-floppy|2026-07-15|e6a316029155c287|log:proofs/aaru-opensuse-node-floppy-x86_64.log|opensuse/aaru/70-aaru-floppy.rules,opensuse/aaru/aaru.spec
 aaru5|opensuse|x86_64|node-floppy|2026-07-15|b33098b557096e98|log:proofs/aaru5-opensuse-node-floppy-x86_64.log|opensuse/aaru5/70-aaru5-floppy.rules,opensuse/aaru5/aaru5.spec
@@ -162,4 +162,4 @@ redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/re
 discimagecreator|macos|x86_64|vendor-iokit|2026-12-07|78503beb8248f5b1|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
 greaseweazle|macos|x86_64|node-usb|-|-|not-yet|Formula/greaseweazle.rb
 redumper-rgui|macos|x86_64|vendor-iokit|2026-12-02|58d3f395007e8708|log:proofs/redumper-rgui-macos-vendor-iokit-x86_64.log|Casks/redumper-gui.rb
-redumper-dx|macos|x86_64|vendor-iokit|-|-|not-yet|Casks/disc-xplorer.rb
+redumper-dx|macos|x86_64|vendor-iokit|2026-12-16|d65d9951c97b32b5|log:proofs/redumper-dx-macos-vendor-iokit-x86_64.log|Casks/disc-xplorer.rb

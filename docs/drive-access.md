@@ -139,7 +139,7 @@ whole cask minus version, sha256 and url and the stanzas that only describe it
 (name, desc, homepage, caveats). A version bump keeps the proof, while a
 different app, architecture, `depends_on` or install step voids it. Every cask
 needs a macOS line, named after the dumper inside the app: `redumper-gui`'s is
-`redumper-rgui`, `disc-xplorer`'s `redumper-dx` (not measured yet). The exception is `mpf-gui`, a front end like `mpf` on Linux:
+`redumper-rgui`, `disc-xplorer`'s `redumper-dx`. The exception is `mpf-gui`, a front end like `mpf` on Linux:
 its app runs `redumper-mpf` and DiscImageCreator from the tap, which have lines
 of their own.
 

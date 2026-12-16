@@ -1,0 +1,48 @@
+proof: redumper-dx | debian | vendor-cap
+date: 2026-12-16
+lane/VM: test-debian (Debian 13), repo OBS home:gmipf:media-preservation/Debian_13
+user groups: "gmipf sudo audio dip video users netdev scanner bluetooth lpadmin"
+             (NO cdrom/disk/plugdev) -> groupless
+drive: PLEXTOR DVDR PX-760A (USB 0dc4:0061) -> /dev/sr1, mixed-mode CD
+       (4 tracks: 2 data, 2 audio; 342905 blocks), not mounted
+       node ACL from systemd's uaccess (CURRENT_TAGS=:uaccess:seat:systemd:):
+       user:gmipf:rw- ; /etc/udev/rules.d empty
+mechanism: Debian setcap in ubuntu/redumper-dx/debian/redumper-dx.postinst
+           (the postinst-setcap path, delivered by OBS)
+note: redumper-dx is the redumper build disc-xplorer pins (b779). It was not
+      installed before this run: `apt-get install redumper-dx` from the OBS repo
+      (candidate 779-1), so the cap below is the one the postinst set.
+script: dx-d8.sh /dev/sr1, run over ssh as the account above; every run is cut by
+      `timeout 50`. Raw output kept outside the repo (.tmp/vm/dx-d8-debian.out).
+
+--- delivery (as installed from OBS, never hand-touched) ---
+$ /sbin/getcap /usr/bin/redumper-dx
+/usr/bin/redumper-dx cap_sys_rawio=ep
+$ dpkg -S /usr/bin/redumper-dx -> redumper-dx: /usr/bin/redumper-dx   (redumper-dx 779-1)
+$ /usr/bin/redumper-dx --version -> redumper (build: b779)
+
+--- GREEN (cap present): D8 vendor read reaches the drive ---
+$ redumper-dx disc --verbose --drive=/dev/sr1 --image-path=. --image-name=t
+redumper (build: b779)
+  inquiry: PLEXTOR - DVDR PX-760A (revision level: G107, vendor specific: SpiralDrive v1.0.0)
+  configuration: PLEXTOR (read offset: +30, C2 shift: 295, pre-gap start: -75,
+                 read method: D8, sector order: DATA_C2_SUB)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # lead-in start via D8
+  ... full pre-gap -75..-1 read ...
+/ [  6%] LBA:  22650/342905, errors: { SCSIs: 0, C2s: 0, Q: 52 }  # last line before the cut
+counters over the whole run: distinct negative LBAs read = 75, lines with
+"SCSIs: [1-9]" = 0, "Operation not permitted" = 0
+rc=124 (cut by `timeout 50`)
+
+--- RED (A/B: cap stripped with `setcap -r`, then restored by reinstalling) ---
+$ sudo setcap -r /usr/bin/redumper-dx ; getcap -> ''      # cap gone
+$ redumper-dx disc ... (same command)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }error: SYSTEM (Operation not permitted)
+rc=255 ; distinct negative LBAs = 1, "Operation not permitted" = 1   # EPERM at the first D8 read
+$ sudo apt-get -qq -y --reinstall install redumper-dx ; rc=0
+$ getcap /usr/bin/redumper-dx -> /usr/bin/redumper-dx cap_sys_rawio=ep   # the postinst set it again
+
+VERDICT: PROVEN. The postinst-delivered cap on /usr/bin/redumper-dx is
+load-bearing: with it the D8 lead-in read (-75..-1) succeeds groupless; without it
+the identical read fails EPERM at LBA -75. The reinstall ran the postinst a second
+time and the cap came back, so the VM ended in the delivered state.

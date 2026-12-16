@@ -1,0 +1,91 @@
+proof: redumper-dx | macos | vendor-iokit
+       (the redumper inside Disc Xplorer.app, delivered by Casks/disc-xplorer.rb)
+date: 2026-12-16
+lane/VM: test-macos, macOS 26.5.2 (25F84), Intel x86_64 (VM model MacPro7,1),
+         Casks/disc-xplorer.rb from this tap (Disc Xplorer 2.1.17, x64 zip);
+         the cask minus version, sha256, url and its describing stanzas is what
+         this ledger line fingerprints.
+         System Integrity Protection is DISABLED on this VM (`csrutil status`).
+account: proofstd, uid 502, a STANDARD account:
+         `dseditgroup -o checkmember -m proofstd admin`
+           -> "proofstd is NOT a member of admin"
+         groups: staff everyone localaccounts _lpoperator com.apple.sharepoint.group.1
+start:   over ssh, `sudo -u proofstd -H bash /Users/Shared/proof-dx-cask.sh disk6 45`.
+         sudo only switches the account: the script and every dumper it started
+         ran as uid 502, without root (the image files below belong to
+         proofstd:staff).
+drive:   PLEXTOR DVDR PX-760A, firmware revision G107 (USB, passed through to
+         the VM) -> BSD name disk6; mixed-mode CD-ROM, 4 tracks (data, audio,
+         audio, data), 342905 blocks, data track mounted by macOS before the run
+mechanism: none in the cask. IOKit hands an optical drive to a plain user
+         (SCSITask device interface), without root, a capability or a group.
+         What the cask decides is which app lands where, for which architecture
+         and macOS, so the cask is fingerprinted (scripts/proof-status.sh,
+         mech_slice_cask).
+method:  the script of the redumper-gui cask proof (proofs/redumper-rgui-macos-
+         vendor-iokit-x86_64.log), pointed at the redumper inside this app and
+         started the way the app starts it: disc-xplorer sets DYLD_LIBRARY_PATH
+         to the app's Contents/Resources/lib when it runs its redumper, because
+         that redumper links @rpath/libc++.1.dylib from there (started without
+         it, dyld aborts: "Library not loaded: @rpath/libc++.1.dylib"). Before
+         each run the script waits until the drive shows its disc and no dumper
+         runs, then 10 s more; every run is stopped by SIGINT after 45 s.
+
+--- delivery (as installed from the tap, never hand-touched) ---
+$ brew install --cask gmipf/media-preservation/disc-xplorer   (admin account gmipf,
+  tap at origin/main)
+  -> /Applications/Disc Xplorer.app, Caskroom/disc-xplorer/2.1.17,
+     CFBundleShortVersionString 2.1.17
+/Applications/Disc Xplorer.app/Contents/MacOS/redumper
+  -rwxr-xr-x  gmipf admin  1928064 B
+  com.apple.quarantine: 0181;6b21f3b8;Homebrew\x20Cask;...   (left on by the cask)
+$ DYLD_LIBRARY_PATH="/Applications/Disc Xplorer.app/Contents/Resources/lib" \
+  "/Applications/Disc Xplorer.app/Contents/MacOS/redumper" --version
+redumper (build: b779)        # the build fedora/redumper-dx pins on Linux
+
+--- GREEN (ordinary folder, standard account): the D8 vendor read reaches the drive ---
+$ cd /Users/proofstd/proof-dx
+$ env DYLD_LIBRARY_PATH="/Applications/Disc Xplorer.app/Contents/Resources/lib" \
+  "/Applications/Disc Xplorer.app/Contents/MacOS/redumper" disc --verbose --drive=disk6 --image-path=. --image-name=t
+redumper (build: b779)
+  inquiry: PLEXTOR - DVDR PX-760A (revision level: G107, vendor specific: SpiralDrive v1.0.0)
+  configuration: PLEXTOR (read offset: +30, C2 shift: 295, pre-gap start: -75,
+                 read method: D8, sector order: DATA_C2_SUB)
+- [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # first read, pre-gap start
+  ... LBA -75..-1 read (75 distinct negative LBAs), 0 SCSI errors ...
+- [  1%] LBA:   5596/342905, errors: { SCSIs: 0, C2s: 0, Q: 7 }
+[LBA:   5597] forced stop                                  # the SIGINT after 45 s
+media errors: SCSI: 0 samples, C2: 0 samples, Q: 7
+rc=130 (stopped by the SIGINT)
+files, owner proofstd:staff: t.scram 119356824 B, t.state 29839206 B,
+  t.subcode 4871712 B, t.log, t.toc, t.fulltoc
+counters over the whole run: distinct negative LBAs read = 75,
+  lines with "SCSIs: [1-9]" = 0
+
+--- RED (counter-check: the identical command while a second instance holds the drive) ---
+holder, started first in /Users/proofstd/proof-dx-holder, same account and command:
+  configuration: PLEXTOR (... read method: D8 ...)
+  - [  0%] LBA:    -75/342905, errors: { SCSIs: 0, C2s: 0, Q: 0 }   # holder reading
+$ cd /Users/proofstd/proof-dx-red
+$ env DYLD_LIBRARY_PATH="/Applications/Disc Xplorer.app/Contents/Resources/lib" \
+  "/Applications/Disc Xplorer.app/Contents/MacOS/redumper" disc --verbose --drive=disk6 --image-path=. --image-name=t
+error: failed to unmount drive, status: unknown status (0xf8da0003)
+rc=255 ; that line is the whole output (68 bytes): no inquiry, no D8 line,
+  no image file
+holder stopped by SIGINT afterwards: rc=130
+
+VERDICT: PROVEN for a standard (non-admin) account. Installed from the tap as
+upstream's own app, the redumper inside it (b779), started the way the app starts
+it and running as uid 502 without root, reached the drive and read LBA -75..-1
+and on through the Plextor vendor D8 command, 0 SCSI errors. As with the
+formulae, there is no permission in the cask to take away, so the RED half is
+not an A/B of a mechanism: it is the same command and account at a moment the
+drive is not available, and it fails visibly (rc 255, no D8 line). The GREEN
+observation could therefore have failed.
+Limits: the Mac is a VM with System Integrity Protection DISABLED, and the
+script was started from an ssh session (on this VM sshd holds Full Disk Access).
+What this proves is the account: standard, no root. The redumper was started
+directly with the app's DYLD_LIBRARY_PATH, not from the app's window. The first
+open of the app (Open Anyway) needs an administrator's name and password; that
+step is not covered here. Privacy-controlled folders (Desktop, Documents,
+Downloads) are not covered either: see the formula proof.
