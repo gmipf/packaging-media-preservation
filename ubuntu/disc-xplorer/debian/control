@@ -17,6 +17,12 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # project() names no LANGUAGES, so CMake also looks for a C++ compiler.
 # imagemagick renders the four hicolor sizes upstream does not ship.
 # redumper-dx: debian/rules checks that the dumper link resolves.
+# libjpeg62-turbo-dev | libjpeg-dev: libgtk-3-dev pulls libgdk-pixbuf-2.0-dev
+# and libtiff-dev, which depend on libjpeg-dev. Debian 13 has two packages that
+# provide it (libjpeg-dev and libjpeg62-turbo-dev). apt picks one; OBS stops
+# with "unresolvable: have choice for libjpeg-dev". Naming one here settles it
+# on Debian. Ubuntu has no libjpeg62-turbo-dev and takes libjpeg-dev, which OBS
+# already resolved there without a choice.
 Build-Depends: debhelper-compat (= 13),
                cargo (>= 1.91) | cargo-1.91,
                rustc (>= 1.91) | rustc-1.91,
@@ -28,6 +34,7 @@ Build-Depends: debhelper-compat (= 13),
                libjavascriptcoregtk-4.1-dev,
                libsoup-3.0-dev,
                libgtk-3-dev,
+               libjpeg62-turbo-dev | libjpeg-dev,
                desktop-file-utils,
                imagemagick,
                redumper-dx
