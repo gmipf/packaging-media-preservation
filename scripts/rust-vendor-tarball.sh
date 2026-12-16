@@ -51,14 +51,33 @@
 # Needs network and a Rust toolchain (and Node for disc-xplorer); run it outside
 # the command sandbox.
 #
+# THE FLOOR CHECK
+# ---------------
+# The published tree must build on the package's lowest target. Upstream's own
+# rust-version is one input to that, but every crate the lockfile pins declares
+# its own, so the question is asked of the build's dependency graph
+# (scripts/cargo-msrv.py says why and what it cannot see). Before packing, this
+# script fails when that graph needs a newer rustc than the floor. With --msrv
+# it only answers the question -- the version the graph needs, alone on stdout,
+# everything else on stderr -- so that a watcher can switch off the targets below
+# it (scripts/msrv-disable.sh) before it vendors.
+#
 # Usage:
 #   scripts/rust-vendor-tarball.sh redumper-gui 1.0.1
 #   scripts/rust-vendor-tarball.sh redumper-gui 1.0.1 --publish
+#   scripts/rust-vendor-tarball.sh redumper-gui 1.0.1 --msrv
 set -euo pipefail
 
-TOOL=${1:?usage: rust-vendor-tarball.sh <tool> <version> [--publish]}
-VERSION=${2:?usage: rust-vendor-tarball.sh <tool> <version> [--publish]}
+TOOL=${1:?usage: rust-vendor-tarball.sh <tool> <version> [--publish|--msrv]}
+VERSION=${2:?usage: rust-vendor-tarball.sh <tool> <version> [--publish|--msrv]}
 PUBLISH=${3:-}
+case "$PUBLISH" in
+    ""|--publish) ;;
+    --msrv) exec 3>&1 1>&2 ;;  # the answer alone on stdout (fd 3), progress on stderr
+    *) echo "usage: rust-vendor-tarball.sh <tool> <version> [--publish|--msrv]" >&2; exit 1 ;;
+esac
+# Absolute: the checks below run after a pushd into the source tree.
+MSRV_CHECK="$(cd "$(dirname "$0")" && pwd)/cargo-msrv.py"
 
 # Per tool:
 #   CRATE      the root package's name in Cargo.lock -- the one entry whose own
@@ -145,7 +164,7 @@ trap 'rm -rf "$WORK"' EXIT
 SRCDIR="${TOOL}-${VERSION}"
 TARBALL="${TOOL}-${VERSION}-vendored.tar.xz"
 
-command -v cargo-vendor-filterer >/dev/null || {
+[ "$PUBLISH" = --msrv ] || command -v cargo-vendor-filterer >/dev/null || {
     echo "cargo-vendor-filterer is missing (dnf install cargo-vendor-filterer)" >&2
     exit 1
 }
@@ -214,6 +233,17 @@ else
     cargo generate-lockfile
 fi
 
+if [ "$PUBLISH" = --msrv ]; then
+    # The same graph the floor check below reads from the vendored tree, asked
+    # of the registry instead: nothing is vendored in this mode.
+    for p in "${PLATFORMS[@]}"; do
+        cargo metadata --locked --format-version 1 --filter-platform "$p" "${FEATURES[@]}" \
+            > "${WORK}/graph-${p}.json"
+    done
+    python3 "$MSRV_CHECK" "${WORK}"/graph-*.json >&3
+    exit 0
+fi
+
 echo ":: vendoring crates (filtered to ${PLATFORMS[*]})"
 VENDOR_OPTS=("${FEATURES[@]}")
 [ "$DIRS" != versioned ] || VENDOR_OPTS+=(--versioned-dirs)
@@ -253,8 +283,8 @@ EOF
 echo ":: checking that no crate the build needs was stubbed"
 for p in "${PLATFORMS[@]}"; do
     CARGO_HOME="${WORK}/empty-cargo-home" cargo metadata --offline --locked \
-        --format-version 1 --filter-platform "$p" "${FEATURES[@]}" > "${WORK}/metadata.json"
-    python3 -I - "${WORK}/metadata.json" "${PWD}/vendor" "$p" <<'PY'
+        --format-version 1 --filter-platform "$p" "${FEATURES[@]}" > "${WORK}/metadata-${p}.json"
+    python3 -I - "${WORK}/metadata-${p}.json" "${PWD}/vendor" "$p" <<'PY'
 import json
 import os
 import sys
@@ -296,6 +326,21 @@ if stubs:
 print(f":: {platform}: {crates} crates on the build's graph, none stubbed")
 PY
 done
+
+# THE FLOOR CHECK (top of this file), on the graphs the stub check just read.
+echo ":: checking the build's graph against ${TOOL}'s floor ${MSRV}"
+rc=0
+python3 "$MSRV_CHECK" --floor "$MSRV" "${WORK}"/metadata-*.json || rc=$?
+case "$rc" in
+    0) ;;
+    1) echo "the build's graph needs a newer rustc than ${TOOL}'s floor ${MSRV} (above):" \
+            "scripts/msrv-disable.sh ${TOOL} <that version> switches off the targets that cannot" \
+            "build it -- the watchers do it first, with --msrv. Nothing was packed." >&2
+       exit 1 ;;
+    *) echo "could not measure the rustc the build's graph needs (cargo-msrv.py exit ${rc}," \
+            "above). Nothing was packed." >&2
+       exit 1 ;;
+esac
 
 popd >/dev/null
 

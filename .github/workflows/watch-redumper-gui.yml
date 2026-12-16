@@ -103,8 +103,8 @@ jobs:
         id: msrv
         if: steps.check.outputs.tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -uo pipefail
           # This step used to MEASURE and print ::warning::, and call itself a
@@ -114,20 +114,19 @@ jobs:
           # was checked against the OBS targets (Debian_12, xUbuntu_22.04/24.04,
           # zero binaries) and never against COPR, where epel-8/9/10 sit at
           # EXACTLY the floor with six real packages on them.
-          DECL=$(gh api "repos/Deterous/Redumper-GUI/contents/Cargo.toml?ref=${TAG}" --jq .content \
-                 | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
-          if [ -z "$DECL" ]; then
-            FLOOR=$(python3 scripts/rust_targets.py floor redumper-gui) || {
-              echo "::error::scripts/rust_targets.py could not derive redumper-gui's floor -- see above"; exit 1; }
-            echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
-            exit 0
-          fi
+          # What the release needs is what its dependency graph needs: upstream's
+          # rust-version AND every crate its lockfile pins (scripts/cargo-msrv.py
+          # says why; egui 0.35 alone needs 1.92). Asked the way the vendoring
+          # step below resolves the tree.
+          NEED=$(bash scripts/rust-vendor-tarball.sh redumper-gui "$VERSION" --msrv) || {
+            echo "::error::could not measure the rustc redumper-gui ${TAG}'s dependency graph needs -- see above. Nothing was changed."; exit 1; }
+          echo "redumper-gui ${TAG} needs rustc ${NEED}"
 
           # `rc=0; ... || rc=$?` is mandatory: GitHub runs steps as `bash -e {0}`,
           # so a bare call would kill the step on any non-zero exit -- including
           # the ones this step exists to branch on.
           rc=0
-          bash scripts/msrv-disable.sh redumper-gui "$DECL" || rc=$?
+          bash scripts/msrv-disable.sh redumper-gui "$NEED" || rc=$?
           echo "msrv-disable exit ${rc}"
 
           case "$rc" in

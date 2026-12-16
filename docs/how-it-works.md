@@ -411,6 +411,17 @@ crates the build needs with empty stubs wherever two versions of a crate were
 vendored and the build uses only the older one. `scripts/rust-vendor-tarball.sh`
 fails when a crate on the build's dependency graph is a stub, for every tool.
 
+**A new release of a Rust tool can raise its floor** without upstream's own
+`rust-version` changing: every crate in the lockfile declares its own (Disc
+Xplorer 2.1.17 declares none, and its graph needs 1.89). So the watchers ask
+the release's dependency graph for the highest `rust-version` on it
+(`scripts/rust-vendor-tarball.sh <tool> <version> --msrv`, via
+`scripts/cargo-msrv.py`) and switch off the targets below that
+(`scripts/msrv-disable.sh`) before they vendor. The vendoring script then
+refuses to pack a tree whose graph needs more than the floor. A crate that
+declares no `rust-version` (about a third on Disc Xplorer's graph) is invisible
+to this, and still shows up as a failed build.
+
 **Enterprise Linux needs EPEL** at install time: `aaru` and `mpf-gui` need
 `libunwind`, and enterprise Linux ships it in EPEL, not in BaseOS/AppStream.
 Without EPEL those two are unresolvable and the `mpf` meta-package fails with

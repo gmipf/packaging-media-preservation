@@ -76,22 +76,20 @@ jobs:
       - name: Switch off targets the new Rust floor leaves behind
         if: steps.check.outputs.tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -uo pipefail
-          DECL=$(gh api "repos/Redrrx/ps3dec/contents/Cargo.toml?ref=${TAG}" --jq .content \
-                 | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
-          if [ -z "$DECL" ]; then
-            FLOOR=$(python3 scripts/rust_targets.py floor ps3dec) || {
-              echo "::error::scripts/rust_targets.py could not derive ps3dec's floor -- see above"; exit 1; }
-            echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
-            exit 0
-          fi
+          # What the release needs is what its dependency graph needs: upstream's
+          # rust-version AND every crate its lockfile pins (scripts/cargo-msrv.py
+          # says why). Asked the way the vendoring step below resolves the tree.
+          NEED=$(bash scripts/rust-vendor-tarball.sh ps3dec "$VERSION" --msrv) || {
+            echo "::error::could not measure the rustc ps3dec ${TAG}'s dependency graph needs -- see above. Nothing was changed."; exit 1; }
+          echo "ps3dec ${TAG} needs rustc ${NEED}"
           # rc=0; ... || rc=$? -- a bare call would end the step (bash -e) on
           # the very exit codes this step branches on.
           rc=0
-          bash scripts/msrv-disable.sh ps3dec "$DECL" || rc=$?
+          bash scripts/msrv-disable.sh ps3dec "$NEED" || rc=$?
           echo "msrv-disable exit ${rc}"
           case "$rc" in
             0)  echo "floor holds -- nothing switched off" ;;

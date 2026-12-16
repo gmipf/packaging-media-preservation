@@ -87,23 +87,21 @@ jobs:
       - name: Switch off targets the new Rust floor leaves behind
         if: steps.check.outputs.tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -uo pipefail
-          # The crate is src-tauri/, not the repository root.
-          DECL=$(gh api "repos/whatever-industries/disc-xplorer/contents/src-tauri/Cargo.toml?ref=${TAG}" --jq .content \
-                 | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
-          if [ -z "$DECL" ]; then
-            FLOOR=$(python3 scripts/rust_targets.py floor disc-xplorer) || {
-              echo "::error::scripts/rust_targets.py could not derive disc-xplorer's floor -- see above"; exit 1; }
-            echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
-            exit 0
-          fi
+          # What the release needs is what its dependency graph needs: upstream's
+          # rust-version (it declares none at 2.1.17) AND every crate its
+          # lockfile pins (scripts/cargo-msrv.py says why). Asked the way the
+          # vendoring step below resolves the tree.
+          NEED=$(bash scripts/rust-vendor-tarball.sh disc-xplorer "$VERSION" --msrv) || {
+            echo "::error::could not measure the rustc disc-xplorer ${TAG}'s dependency graph needs -- see above. Nothing was changed."; exit 1; }
+          echo "disc-xplorer ${TAG} needs rustc ${NEED}"
           # rc=0; ... || rc=$? -- a bare call would end the step (bash -e) on
           # the very exit codes this step branches on.
           rc=0
-          bash scripts/msrv-disable.sh disc-xplorer "$DECL" || rc=$?
+          bash scripts/msrv-disable.sh disc-xplorer "$NEED" || rc=$?
           echo "msrv-disable exit ${rc}"
           case "$rc" in
             0)  echo "floor holds -- nothing switched off" ;;
@@ -111,7 +109,7 @@ jobs:
             # Not the partial wildcard of the other two (see the header): for
             # this job, 3 means the job and the column disagree, which
             # msrv-sync.sh --check refuses on every push.
-            3)  echo "::error::msrv-disable.sh could not express the new Rust floor ${DECL} in the disc-xplorer job of .packit.yaml (exit 3) -- the job and its column in scripts/rust-targets.tsv disagree, which bash scripts/msrv-sync.sh --check names. Nothing was changed."
+            3)  echo "::error::msrv-disable.sh could not express the new Rust floor ${NEED} in the disc-xplorer job of .packit.yaml (exit 3) -- the job and its column in scripts/rust-targets.tsv disagree, which bash scripts/msrv-sync.sh --check names. Nothing was changed."
                 exit 1 ;;
             *)  echo "::error::msrv-disable.sh failed with ${rc} -- see the log above. Do not ship this release until it is resolved."
                 exit 1 ;;
