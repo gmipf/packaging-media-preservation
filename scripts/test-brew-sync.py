@@ -197,8 +197,11 @@ check("greaseweazle rewrite: downloads the new tarball only", [u.rsplit("/", 1)[
 check("greaseweazle rewrite: the PyPI resources untouched",
       [x for x in gw_new.split("\n") if "pythonhosted" in x or x.startswith("    sha256")],
       [x for x in gw_rb.split("\n") if "pythonhosted" in x or x.startswith("    sha256")])
-gw_rev = gw_rb.replace("  license ", "  revision 2\n  license ", 1)
-assert "revision" not in gw_rb and gw_rev != gw_rb, "fixtures did not apply"
+# (from the formula without its revision line: brew-pypi.py writes one whenever
+# PyPI moves under the same release)
+gw_plain = "\n".join(x for x in gw_rb.split("\n") if not b.REVISION_LINE.match(x))
+gw_rev = gw_plain.replace("  license ", "  revision 2\n  license ", 1)
+assert "revision" not in gw_plain and gw_rev != gw_plain, "fixtures did not apply"
 check("greaseweazle: a new release drops brew-pypi.py's revision", revision(b.rewrite(GW, gw_rev, gw_next, fetch=fake)),
       0)
 check("greaseweazle: the same release keeps it", b.rewrite(GW, gw_rev, gw_spec, fetch=fake) == gw_rev, True)

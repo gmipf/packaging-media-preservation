@@ -163,10 +163,14 @@ check("resolve: a requirement on a release nobody has -> stop",
       resolve(requires={"requests": ["idna>=9"]}), "Stop")
 
 # --- the formula's form ---------------------------------------------------------------------
-gw = (ROOT / "Formula/greaseweazle.rb").read_text(encoding="utf-8")
+committed = (ROOT / "Formula/greaseweazle.rb").read_text(encoding="utf-8")
+check("form: the committed formula", p.check_form(CFG, committed), [])
+# The cases below start from the formula without its revision line: the watcher
+# writes one whenever PyPI moves under the same release, the next release drops it.
+gw = p.REVISION.sub("", committed)
+assert not p.REVISION.search(gw), "fixtures did not apply"
 bl = p.blocks(gw)
 names = [b[2] for b in bl]
-check("form: the committed formula", p.check_form(CFG, gw), [])
 lines = gw.split("\n")
 
 
