@@ -254,7 +254,9 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   redumper-gui's, and runs `%prep` on it before it commits. It reads the
   redumper build the release bundles from upstream's `.redumper/upstream.json`
   at the tag and moves `redumper-dx` with it, after hashing the two Linux zips
-  the `redumper-dx` spec fetches against the sha256 that file pins.
+  the `redumper-dx` spec fetches against the sha256 that file pins. The cask
+  moves in the same commit (`brew-sync.py`, both zips downloaded for their
+  checksums first).
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
@@ -279,13 +281,13 @@ See `.packit.yaml` for the per-tool trigger configuration.
 ### macOS
 
 The redumper, DiscImageCreator, MPF, Aaru, ProtectionScan, CiderPress II, ps3dec,
-Greaseweazle and consumer-pin watchers rewrite the Homebrew formulae, and the MPF and Redumper-GUI watchers the casks, in the same
+Greaseweazle and consumer-pin watchers rewrite the Homebrew formulae, and the MPF, Redumper-GUI and Disc Xplorer watchers the casks, in the same
 commit as the other lanes (`scripts/brew-sync.py`, which takes every version
 from the Fedora spec and downloads each new source for its checksum), then run
 `homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
 every formula is installed from source, tested with `brew test` and audited;
 every cask is installed, audited, started and checked, and removed again
-(Redumper-GUI: the redumper in its app; MPF: the app itself for 15 seconds, and
+(Redumper-GUI and Disc Xplorer: the redumper in their apps; MPF: the app itself for 15 seconds, and
 the config its launcher writes). A formula that installs upstream's prebuilt
 programs names the macOS they were built for, and `homebrew.yml` checks that
 against the programs themselves (redumper and Aaru: macOS 12, MPF: 14);
@@ -471,7 +473,17 @@ app, unchanged. It runs only the redumper inside its bundle, which is the build
 and `depends_on` against the macOS that redumper needs (12; the app itself says
 11). Apple has not notarized the app, and the cask leaves macOS's quarantine on
 it, so its first start has to be allowed once in System Settings with an
-administrator's password (measured on macOS 26.5.2). Aaru (`aaru`) is
+administrator's password (measured on macOS 26.5.2). Disc Xplorer
+(`disc-xplorer`, a cask) is upstream's own app as well, with the build
+`redumper-dx` pins on Linux inside. The app starts that redumper with
+`DYLD_LIBRARY_PATH` on the app's own lib folder, because the binary looks for
+its libc++ in a folder the app does not have (started without it, dyld stops;
+measured). `homebrew.yml` starts it the same way and checks it against the pin,
+and `depends_on` against the newest macOS the app's programs need (12, the
+redumper's; the app's own program says 10.13 on Intel). Its first start is
+allowed the same way (measured on macOS 26.5.2). Unlike the Linux packages it
+updates itself when asked to, so the cask says `auto_updates` and `brew
+upgrade` leaves it to the app. Aaru (`aaru`) is
 upstream's own macOS build of the v6 pre-release, repackaged, for image
 files only: its device layer does not support macOS
 (`aaru device list` fails there, measured on both architectures). On
@@ -497,7 +509,7 @@ has not been measured yet.
 ├── .github/workflows/      # watchers, OBS and COPR safety nets, Homebrew CI, repo checks
 ├── .githooks/              # pre-commit: proof ledger + lint; commit-msg: the docs gate
 ├── Formula/                # Homebrew tap, one formula per command-line tool
-├── Casks/                  # Homebrew tap, apps (mpf-gui, redumper-gui)
+├── Casks/                  # Homebrew tap, apps (mpf-gui, redumper-gui, disc-xplorer)
 ├── fedora/<tool>/          # RPM spec + what it ships besides upstream's files
 ├── ubuntu/<tool>/debian/   # Debian-format recipe, for Debian AND Ubuntu
 ├── opensuse/<tool>/        # OBS lane: openSUSE spec + generated .dsc, debian.tar.gz, _service

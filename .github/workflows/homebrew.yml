@@ -217,6 +217,32 @@ jobs:
                 [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
                   || { echo "::error::depends_on macos does not match the app's redumper"; exit 1; }
                 ;;
+              disc-xplorer)
+                app="/Applications/Disc Xplorer.app"
+                # The app runs the redumper next to it with DYLD_LIBRARY_PATH on
+                # its own lib folder: the binary looks for its libc++ in
+                # Contents/lib, the app keeps it in Contents/Resources/lib.
+                # Started the same way, it has to be the build the Linux lanes
+                # pin for this app (fedora/redumper-dx).
+                want=$(sed -n 's/^%global rdbuild \([0-9]*\)$/\1/p' fedora/redumper-dx/redumper-dx.spec)
+                [ -n "$want" ] || { echo "::error::no rdbuild in fedora/redumper-dx/redumper-dx.spec"; exit 1; }
+                out=$(DYLD_LIBRARY_PATH="$app/Contents/Resources/lib" "$app/Contents/MacOS/redumper" --version)
+                echo "$out"
+                [[ $out == *"build: b$want"* ]] \
+                  || { echo "::error::the app's redumper is not b$want"; exit 1; }
+                # depends_on names the newest macOS the programs in the app were
+                # built for (the redumper's 12.0; the app's own program and its
+                # Info.plist ask for less). LC_VERSION_MIN_MACOSX is the same
+                # floor in older programs (the app's x86_64 build: 10.13).
+                minos=$(for x in "$app"/Contents/MacOS/*; do
+                    otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION"); m = ($2 == "LC_VERSION_MIN_MACOSX") }
+                                         (b && $1 == "minos" || m && $1 == "version") && !n++ { print $2 }'
+                  done | awk -F. '{ v = $1 * 1000 + $2 } v > max { max = v; s = $0 } END { print s }')
+                dep=$(brew info --cask --json=v2 "$name" | jq -r '.casks[0].depends_on.macos[">="][0] // empty')
+                echo "the app's programs need macOS ${minos:-?}; the cask declares ${dep:-nothing}"
+                [ -n "$minos" ] && [ "${minos%%.*}" = "$dep" ] \
+                  || { echo "::error::depends_on macos does not match the programs in the app"; exit 1; }
+                ;;
               mpf-gui)
                 # The cask's steps build this app around MPF's program.
                 app=/Applications/MPF.app

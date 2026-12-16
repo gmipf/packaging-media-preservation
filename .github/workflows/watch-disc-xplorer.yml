@@ -17,11 +17,13 @@ name: watch-disc-xplorer
 # zip whose bytes differ from upstream's pin is not the build upstream tested.
 #
 # Every lane moves in one commit: both specs, the Debian changelogs, the .dsc
-# files and the redumper-dx completion. Before that commit, %prep runs on the
-# published tarball, so a carried patch that upstream made obsolete stops this
-# run instead of going red on every build farm.
+# files, the redumper-dx completion and the cask. Before that commit, %prep runs
+# on the published tarball, so a carried patch that upstream made obsolete stops
+# this run instead of going red on every build farm.
 #
-# No macOS lane yet, so no brew job.
+# macOS gets upstream's own app (Casks/disc-xplorer.rb), which carries the same
+# redumper build inside; the brew job below installs and starts it on real
+# Macs (homebrew.yml).
 #
 # RUST FLOOR: as for redumper-gui and ps3dec, a release that raises the floor
 # above a target switches that target off (scripts/msrv-disable.sh, COPR) and
@@ -225,6 +227,14 @@ jobs:
           # building the previous release, green and wrong.
           bash scripts/obs/gen-deb.sh disc-xplorer
 
+          # ---- macOS lane: the cask names the same release ----
+          # Upstream's zipped app carries its pinned redumper inside, so there
+          # is no second pin here (homebrew.yml checks the build inside against
+          # redumper-dx). Downloads both zips for their sha256 BEFORE the
+          # commit: a zip upstream has not uploaded yet stops this run with
+          # nothing committed, and the next run tries again.
+          python3 scripts/brew-sync.py --write disc-xplorer
+
       - name: Dry-run %prep before committing anything
         if: steps.check.outputs.tag
         env:
@@ -274,7 +284,7 @@ jobs:
           # a chroot that cannot compile it.
           git add fedora/disc-xplorer opensuse/disc-xplorer ubuntu/disc-xplorer \
                   fedora/redumper-dx opensuse/redumper-dx ubuntu/redumper-dx \
-                  .packit.yaml scripts/rust-targets.tsv
+                  Casks/disc-xplorer.rb .packit.yaml scripts/rust-targets.tsv
           if git diff --cached --quiet; then
             echo "::error::disc-xplorer moved to ${TAG}, but the rewrite changed no file."
             exit 1
@@ -340,3 +350,14 @@ jobs:
       actions: write
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
+
+  # Install and start the bumped cask on real Macs. A push made with the
+  # workflow's own token starts no other workflow, so homebrew.yml would not run
+  # on this commit by itself. Only after a successful watch job: a failed push
+  # to main leaves nothing new to test.
+  brew:
+    needs: watch
+    if: needs.watch.outputs.changed == 'true'
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      ref: main

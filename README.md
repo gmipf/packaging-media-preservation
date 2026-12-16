@@ -28,7 +28,7 @@ byte-identical copies from releases of this repository.
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
 | [ps3dec](https://github.com/Redrrx/ps3dec) | decrypts PlayStation 3 disc images | ✅ | ✅ | ✅ | 13 | ✅ |
 | [Greaseweazle](https://github.com/keirf/greaseweazle) (`greaseweazle`) | reads and writes floppy disks at the flux level with a Greaseweazle USB adapter (`gw`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Disc Xplorer](https://github.com/whatever-industries/disc-xplorer) (`disc-xplorer`) | browses, extracts and converts disc images, and dumps discs with redumper | ✅ ⁷ | ✅ | ✅ | 13 | — |
+| [Disc Xplorer](https://github.com/whatever-industries/disc-xplorer) (`disc-xplorer`) | browses, extracts and converts disc images, and dumps discs with redumper | ✅ ⁷ | ✅ | ✅ | 13 | ✅ ⁸ |
 | `redumper-mpf`, `redumper-rgui`, `redumper-dx` | redumper builds pinned for MPF, Redumper-GUI and Disc Xplorer | ✅ | ✅ | ✅ | ✅ | `redumper-mpf` |
 
 ¹ optical drives only; on macOS DiscImageCreator does not reach floppy drives.
@@ -48,6 +48,9 @@ holds the command-line program `cp2`; the GUI is Windows-only.
 
 ⁷ Fedora and Enterprise Linux 10: Enterprise Linux 8 and 9 lack the WebKitGTK
 and libsoup versions it needs.
+
+⁸ a cask with Disc Xplorer's own app; the redumper it runs is inside the app,
+the build `redumper-dx` pins on Linux.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, `redumper-dx`, dreamdump,
 DiscImageCreator (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and
@@ -129,6 +132,7 @@ brew install gmipf/media-preservation/ps3dec
 brew install gmipf/media-preservation/greaseweazle
 brew install --cask gmipf/media-preservation/mpf-gui
 brew install --cask gmipf/media-preservation/redumper-gui
+brew install --cask gmipf/media-preservation/disc-xplorer
 ```
 
 `mpf` and `mpf-gui` bring `gmipf/media-preservation/redumper-mpf` (the redumper
@@ -138,9 +142,11 @@ first run; the two share MPF's settings.
 files or converting it to AaruFormat. It does not reach drives on macOS, so
 dump with redumper or DiscImageCreator.
 
-MPF and Redumper-GUI are not notarized by Apple, so macOS refuses to open them
-at first. Allow each once under System Settings > Privacy & Security > Open
-Anyway; macOS then asks for an administrator's name and password.
+MPF, Redumper-GUI and Disc Xplorer are not notarized by Apple, so macOS refuses
+to open them at first. Allow each once under System Settings > Privacy &
+Security > Open Anyway; macOS then asks for an administrator's name and
+password. Disc Xplorer offers its own updates, so `brew upgrade` leaves it to
+them (`brew upgrade --greedy` updates it anyway).
 
 Homebrew loads nothing from a third-party tap it has not been told to trust
 ([Tap Trust](https://docs.brew.sh/Tap-Trust)). A full name on the command line

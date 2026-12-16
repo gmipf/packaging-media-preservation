@@ -26,6 +26,9 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-16
 
+- Added `disc-xplorer` on macOS. A cask with upstream's own app, which runs
+  the redumper build inside it (the one `redumper-dx` packages on Linux) and
+  offers its own updates.
 - Added `disc-xplorer` and `redumper-dx` on Fedora, EPEL, openSUSE, Debian and
   Ubuntu. Disc Xplorer browses, extracts and converts disc images and dumps
   discs with redumper; built from source, x86_64 and aarch64, without its

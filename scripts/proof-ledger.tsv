@@ -119,8 +119,9 @@
 # upstream's udev rule. Whether a plain user reaches it is not measured yet.
 # A cask (Casks/) is sliced the same way: everything but what a version bump
 # moves (version, sha256, url) or what only describes it. Its row carries the
-# name of the dumper inside the app: redumper-gui's is redumper-rgui|macos, the
-# build the Linux lanes ship under that name.
+# name of the dumper inside the app: redumper-gui's is redumper-rgui|macos and
+# disc-xplorer's redumper-dx|macos, the builds the Linux lanes ship under those
+# names.
 #
 tool|lane|arch|property|date|mech_hash|evidence|mech_files
 aaru|fedora|x86_64|vendor-cap|2026-07-15|b999c8ae1138c9f5|log:proofs/aaru-fedora-vendor-cap-x86_64.log|fedora/aaru/aaru.spec
@@ -161,3 +162,4 @@ redumper-mpf|macos|x86_64|vendor-iokit|2026-12-02|afd503c35b59fdfd|log:proofs/re
 discimagecreator|macos|x86_64|vendor-iokit|2026-12-07|78503beb8248f5b1|log:proofs/discimagecreator-macos-vendor-iokit-x86_64.log|Formula/discimagecreator.rb
 greaseweazle|macos|x86_64|node-usb|-|-|not-yet|Formula/greaseweazle.rb
 redumper-rgui|macos|x86_64|vendor-iokit|2026-12-02|58d3f395007e8708|log:proofs/redumper-rgui-macos-vendor-iokit-x86_64.log|Casks/redumper-gui.rb
+redumper-dx|macos|x86_64|vendor-iokit|-|-|not-yet|Casks/disc-xplorer.rb

@@ -229,6 +229,18 @@ CASKS = {
         "download": GH + "/Deterous/Redumper-GUI/releases/download/v{version}/Redumper-GUI-macOS-{arch}.dmg",
         "arch": {"arm": "arm64", "intel": "x64"},
     },
+    # Upstream's zipped app, which carries the redumper build it pins; Apple
+    # silicon is "ARM" in upstream's file names.
+    "disc-xplorer": {
+        "spec": "fedora/disc-xplorer/disc-xplorer.spec",
+        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
+        "version": "{V}",
+        "url": GH + "/whatever-industries/disc-xplorer/releases/download/v#{{version}}"
+               "/Disc.Xplorer_macOS_#{{arch}}_v#{{version}}.zip",
+        "download": GH + "/whatever-industries/disc-xplorer/releases/download/v{version}"
+                    "/Disc.Xplorer_macOS_{arch}_v{version}.zip",
+        "arch": {"arm": "ARM", "intel": "x64"},
+    },
     # MPF's GUI from our copy of its osx zips, like the formula mpf. The version is
     # "<mpfver>,<mpfsnap>" and the url takes the release from its second part: a
     # url without #{version} fails `brew audit` (and scripts/mpf-pins.py prune reads

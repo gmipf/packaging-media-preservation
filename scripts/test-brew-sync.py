@@ -237,6 +237,29 @@ check("cask rewrite: nothing to do downloads nothing", (b.rewrite_cask(G, g_rb, 
 check("cask rewrite: a fetch that returns no sha256 is an error",
       outcome(b.rewrite_cask, G, g_rb, g_next, fetch=lambda u: "<html>"), "ValueError")
 
+# disc-xplorer: the url names the version twice (folder and file name), and
+# upstream calls Apple silicon "ARM".
+DX = b.CASKS["disc-xplorer"]
+dx_rb, dx_spec = read("Casks/disc-xplorer.rb"), read(DX["spec"])
+DXV = b.spec_fields(dx_spec, DX["fields"])["V"]
+dx_next = dx_spec.replace(f"Version:        {DXV}\n", "Version:        9.8.7\n")
+dx_arm64 = dx_rb.replace('  arch arm: "ARM", intel: "x64"\n', '  arch arm: "arm64", intel: "x64"\n')
+assert dx_next != dx_spec and dx_arm64 != dx_rb, "fixtures did not apply"
+check("cask drift: disc-xplorer as committed", b.drift_cask(DX, dx_rb, dx_spec), [])
+check("cask drift: disc-xplorer, new release -> the version only",
+      [d.split()[0] for d in b.drift_cask(DX, dx_rb, dx_next)], ["version"])
+check("cask parse: disc-xplorer refuses arm64 for upstream's ARM", outcome(b.drift_cask, DX, dx_arm64, dx_spec),
+      "ValueError")
+calls.clear()
+dx_new = b.rewrite_cask(DX, dx_rb, dx_next, fetch=fake)
+check("cask rewrite: disc-xplorer in step afterwards", b.drift_cask(DX, dx_new, dx_next), [])
+check("cask rewrite: disc-xplorer downloads both zips of the new version",
+      sorted(u.split("/download/")[1] for u in calls),
+      ["v9.8.7/Disc.Xplorer_macOS_ARM_v9.8.7.zip", "v9.8.7/Disc.Xplorer_macOS_x64_v9.8.7.zip"])
+check("cask rewrite: disc-xplorer, both checksums replaced, nothing else",
+      (dx_new.count("ab" * 32), dx_new.count("\n"), dx_new.replace("ab" * 32, "").count("sha256")),
+      (2, dx_rb.count("\n"), 1))
+
 # mpf-gui: the version is "<mpfver>,<mpfsnap>", and the url names our mirror release
 # through its second part, so a new MPF build moves the version line only.
 MG = b.CASKS["mpf-gui"]
