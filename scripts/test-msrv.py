@@ -30,6 +30,7 @@ against msrv-sync before --check compared .packit.yaml (exit 0, all seven).
 import datetime
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -480,6 +481,55 @@ with tempfile.TemporaryDirectory() as tmp:
     r = repo()
     check("add-repo: a target the table already has",
           r.run("obs/add-repo.sh", "xUbuntu_26.04", "Ubuntu:26.10", "universe-update", "1.93")[0], 2)
+
+    # Since Ubuntu:24.04, OBS chains universe-update to universe and standard only,
+    # past the main pocket's `update`: a series built from that path alone sees
+    # updated universe packages next to main as released (disc-xplorer's webkit2gtk
+    # on noble). Ubuntu:22.04's chain still runs through update.
+    def up_meta(*chain):
+        """Ubuntu:26.10 with update, universe and standard; universe-update -> chain."""
+        def repo_block(name, *to):
+            return (f'  <repository name="{name}">\n'
+                    + "".join(f'    <path project="Ubuntu:26.10" repository="{t}"/>\n' for t in to)
+                    + "    <arch>x86_64</arch>\n  </repository>\n")
+        return ('<project name="Ubuntu:26.10">\n' + repo_block("update", "standard")
+                + repo_block("universe-update", *chain) + repo_block("universe", "standard")
+                + '  <repository name="standard"/>\n</project>\n')
+
+    def paths_of(r, name):
+        """The <path>s of one repository in the project meta, in order."""
+        meta = (r.osc / "prj" / f"{PROJECT}.xml").read_text()
+        block = re.search(rf'<repository name="{name}">(.*?)</repository>', meta, re.DOTALL)
+        return re.findall(r'<path project="([^"]+)" repository="([^"]+)"/>', block.group(1)) if block else None
+
+    for up_repo, chain, want, label in (
+            ("universe-update", ("universe",), ["update", "universe-update"],
+             "a chain past update gets update, in front"),
+            ("universe-update", ("update", "universe"), ["universe-update"],
+             "a chain through update is left alone"),
+            ("universe-update", None, ["universe-update"],
+             "a project without update is left alone"),
+            ("universe", ("universe",), ["universe"],
+             "a chain without any update pocket is left alone")):
+        r = repo()
+        if chain is not None:
+            (r.osc / "prj" / "Ubuntu:26.10.xml").write_text(up_meta(*chain))
+        args = ["xUbuntu_26.10", "Ubuntu:26.10", up_repo, "1.91", "--via=rustc-1.91"]
+        rc, out = r.run("obs/add-repo.sh", *args)
+        check(f"add-repo: {label}, dry run",
+              (rc, '<path project="Ubuntu:26.10" repository="update"/>' in out), (0, "update" in want))
+        rc, out = r.run("obs/add-repo.sh", *args, "--apply")
+        check(f"add-repo: {label}", (rc, paths_of(r, "xUbuntu_26.10")),
+              (0, [("Ubuntu:26.10", w) for w in want]))
+    check("add-repo: the existing repositories untouched", paths_of(r, "xUbuntu_24.04"),
+          [("Ubuntu:24.04", "universe-update")])
+
+    # A meta that names the repository but does not parse: refused, not a traceback.
+    r = repo()
+    (r.osc / "prj" / "Ubuntu:26.10.xml").write_text(up_meta("universe").rsplit("</project>", 1)[0])
+    check("add-repo: an unparseable upstream meta",
+          r.run("obs/add-repo.sh", *ARGS, "1.91", "--via=rustc-1.91", "--apply")[0], 2)
+    check("add-repo: unparseable, nothing written", (r.changed(), r.osc_writes()), ([], []))
 
 print(f"{'FAILED' if failures else 'passed'}: {failures} of the cases above disagree")
 sys.exit(1 if failures else 0)

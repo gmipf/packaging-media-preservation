@@ -36,8 +36,9 @@
 #
 # Exit codes:
 #   0  dry run printed, or --apply succeeded and verified
-#   2  bad usage, unreadable inventory, upstream project/repository not found,
-#      the repository already exists, or msrv-sync.sh refused the recipes --
+#   2  bad usage, unreadable inventory, upstream project/repository not found or
+#      its meta unparseable, the repository already exists, or msrv-sync.sh
+#      refused the recipes --
 #      nothing written, neither here nor in OBS
 #   3  applied, but the verification read-back disagreed -- look before retrying
 set -euo pipefail
@@ -90,10 +91,14 @@ fi
 
 OUR_META=$(osc meta prj "$PROJECT")
 
+# The upstream meta goes in on fd 3, not in the environment: one environment
+# string is capped at 128 KiB (MAX_ARG_STRLEN), and Ubuntu:26.10's meta measured
+# 117 KB on 2026-12-16. Past the cap python3 would not even start (E2BIG).
 APPLY="$APPLY" NAME="$NAME" UP_PRJ="$UP_PRJ" UP_REPO="$UP_REPO" RUSTC="$RUSTC" \
 VIA="$VIA" PROJECT="$PROJECT" OUR_META="$OUR_META" \
-python3 - "$REPO" "$TARGETS" <<'PY'
+python3 - "$REPO" "$TARGETS" 3<<<"$UP_META" <<'PY'
 import datetime, os, re, subprocess, sys
+import xml.etree.ElementTree as ET
 
 repo, targets_p = sys.argv[1], sys.argv[2]
 name    = os.environ["NAME"]
@@ -103,6 +108,7 @@ rustc   = os.environ["RUSTC"]
 via     = os.environ["VIA"]
 project = os.environ["PROJECT"]
 meta    = os.environ["OUR_META"]
+up_meta = os.fdopen(3, encoding="utf-8").read()
 apply_  = os.environ["APPLY"] == "--apply"
 
 sys.dont_write_bytecode = True  # importing must not litter scripts/__pycache__
@@ -212,13 +218,45 @@ closest = max(sib_of_family, key=lambda n: sibs[n][1]) if sib_of_family else Non
 arches = (re.findall(r"<arch>([^<]+)</arch>", sibs[closest][0]) if closest
           else ["x86_64", "aarch64"])
 
+# --- does the upstream chain reach the main pocket's updates? -------------------
+# Measured 2026-12-16 on the OBS mirrors: Ubuntu:22.04's universe-update chains
+# to update AND universe, but from Ubuntu:24.04 on (24.04, 26.04, 26.10) it
+# chains to universe -> standard only. A series built from that path alone sees
+# updated universe packages next to main AS RELEASED. disc-xplorer on noble went
+# unresolvable: libwebkit2gtk-4.1-dev 2.52.6 (universe-update) needs
+# libwebkit2gtk-4.1-0 2.52.6 from main's update, and standard has 2.44.0. That
+# shows up only once some -dev package moves ahead of its library, months after
+# the series was added, and it reads like our recipe being wrong.
+# So: when the chosen repository's chain inside the upstream project carries an
+# update pocket but never reaches `update`, the block gets update too, in front,
+# in the order Ubuntu:22.04's own universe-update lists the two.
+try:
+    up_chain = {r.get("name"): [p.get("repository") for p in r.findall("path")
+                                if p.get("project") == up_prj]
+                for r in ET.fromstring(up_meta).findall("repository")}
+except ET.ParseError as e:
+    print(f"ERROR: the meta of {up_prj} does not parse ({e}). Nothing was written.",
+          file=sys.stderr)
+    sys.exit(2)
+reach, todo = set(), [up_repo]
+while todo:
+    n = todo.pop()
+    if n not in reach:
+        reach.add(n)
+        todo.extend(up_chain.get(n, []))
+add_update = ("update" in up_chain and "update" not in reach
+              and any(n.endswith("-update") for n in reach))
+paths = [(up_prj, "update")] * add_update + [(up_prj, up_repo)]
+
 block = (f'  <repository name="{name}">\n'
-         f'    <path project="{up_prj}" repository="{up_repo}"/>\n'
+         + "".join(f'    <path project="{p}" repository="{r}"/>\n' for p, r in paths)
          + "".join(f"    <arch>{a}</arch>\n" for a in arches)
          + "  </repository>\n")
 
 arch_from = f"as {closest}" if closest else "no sibling: default"
 print(f"repository   {name}  ->  {up_prj}/{up_repo}   arches: {', '.join(arches)}  ({arch_from})")
+if add_update:
+    print(f"             + {up_prj}/update in front: {up_repo}'s chain never reaches it")
 for p in table.packages:
     print(f"rust floor   {p} {floors[p]} (derived) vs measured {rustc} ({via})  ->  `{status[p]}`")
 print(f"project      {'add <disable> (this lane is per-package enabled)' if needs_project_disable else 'no project-level disable (rpm-style lane)'}")
