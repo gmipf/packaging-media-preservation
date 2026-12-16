@@ -344,7 +344,8 @@ checks do:
   names the texts that mention each package the commit touches.
 - **The texts against the tree and the services** (`scripts/texts-check.py`):
   every package is named in each text of its lanes and every workflow in the
-  table below, and no package description (`debian/control`, `%description`)
+  table below (but a throwaway `*-probe.yml`, which lives on a `wip/` branch
+  and goes with it), and no package description (`debian/control`, `%description`)
   names a redumper build or the package's own version, which no bump rewrites
   (in `scripts/lint.sh`); the GitHub, COPR and OBS descriptions equal
   their copies in [`descriptions/`](descriptions/README.md), and every release

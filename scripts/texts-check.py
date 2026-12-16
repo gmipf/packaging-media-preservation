@@ -4,7 +4,8 @@
   texts-check.py offline
       Every package is named in each text of its lanes, every formula and cask
       in the README's brew lines, every lane in the README and the GitHub About
-      text, every workflow in docs/how-it-works.md; no package description
+      text, every workflow in docs/how-it-works.md (not a throwaway
+      *-probe.yml on a wip branch); no package description
       (debian/control, %description) names a redumper build or the package's
       own version, which no bump rewrites. Runs in scripts/lint.sh, so in CI
       and in the pre-commit hook.
@@ -227,8 +228,11 @@ def offline(root=ROOT):
     if not flows:
         raise Unmeasured("no workflow found in .github/workflows -- the layout moved")
     doc = read(root, WORKFLOWS_TEXT)
+    # A throwaway probe (*-probe.yml) lives on a wip branch and is deleted with
+    # it; push-callers.py and rerun-unacquired.py exempt it too.
     findings += [f"{WORKFLOWS_TEXT}: does not name {pathlib.Path(f).name}"
-                 for f in sorted(flows) if pathlib.Path(f).name not in doc]
+                 for f in sorted(flows)
+                 if not f.endswith("-probe.yml") and pathlib.Path(f).name not in doc]
     findings += stale_in_descriptions(root)
     n = sum(len(v) for v in lanes.values())
     return findings, (f"texts name every package ({n} recipes), lane and workflow ({len(flows)});"

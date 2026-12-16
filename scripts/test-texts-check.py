@@ -32,7 +32,7 @@ def has(findings, *words):
     return any(all(w in f for w in words) for f in findings)
 
 
-REAL_READ, REAL_PACKAGES = t.read, t.packages
+REAL_READ, REAL_PACKAGES, REAL_GIT_FILES = t.read, t.packages, t.git_files
 
 
 def with_text(rel, old, new):
@@ -43,8 +43,14 @@ def with_text(rel, old, new):
     t.read = lambda root, r: edited if r == rel else REAL_READ(root, r)
 
 
+def with_workflow(name):
+    """git_files() with one more workflow in .github/workflows."""
+    t.git_files = lambda root, *paths: REAL_GIT_FILES(root, *paths) + (
+        [f".github/workflows/{name}"] if ".github/workflows" in paths else [])
+
+
 def restore():
-    t.read, t.packages = REAL_READ, REAL_PACKAGES
+    t.read, t.packages, t.git_files = REAL_READ, REAL_PACKAGES, REAL_GIT_FILES
 
 
 # --- the readers ---------------------------------------------------------------------
@@ -115,6 +121,21 @@ with_text("docs/how-it-works.md", "obs-health.yml", "obs-health")
 f, _ = t.offline()
 restore()
 check("a workflow missing from how-it-works", f, ["docs/how-it-works.md: does not name obs-health.yml"])
+# A throwaway probe lives on a wip branch and goes with it (push-check-probe.yml,
+# 2026-12-16, needed a line in how-it-works only to be committed); any other new
+# workflow is described.
+with_workflow("push-check-probe.yml")
+f, _ = t.offline()
+restore()
+check("a throwaway probe needs no description", f, [])
+with_workflow("push-check.yml")
+f, _ = t.offline()
+restore()
+check("a new workflow nobody describes", f, ["docs/how-it-works.md: does not name push-check.yml"])
+with_workflow("probe-watch.yml")
+f, _ = t.offline()
+restore()
+check("probe at the front is no probe", f, ["docs/how-it-works.md: does not name probe-watch.yml"])
 
 # A description is written once; no bump rewrites it (ubuntu/redumper-mpf said b732 at b772).
 DX_CONTROL = "ubuntu/redumper-dx/debian/control"
