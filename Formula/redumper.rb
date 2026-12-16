@@ -13,20 +13,20 @@
 class Redumper < Formula
   desc "Low-level byte-perfect CD disc dumper"
   homepage "https://github.com/superg/redumper"
-  url "https://github.com/superg/redumper/archive/refs/tags/b779.tar.gz"
-  sha256 "02238a5569241c6c407ae8cdb00ee084fab49f75eec8de7927a1e16224156c11"
+  url "https://github.com/superg/redumper/archive/refs/tags/b780.tar.gz"
+  sha256 "869ce1be8d01fc297f3f564cad5b9d462e9cbabc8f8b6f646be7f81da8b083af"
   license "GPL-3.0-only"
 
   depends_on macos: :monterey
 
   resource "binary" do
     on_arm do
-      url "https://github.com/superg/redumper/releases/download/b779/redumper-b779-macos-arm64.zip"
-      sha256 "f04f1c55dc4835906880c39f0dc8f1be0f553856f1dca0cb3c9d5e0276b5fdbf"
+      url "https://github.com/superg/redumper/releases/download/b780/redumper-b780-macos-arm64.zip"
+      sha256 "e20b1f6f9e5a548ce799a1026a19cf37b2fba0121b2ead30101bd03e24c8289f"
     end
     on_intel do
-      url "https://github.com/superg/redumper/releases/download/b779/redumper-b779-macos-x64.zip"
-      sha256 "ae4247a3925e5097aee61fcceefd42d56679bf2f846e889a40a0dcc614310ae6"
+      url "https://github.com/superg/redumper/releases/download/b780/redumper-b780-macos-x64.zip"
+      sha256 "86998e1468a64db3f981929359830bc30fe22e7e2ce866cd80e9675dd327c526"
     end
   end
 
