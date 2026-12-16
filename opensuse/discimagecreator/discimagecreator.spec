@@ -6,8 +6,8 @@
 # plus short SHA: dicsnap = <YYYYMMDDHHMMSS>.<short-SHA>. watch-dic-releases
 # rewrites dicsnap / diccommit on every new master commit; diccommit is the
 # full SHA used for the source archive.
-%global dicsnap      20261215085147.3a644bc1
-%global diccommit    3a644bc12d5c9e046fb5c2f223ec71dfcbbd10f2
+%global dicsnap      20261216134706.e5fc4222
+%global diccommit    e5fc4222a546ef72e9d0e57ce32a7c1f9f9c5d1e
 # The three helpers track master as well (their release tags lagged behind:
 # EccEdc 20240901 lacked two fixes master has). The watcher re-pins them; the
 # same pins stand in the other spec and in debian/rules, and
@@ -319,6 +319,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/dvdauth
 
 %changelog
+* Wed Dec 16 2026 gmipf <gmipf64@gmail.com> - 20261216134706.e5fc4222-0
+- Automated master-snapshot sync to upstream DiscImageCreator commit e5fc4222 (committed 20261216134706 UTC).
+
 * Wed Dec 16 2026 gmipf <gmipf64@gmail.com> - 20261215085147.3a644bc1-0
 - Automated master-snapshot sync to upstream DiscImageCreator commit 3a644bc1 (committed 20261215085147 UTC).
 
