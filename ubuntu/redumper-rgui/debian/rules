@@ -1,7 +1,7 @@
 #!/usr/bin/make -f
 #
-# redumper-rgui — repackage of upstream's statically-linked linux-x64 binary at a
-# PINNED build (b729), installed as /usr/bin/redumper-rgui.
+# redumper-rgui — repackage of upstream's statically-linked linux binary at the
+# PINNED build redumper-gui bundles, installed as /usr/bin/redumper-rgui.
 #
 # Nothing is compiled, and unlike the rolling redumper package nothing is
 # documented either: this carries no manpage on purpose. It is a compatibility

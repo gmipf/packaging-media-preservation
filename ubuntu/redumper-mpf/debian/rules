@@ -1,7 +1,7 @@
 #!/usr/bin/make -f
 #
-# redumper-mpf — repackage of upstream's statically-linked linux-x64 binary at a
-# PINNED build (b732), installed as /usr/bin/redumper-mpf.
+# redumper-mpf — repackage of upstream's statically-linked linux binary at the
+# PINNED build MPF bundles, installed as /usr/bin/redumper-mpf.
 #
 # Nothing is compiled, and unlike the rolling redumper package nothing is
 # documented either: this carries no manpage on purpose. It is a compatibility

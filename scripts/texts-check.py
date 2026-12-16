@@ -4,8 +4,10 @@
   texts-check.py offline
       Every package is named in each text of its lanes, every formula and cask
       in the README's brew lines, every lane in the README and the GitHub About
-      text, every workflow in docs/how-it-works.md. Runs in scripts/lint.sh, so
-      in CI and in the pre-commit hook.
+      text, every workflow in docs/how-it-works.md; no package description
+      (debian/control, %description) names a redumper build or the package's
+      own version, which no bump rewrites. Runs in scripts/lint.sh, so in CI
+      and in the pre-commit hook.
 
   texts-check.py live [--save DIR]
       The descriptions on GitHub (About), COPR and OBS equal their copies in
@@ -148,6 +150,56 @@ def label(distro, version):
     return f"{distro} {version}".strip()
 
 
+# A package description is written once and shown by every `apt show` and
+# `dnf info`; no bump rewrites it. A redumper build or the package's own version
+# named there is true the day it is written and wrong from the next bump on:
+# ubuntu/redumper-mpf said b732 while it shipped b772, ubuntu/redumper-rgui
+# b729 at b778 (found 2026-12-16). An RPM description can say b%{rdbuild}.
+BUILD = re.compile(r"(?<![\w-])b\d{3,}(?![\w-])")
+SPEC_DESCRIPTION = re.compile(
+    r"^%description\b[^\n]*\n(.*?)(?=^%(?:package|description|prep|generate_buildrequires|conf|build|install"
+    r"|check|clean|files|changelog|pre|post|preun|postun|pretrans|posttrans|verifyscript|trigger\w*)\b|\Z)",
+    re.S | re.M)
+DEB_VERSION = re.compile(r"\S+ \((?:\d+:)?(\S+)-[^-)\s]+\)")
+
+
+def deb_descriptions(control):
+    """The Description fields of a debian/control, synopsis and continuation lines."""
+    out, cur = [], None
+    for line in control.split("\n"):
+        if line.startswith("Description:"):
+            cur = [line[len("Description:"):]]
+            out.append(cur)
+        elif cur is not None and line.startswith((" ", "\t")):
+            cur.append(line)
+        else:
+            cur = None
+    return ["\n".join(c) for c in out]
+
+
+def stale_in_descriptions(root=ROOT):
+    """Findings: a description that names a redumper build or its package's own version."""
+    findings = []
+
+    def judge(rel, texts, version=None):
+        words = sorted({w for d in texts for w in BUILD.findall(d)})
+        if version:
+            own = re.compile(rf"(?<![\w.]){re.escape(version)}(?!\w|\.\d)")
+            words += [version] if any(own.search(d) for d in texts) and version not in words else []
+        if words:
+            findings.append(f"{rel}: the description names {', '.join(words)} -- no bump rewrites it")
+
+    for rel in sorted(f for f in git_files(root, "ubuntu") if f.endswith("/debian/control")):
+        changelog = rel[: -len("control")] + "changelog"
+        m = DEB_VERSION.match(read(root, changelog))
+        if not m:
+            raise Unmeasured(f"{changelog}: the first line names no version")
+        judge(rel, deb_descriptions(read(root, rel)), m.group(1))
+    for rel in sorted(f for f in git_files(root, "fedora", "opensuse") if f.endswith(".spec")):
+        judge(rel, SPEC_DESCRIPTION.findall(read(root, rel)))
+    return findings
+
+
 # --- offline ---------------------------------------------------------------------
 
 def offline(root=ROOT):
@@ -177,8 +229,10 @@ def offline(root=ROOT):
     doc = read(root, WORKFLOWS_TEXT)
     findings += [f"{WORKFLOWS_TEXT}: does not name {pathlib.Path(f).name}"
                  for f in sorted(flows) if pathlib.Path(f).name not in doc]
+    findings += stale_in_descriptions(root)
     n = sum(len(v) for v in lanes.values())
-    return findings, f"texts name every package ({n} recipes), lane and workflow ({len(flows)})"
+    return findings, (f"texts name every package ({n} recipes), lane and workflow ({len(flows)});"
+                      " no description names a build or its own version")
 
 
 # --- live ------------------------------------------------------------------------

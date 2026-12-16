@@ -116,6 +116,42 @@ f, _ = t.offline()
 restore()
 check("a workflow missing from how-it-works", f, ["docs/how-it-works.md: does not name obs-health.yml"])
 
+# A description is written once; no bump rewrites it (ubuntu/redumper-mpf said b732 at b772).
+DX_CONTROL = "ubuntu/redumper-dx/debian/control"
+with_text(DX_CONTROL, "redumper build pinned by disc-xplorer", "redumper b779, the build pinned by disc-xplorer")
+f, _ = t.offline()
+restore()
+check("a build in a Debian description", f, [f"{DX_CONTROL}: the description names b779 -- no bump rewrites it"])
+with_text(DX_CONTROL, "the package version is the build number.", "the package version is the build number\n (b779).")
+f, _ = t.offline()
+restore()
+check("... also in the long description", f, [f"{DX_CONTROL}: the description names b779 -- no bump rewrites it"])
+with_text(DX_CONTROL, "Architecture: amd64 arm64", "# b779 is static\nArchitecture: amd64 arm64")
+f, _ = t.offline()
+restore()
+check("a build in a control comment is no description", f, [])
+with_text("ubuntu/redumper-dx/debian/rules", "build Disc Xplorer bundles", "build Disc Xplorer bundles (b779)")
+f, _ = t.offline()
+restore()
+check("a build in debian/rules is no description", f, [])
+with_text("ubuntu/aaru5/debian/control", "Aaru 5.x stable", "Aaru 5.4.2 stable")
+f, _ = t.offline()
+restore()
+check("the package's own version in a Debian description", f,
+      ["ubuntu/aaru5/debian/control: the description names 5.4.2 -- no bump rewrites it"])
+with_text("ubuntu/aaru5/debian/control", "Aaru 5.x stable", "Aaru 5.4.20 stable")
+f, _ = t.offline()
+restore()
+check("... not a longer version", f, [])
+DX_SPEC = "fedora/redumper-dx/redumper-dx.spec"
+with_text(DX_SPEC, "upstream build b%{rdbuild} as", "upstream build b779 as")
+f, _ = t.offline()
+restore()
+check("a build in a %description", f, [f"{DX_SPEC}: the description names b779 -- no bump rewrites it"])
+with_text("ubuntu/redumper-dx/debian/changelog", "redumper-dx (", "redumper-dx [")
+check("a changelog whose version cannot be read is exit 2", t.main(["offline"]), 2)
+restore()
+
 
 def missing(root, rel):
     raise t.Unmeasured(f"{rel}: gone")
