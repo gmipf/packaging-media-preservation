@@ -216,3 +216,17 @@ jobs:
     uses: ./.github/workflows/homebrew.yml
     with:
       ref: main
+
+  # The repository checks on the commit just pushed (check-repo.yml): a push
+  # made with the workflow's own token starts no workflow, and GitHub fires
+  # check-repo's own schedule too rarely to stand in. always(): the commit is
+  # on main even when a later step of the watch job failed; if the push itself
+  # failed, this checks main as it is.
+  check:
+    needs: watch
+    if: always() && needs.watch.outputs.changed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-repo.yml
+    with:
+      ref: main

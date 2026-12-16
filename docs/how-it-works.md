@@ -94,11 +94,18 @@ workflow push for two days). mpf is the exception: see its entry below. For OBS,
 version `main` moved past more than a day ago.
 
 "Hourly" is the schedule, not a promise: GitHub starts scheduled workflows
-late when it is busy, and here they have run about 6 hours apart, at most
-11 (October 2026). A new upstream release usually arrives the same day.
-`scripts/schedule-health.py`, which `scripts/status.sh` runs, names a workflow
-whose schedule stopped firing altogether: red once its last scheduled run is
-older than its planned interval plus a day.
+late when it is busy, or drops them. Here they ran about 6 hours apart in
+October 2026; since late November GitHub throttles schedules everywhere, and in
+December the watchers ran 12 to 14 hours apart, at most 26.5. A new upstream
+release now arrives within about a day. `scripts/schedule-health.py`, which
+`scripts/status.sh` runs, names a workflow whose schedule stopped firing
+altogether: red at once when GitHub reports it disabled, and once its last
+scheduled run is older than its planned interval plus three days.
+
+A commit a watcher pushes starts no workflow (the push uses the workflow's own
+token), so each watcher calls `check-repo.yml` on `main` after its push and
+turns red with it. `scripts/push-callers.py` (in the lint) fails when a workflow
+that pushes to `main` lacks that call.
 
 The same per-tool watchers drive the OBS lane: on an upstream bump they advance
 `ubuntu/<tool>/debian/changelog` and regenerate `opensuse/<tool>/{<tool>.dsc,
@@ -548,7 +555,7 @@ The workflows in `.github/workflows/`:
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
 | `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
-| `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, and every six hours for the commits the watchers push |
+| `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |
 
 The Debian-format recipes live in `ubuntu/` — see [`ubuntu/README.md`](../ubuntu/README.md).
 One recipe serves Debian AND Ubuntu; the directory name predates the Debian targets:

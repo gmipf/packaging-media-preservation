@@ -29,6 +29,9 @@
 #   macOS re-runs   every workflow with a macOS job is in rerun-unacquired.yml's
 #                   list (rerun-unacquired.py check): one left out stays red each
 #                   time GitHub has no arm64 runner for it
+#   pushes to main  every workflow that pushes to main calls check-repo.yml on
+#                   main after the push (push-callers.py): its own push starts
+#                   no workflow, so its commits would go unchecked
 #   packit          .packit.yaml against Packit's own schema
 #   rpmlint         the specs of both RPM lanes, errors and warnings; one
 #                   declared exception list (NO_CHECK, below), checked both ways
@@ -195,6 +198,13 @@ fi
 if have python3; then
     if out=$(python3 scripts/rerun-unacquired.py check 2>&1); then ok "$out"
     else bad "macOS re-runs:"; printf '%s\n' "$out" >&2; fi
+fi
+
+# --- pushes to main -------------------------------------------------------------
+# A watcher's push starts no workflow; each one calls check-repo.yml itself.
+if have python3; then
+    if out=$(python3 scripts/push-callers.py 2>&1); then ok "$out"
+    else bad "pushes to main:"; printf '%s\n' "$out" >&2; fi
 fi
 
 # --- packit -----------------------------------------------------------------

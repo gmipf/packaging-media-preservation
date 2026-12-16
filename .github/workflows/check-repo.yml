@@ -21,16 +21,29 @@ name: check-repo
 # the keyboard: status.sh's other blocks (_service URLs, MPF bundle pins, the
 # full-automation scan, the workflow-run summary, the schedule ages).
 
-# Every six hours too, because a commit a watcher pushes (the workflow's own
-# token) starts no workflow: until 2026-12-16 those commits were checked only
-# by the next push a person made. On that day the greaseweazle watcher's
-# 2794575 broke two decision tests and the red showed hours later, on an
-# unrelated push -- with no person pushing it would have stayed silent.
+# A commit a watcher pushes (the workflow's own token) starts no workflow:
+# until 2026-12-16 those commits were checked only by the next push a person
+# made. On that day the greaseweazle watcher's 2794575 broke two decision
+# tests and the red showed hours later, on an unrelated push -- with no person
+# pushing it would have stayed silent. So every workflow that pushes to main
+# calls this one after its push (workflow_call, `ref: main`), and its run
+# turns red with it; scripts/push-callers.py checks that each one does. The
+# schedule is for what changes without any commit: a description edited on
+# COPR or OBS, a release a farm starts or stops building (live-texts). A
+# schedule alone could not carry the watcher commits: GitHub fired the hourly
+# watchers here 1-3 times a day in December 2026, and skipped this cron's
+# first slot.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: the ref to check, `main` from a watcher (its own sha is the commit before its push)
+        type: string
+        required: true
   schedule:
     - cron: '53 1,7,13,19 * * *'
 
@@ -48,6 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Empty unless a watcher calls: then main, the commit it just pushed.
+          ref: ${{ inputs.ref }}
 
       # Exits 1 on drift or on a mechanism fragment with no ledger row. Runs as a
       # pre-commit hook too; this is the copy that does not depend on a clone
@@ -66,10 +82,11 @@ jobs:
   # Every pushed commit that changes a recipe, .packit.yaml or a workflow also
   # changes a text a reader sees, or says why not (`Docs-unchanged:` trailer).
   # The commit-msg hook asks the same, but a hook lives in the clone. Commits
-  # the watchers push start no workflow (GITHUB_TOKEN), so `before` is always
+  # the watchers push start no push run (GITHUB_TOKEN), so `before` is always
   # the tip they left and only commits a person pushed are read. A manual or a
   # scheduled run has no pushed commits to read, so it skips this job instead
-  # of judging whatever happens to be the last commit.
+  # of judging whatever happens to be the last commit -- and so does a watcher's
+  # call: a called workflow sees its caller's event, schedule or workflow_dispatch.
   docs-gate:
     if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -96,6 +113,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Empty unless a watcher calls: then main, the commit it just pushed.
+          ref: ${{ inputs.ref }}
 
       - name: live descriptions and releases against the texts
         env:
@@ -152,6 +172,9 @@ jobs:
           actionlint -version
 
       - uses: actions/checkout@v5
+        with:
+          # Empty unless a watcher calls: then main, the commit it just pushed.
+          ref: ${{ inputs.ref }}
 
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"

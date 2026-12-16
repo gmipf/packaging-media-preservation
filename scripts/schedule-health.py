@@ -17,9 +17,16 @@ one that never matches.
 GitHub throttles schedules, so "late" needs a measured scale, not the plan.
 Measured 2026-10-13 over the last 60 scheduled runs of each hourly watcher: a
 median gap of 5.4-5.9 h and a longest gap of 10.6 h; the weekly lifecycle
-watcher ran 9 h after its slot. A workflow is therefore red when its last
-scheduled run is older than its planned interval plus SLACK (24 h), more than
-twice the worst delay measured.
+watcher ran 9 h after its slot. The throttling grew, GitHub-wide, from late
+November 2026: from 2026-12-01 to 12-16 the hourly watchers here ran with
+median gaps of 12-14.5 h and a longest of 26.5 h, the six-hourly obs-health and
+copr-reconcile with one of 28.7 h, the daily obs-trigger with one of 32.4 h. The
+24 h of slack this script gave until 2026-12-16 would have turned an hourly
+watcher red. A workflow is therefore red when its last scheduled run is older
+than its planned interval plus SLACK (72 h): nearly three times the worst delay
+measured (25.5 h past the plan), because that delay doubled from November to
+December. The usual ways a schedule stops -- GitHub disabling it, a person
+disabling it -- are named at once from the workflow's state, not after SLACK.
 
 What it judges, per workflow with a cron on origin/main
 -------------------------------------------------------
@@ -54,7 +61,7 @@ import time
 
 GH_REPO = os.environ.get("GH_REPO", "gmipf/packaging-media-preservation")
 REF = os.environ.get("SCHED_REF_GIT", "origin/main")
-SLACK = 24 * 3600
+SLACK = 72 * 3600
 CRON_LINE = re.compile(r"""^\s*-\s*cron:\s*(['"])(.+?)\1\s*(#.*)?$""")
 SCHEDULE_KEY = re.compile(r"^\s*schedule:\s*(#.*)?$")
 
