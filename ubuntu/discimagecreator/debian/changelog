@@ -1,3 +1,9 @@
+discimagecreator (20261215085147.3a644bc1-1) UNRELEASED; urgency=medium
+
+  * Automated master-snapshot sync to upstream DiscImageCreator commit 3a644bc1 (committed 20261215085147 UTC).
+
+ -- gmipf <gmipf64@gmail.com>  Wed, 16 Dec 2026 01:02:08 +0000
+
 discimagecreator (20261209141941.050f852f-1) UNRELEASED; urgency=medium
 
   * Automated master-snapshot sync to upstream DiscImageCreator commit 050f852f (committed 20261209141941 UTC).
