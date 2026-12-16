@@ -164,8 +164,14 @@ for px in 16 22 24 32 48 64 128 256 512; do
     test "$($ID -format '%%wx%%h' "$f")" = "${px}x${px}" \
         || { echo "icon $f is not ${px}x${px}"; exit 1; }
 done
-# The dumper link must resolve: it is what the app runs.
-test "$(readlink %{buildroot}%{appdir}/redumper)" = %{_bindir}/redumper-dx
+# The dumper link must resolve: it is what the app runs. By the time this
+# section runs, brp-25-symlink (brp-check-suse) has rewritten the absolute link as
+# ../../bin/redumper-dx, so resolve it from the link's own directory, as the
+# installed system will, and see that the target is there (BuildRequires).
+l=$(readlink %{buildroot}%{appdir}/redumper)
+case "$l" in /*) t=$l ;; *) t=%{appdir}/$l ;; esac
+test "$(realpath -m "$t")" = %{_bindir}/redumper-dx
+test -x %{_bindir}/redumper-dx
 # The patch took: the updater plugin is not registered any more. (Not
 # `! grep`: the shell's -e does not stop on a negated command.)
 if grep -q 'tauri_plugin_updater::Builder' src-tauri/src/lib.rs; then
