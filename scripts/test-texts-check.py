@@ -136,6 +136,24 @@ with_workflow("probe-watch.yml")
 f, _ = t.offline()
 restore()
 check("probe at the front is no probe", f, ["docs/how-it-works.md: does not name probe-watch.yml"])
+# A workflow is named as a name of its own: health.yml is not in obs-health.yml,
+# probe.yml not in `*-probe.yml` (a substring match took both for named).
+with_workflow("health.yml")
+f, _ = t.offline()
+restore()
+check("a workflow only inside a longer name", f, ["docs/how-it-works.md: does not name health.yml"])
+with_workflow("probe.yml")
+f, _ = t.offline()
+restore()
+check("a workflow only inside the probe pattern", f, ["docs/how-it-works.md: does not name probe.yml"])
+with_text("docs/how-it-works.md", "`obs-health.yml`", "obs-health.yml.")
+f, _ = t.offline()
+restore()
+check("a workflow named at a sentence end", f, [])
+with_text("docs/how-it-works.md", "`obs-health.yml`", "`.github/workflows/obs-health.yml`")
+f, _ = t.offline()
+restore()
+check("a workflow named by its path", f, [])
 
 # A description is written once; no bump rewrites it (ubuntu/redumper-mpf said b732 at b772).
 DX_CONTROL = "ubuntu/redumper-dx/debian/control"

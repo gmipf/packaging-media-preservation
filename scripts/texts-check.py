@@ -229,10 +229,11 @@ def offline(root=ROOT):
         raise Unmeasured("no workflow found in .github/workflows -- the layout moved")
     doc = read(root, WORKFLOWS_TEXT)
     # A throwaway probe (*-probe.yml) lives on a wip branch and is deleted with
-    # it; push-callers.py and rerun-unacquired.py exempt it too.
+    # it; push-callers.py and rerun-unacquired.py exempt it too. A name of its
+    # own: health.yml is not named by obs-health.yml.
     findings += [f"{WORKFLOWS_TEXT}: does not name {pathlib.Path(f).name}"
                  for f in sorted(flows)
-                 if not f.endswith("-probe.yml") and pathlib.Path(f).name not in doc]
+                 if not f.endswith("-probe.yml") and not names(doc, pathlib.Path(f).name)]
     findings += stale_in_descriptions(root)
     n = sum(len(v) for v in lanes.values())
     return findings, (f"texts name every package ({n} recipes), lane and workflow ({len(flows)});"
