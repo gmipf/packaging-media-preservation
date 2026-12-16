@@ -176,11 +176,14 @@ check("live: a description edited on COPR", has(f, f"{DESCR}/copr-description.md
                                                 "-Optical", "+Optical"), True)
 f = live_with(github=GOT["github"] + "\n")
 check("live: a trailing newline is no drift", f, [])
-f = live_with(copr_chroots=CHROOTS + ["fedora-46-x86_64"])
-check("live: a new Fedora only the CHANGELOG must name", f, ["CHANGELOG.md: does not name Fedora 46 (COPR builds it)"])
-f = live_with(copr_chroots=CHROOTS + ["epel-11-x86_64"])
+# The "new" releases are numbered 99 so that a real release never catches up with
+# them: the Ubuntu case named 26.10 until 26.10 was added (2026-12-16) and the
+# texts named it.
+f = live_with(copr_chroots=CHROOTS + ["fedora-99-x86_64"])
+check("live: a new Fedora only the CHANGELOG must name", f, ["CHANGELOG.md: does not name Fedora 99 (COPR builds it)"])
+f = live_with(copr_chroots=CHROOTS + ["epel-99-x86_64"])
 check("live: a new EPEL", sorted(x.split(":")[0] for x in f), ["CHANGELOG.md", f"{DESCR}/copr-description.md"])
-f = live_with(obs_repos={**REPOS, "xUbuntu_26.10": ["x86_64"]})
+f = live_with(obs_repos={**REPOS, "xUbuntu_99.04": ["x86_64"]})
 check("live: a new Ubuntu", sorted(x.split(":")[0] for x in f),
       ["CHANGELOG.md", "README.md", f"{DESCR}/obs-description.txt"])
 f = live_with(obs_repos={**REPOS, "Debian_13": ["x86_64", "riscv64"]})

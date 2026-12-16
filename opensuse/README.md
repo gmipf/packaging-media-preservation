@@ -7,7 +7,7 @@ except Fedora/EPEL** (which is COPR's, from `fedora/`):
 | Target | Recipe | Built from |
 |---|---|---|
 | openSUSE Leap 16.0 and 16.1, Tumbleweed | `opensuse/<tool>/<tool>.spec` | this directory |
-| Ubuntu 22.04, 24.04, 26.04 | `opensuse/<tool>/<tool>.dsc` + `debian.tar.gz` | **generated** from `ubuntu/<tool>/debian/` |
+| Ubuntu 22.04, 24.04, 26.04, 26.10 | `opensuse/<tool>/<tool>.dsc` + `debian.tar.gz` | **generated** from `ubuntu/<tool>/debian/` |
 | Debian 12, 13 | same | same |
 
 So this directory holds **two** recipes per tool, and only the spec is written by

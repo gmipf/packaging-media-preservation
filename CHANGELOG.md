@@ -26,6 +26,9 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-16
 
+- Ubuntu 26.10 for every package on OBS, x86_64 and aarch64 (`ciderpress2`
+  x86_64 only, as everywhere). Its default rustc is 1.97, so `redumper-gui`,
+  `ps3dec` and `disc-xplorer` build there too.
 - Added `disc-xplorer` on macOS. A cask with upstream's own app, which runs
   the redumper build inside it (the one `redumper-dx` packages on Linux) and
   offers its own updates.

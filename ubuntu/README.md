@@ -1,8 +1,8 @@
 # Debian-format packaging lane (Ubuntu + Debian, built on OBS)
 
 `ubuntu/<tool>/debian/` holds **one** Debian-format recipe per tool, and it serves
-**every** Ubuntu and Debian target: Ubuntu 22.04, 24.04 and 26.04, Debian 12 and
-13. The directory name predates the Debian targets; the recipes were never
+**every** Ubuntu and Debian target: Ubuntu 22.04, 24.04, 26.04 and 26.10, Debian
+12 and 13. The directory name predates the Debian targets; the recipes were never
 Ubuntu-specific.
 
 They are built on the [OBS project](https://build.opensuse.org/project/show/home:gmipf:media-preservation),
@@ -131,7 +131,7 @@ outright. That is a property of the container, not a bug in the package — see 
 | `dreamdump` | upstream source tarball as the `.orig` (read at build for the manpage and the opcode guard) + the amd64/arm64 release binaries as extras | all |
 | `protectionscan` | upstream source tarball as the `.orig` (LICENSE, README) + the linux-x64/linux-arm64 release zips as extras, both sha256-pinned | all |
 | `ciderpress2` | upstream source tarball as the `.orig` (LICENSE, NOTICE, the TestData of the build's tests) + the linux-x64 release zip as an extra, sha256-pinned | all, **amd64 only** |
-| `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + Debian 13** |
+| `redumper-gui` | vendored source tarball (crates travel with the source: no build root has network) | **Ubuntu 26.04 + 26.10 + Debian 13** |
 | `greaseweazle` | vendored source tarball (greaseweazle without its non-free Teledisk decompressor, plus the sdists of bitarray, crcmod and pyserial, built into a private directory); the version carries `+vendored`, which sorts above Debian's own `+dfsg` | all |
 | `ps3dec` | vendored source tarball, like `redumper-gui`; Ubuntu 22.04/24.04 build with the versioned `rustc-1.91`/`cargo-1.91` | all but **Debian 12** |
 | `disc-xplorer` | vendored source tarball with the web frontend already built (no build root has npm's network or a new enough Node); Ubuntu 22.04/24.04 build with the versioned `rustc-1.91`/`cargo-1.91`, like `ps3dec` | all but **Debian 12** |
@@ -142,13 +142,14 @@ here: it is derived from the rows of `scripts/rust-targets.tsv` where the
 which is also what `rust-vendor-tarball.sh` and `watch-redumper-gui.yml` read
 through `scripts/rust_targets.py`. One fact, one place.
 
-Two deb targets clear it. **Ubuntu 26.04** carries 1.93. **Debian 13** carries
+Three deb targets clear it. **Ubuntu 26.04** carries 1.93, **Ubuntu 26.10**
+1.97. **Debian 13** carries
 1.99 — *from `trixie-backports`*, which is why it builds even though plain trixie
 ships 1.85 and the OBS repository is a Download-on-Demand path onto backports.
 Ubuntu 22.04 tops out at the versioned `rustc-1.91`; Ubuntu 24.04 carries a
 versioned `rustc-1.97`, which this recipe does not use yet; Debian 12 has no newer
 rustc at all. The package meta enables `redumper-gui` for Ubuntu 26.04 and
-Debian 13 only, so those three carry no `redumper-gui` package. (Measured
+26.10 and Debian 13 only, so those three carry no `redumper-gui` package. (Measured
 2026-12-15; `scripts/rust-targets.tsv` is authoritative.)
 
 > ⚠️ Until 2026-07-20 this section said "Debian 13 ships 1.85 … only 26.04 clears

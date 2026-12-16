@@ -4,7 +4,7 @@
 > [`home:gmipf:media-preservation`](https://build.opensuse.org/project/show/home:gmipf:media-preservation).
 > This document records the setup of July 2026 (the two openSUSE repositories
 > first) as a guide for anyone reproducing it. Today the project also builds
-> Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13, every repository for x86_64
+> Ubuntu 22.04, 24.04, 26.04 and 26.10 and Debian 12 and 13, every repository for x86_64
 > and aarch64, with Tumbleweed's aarch64 in a repository of its own: see
 > [README](README.md) → *Account setup*.
 >

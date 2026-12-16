@@ -22,7 +22,7 @@ byte-identical copies from releases of this repository.
 | [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
-| [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04 | 13 | ✅ ⁴ |
+| [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04, 26.10 | 13 | ✅ ⁴ |
 | [dreamdump](https://codeberg.org/MoriGM/dreamdump) | Dreamcast GD-ROM dumper | ✅ | ✅ | ✅ | ✅ | — |
 | [ProtectionScan](https://github.com/SabreTools/BinaryObjectScanner) (`protectionscan`) | copy-protection scanner | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [CiderPress II](https://github.com/fadden/CiderPress2) (`ciderpress2`) | disk images and file archives of vintage Apple computers (`cp2`) | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ ⁶ |
@@ -94,7 +94,7 @@ sudo zypper install ciderpress2   # x86_64 only
 For Leap 16.1, replace `16.0` with `16.1`. For Tumbleweed, replace it with
 `openSUSE_Tumbleweed` (`openSUSE_Tumbleweed_ARM` on aarch64).
 
-### Ubuntu 22.04, 24.04, 26.04 and Debian 12, 13
+### Ubuntu 22.04, 24.04, 26.04, 26.10 and Debian 12, 13
 
 ```sh
 . /etc/os-release
@@ -114,7 +114,7 @@ sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionsc
 sudo apt install ciderpress2      # amd64 only
 ```
 
-On Ubuntu 26.04 and Debian 13, `redumper-gui` is available too. `ps3dec` and
+On Ubuntu 26.04 and 26.10 and on Debian 13, `redumper-gui` is available too. `ps3dec` and
 `disc-xplorer` are available on every Ubuntu release above and on Debian 13;
 Debian 12's Rust is too old to build them.
 

@@ -47,3 +47,4 @@ obs	xUbuntu_26.04	1.93	default	2026-12-15	1.93.1; versioned rustc-1.91/1.92/1.93
 obs	Debian_12	1.63	default	2026-12-15	neither bookworm-backports nor a versioned rustc-X.Y package carries a newer rustc	out	out	out
 obs	xUbuntu_22.04	1.91	rustc-1.91	2026-12-15	default 1.75; rustc-1.91 (1.91.1) is the newest versioned toolchain	out	ship	ship
 obs	xUbuntu_24.04	1.91	rustc-1.91	2026-12-15	default 1.75; versioned rustc-1.91 and rustc-1.97 both in the archive	out	ship	ship
+obs	xUbuntu_26.10	1.97	default	2026-12-16	default 1.97.1, measured in ubuntu:26.10; versioned rustc-1.95, rustc-1.96 and rustc-1.97 too	ship	ship	ship
