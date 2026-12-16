@@ -548,7 +548,7 @@ The workflows in `.github/workflows/`:
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
 | `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
-| `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) |
+| `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, and every six hours for the commits the watchers push |
 
 The Debian-format recipes live in `ubuntu/` — see [`ubuntu/README.md`](../ubuntu/README.md).
 One recipe serves Debian AND Ubuntu; the directory name predates the Debian targets:

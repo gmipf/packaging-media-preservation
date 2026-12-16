@@ -21,11 +21,18 @@ name: check-repo
 # the keyboard: status.sh's other blocks (_service URLs, MPF bundle pins, the
 # full-automation scan, the workflow-run summary, the schedule ages).
 
+# Every six hours too, because a commit a watcher pushes (the workflow's own
+# token) starts no workflow: until 2026-12-16 those commits were checked only
+# by the next push a person made. On that day the greaseweazle watcher's
+# 2794575 broke two decision tests and the red showed hours later, on an
+# unrelated push -- with no person pushing it would have stayed silent.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '53 1,7,13,19 * * *'
 
 permissions:
   contents: read
@@ -60,11 +67,11 @@ jobs:
   # changes a text a reader sees, or says why not (`Docs-unchanged:` trailer).
   # The commit-msg hook asks the same, but a hook lives in the clone. Commits
   # the watchers push start no workflow (GITHUB_TOKEN), so `before` is always
-  # the tip they left and only commits a person pushed are read. A manual run
-  # has no pushed commits to read, so it skips this job instead of judging
-  # whatever happens to be the last commit.
+  # the tip they left and only commits a person pushed are read. A manual or a
+  # scheduled run has no pushed commits to read, so it skips this job instead
+  # of judging whatever happens to be the last commit.
   docs-gate:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
