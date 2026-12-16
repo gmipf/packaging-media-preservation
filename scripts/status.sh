@@ -251,6 +251,41 @@ else
     # Bump mit, statt dass ein neuer Name entsteht und der alte verwaist.
 fi
 
+# Disc Xplorer and its redumper pin. Same shape as redumper-gui -> redumper-rgui,
+# but upstream names the bundled build in a file of its own,
+# .redumper/upstream.json, read here AT THE TAG our recipes describe (the fedora
+# marker), not at main: main may already name a build no release carries yet.
+# Its own block, not inside the MPF one: that one is skipped whenever MPF's
+# publish-nix.sh is unreachable, and nothing here depends on MPF.
+hr "Disc Xplorer -> redumper-dx (Pin aus .redumper/upstream.json)"
+dx_ok()     { printf '  \033[32mok\033[0m    %s\n' "$1"; }
+dx_bad()    { printf '  \033[31mFEHLER\033[0m %s\n' "$1"; }
+dx_unklar() { printf '  \033[33mUNKLAR\033[0m %s\n' "$1"; }
+DX_REQ=$(rpmspec -q --requires "$REPO/fedora/disc-xplorer/disc-xplorer.spec" 2>/dev/null | awk '$1 == "redumper-dx" { print $1; exit }')
+if [ "$DX_REQ" = redumper-dx ]; then
+    dx_ok "disc-xplorer -> redumper-dx (Requires)"
+else
+    dx_bad "disc-xplorer Requires zeigt nicht auf redumper-dx (oder Spec nicht lesbar)"
+fi
+DX_TAG=$(head -1 "$REPO/fedora/disc-xplorer/.upstream-tag" 2>/dev/null)
+DX_PIN=$(rpmspec -q --queryformat '%{version}\n' "$REPO/fedora/redumper-dx/redumper-dx.spec" 2>/dev/null | head -1)
+DX_JSON=
+[ -z "$DX_TAG" ] || DX_JSON=$(curl -fsSL "https://raw.githubusercontent.com/whatever-industries/disc-xplorer/${DX_TAG}/.redumper/upstream.json" 2>/dev/null)
+if [ -z "$DX_JSON" ] || ! DX_RAW=$(jq -r '.tag // empty' <<<"$DX_JSON" 2>/dev/null); then
+    dx_unklar "upstream.json an ${DX_TAG:-?} nicht lesbar — keine Messung, keine Entwarnung"
+elif ! [[ $DX_RAW =~ ^b[0-9]+$ ]]; then
+    dx_bad "upstream.json an ${DX_TAG} nennt keinen b<N>-Build (tag=${DX_RAW:-leer}) — watch-disc-xplorer scheitert daran ebenso"
+elif [ "$DX_PIN" = "${DX_RAW#b}" ]; then
+    dx_ok "redumper-dx Version ${DX_PIN} == disc-xplorer ${DX_TAG} buendelt ${DX_RAW}"
+else
+    dx_bad "redumper-dx ist ${DX_PIN:-?}, disc-xplorer ${DX_TAG} buendelt ${DX_RAW} -> watch-disc-xplorer bumpt (oder haengt)"
+fi
+for pkg in disc-xplorer redumper-dx; do
+    MISS=""
+    for lane in fedora ubuntu opensuse; do [ -d "$REPO/$lane/$pkg" ] || MISS="$MISS $lane"; done
+    if [ -z "$MISS" ]; then dx_ok "Rezept ${pkg} in allen drei Lanes"; else dx_bad "Rezept ${pkg} FEHLT in:${MISS}"; fi
+done
+
 hr "Workflow-Laeufe (letzte 80)"
 # Same trap as the OBS block below, but pointing the OTHER way, which is why this
 # one is the dangerous one: when `gh` fails, RUNS is empty, every jq filter below
@@ -741,7 +776,7 @@ elif [ "$DOC_MISS" -gt 0 ]; then
     echo "  -> ${DOC_MISS} Paket(e) gebaut und ausgeliefert, aber nirgends beschrieben"
 fi
 
-hr "MSRV — ALLE Boden-Deklarationen gegen rust-targets.tsv"
+hr "MSRV — ALLE Boden-Deklarationen und Packit-Ziele gegen rust-targets.tsv"
 # Der abgeleitete Boden JE PAKET (Minimum ueber die Zeilen, in denen seine Spalte
 # `ship` sagt; seit 2026-12-15, vorher einer fuer alle) steckt in
 # rust-vendor-tarball.sh UND in den Waechtern -- alle lesen die TSV ueber
@@ -774,11 +809,16 @@ case "$MSRV_RC" in
        echo "     Der Bau bricht dann NICHT ab: er akzeptiert ein zu altes rustc und"
        echo "     scheitert erst mitten in cargo, mit einer Meldung ueber ein Crate."
        echo "     Beheben: scripts/msrv-sync.sh (ohne --check), Ergebnis committen." ;;
-    3) printf '%s\n' "$MSRV_OUT" | sed -n 's/^ *\(DRIFT\|GUARD\) /  \x1b[31mFEHLER\x1b[0m /p'
+    3) printf '%s\n' "$MSRV_OUT" | sed -n 's/^ *\(DRIFT\|GUARD\|PACKIT\) /  \x1b[31mFEHLER\x1b[0m /p'
        echo "  -> debian/control nennt ein versioniertes cargo-X.Y, das debian/rules nicht"
        echo "     auf PATH legt (/usr/lib/rust-X.Y/bin). Der Bau faende dort kein cargo"
        echo "     oder das zu alte Standard-cargo. msrv-sync.sh kann das NICHT beheben:"
        echo "     den Waechter von Hand in debian/rules setzen (Vorlage: GUARD in scripts/test-msrv.py)." ;;
+    4) printf '%s\n' "$MSRV_OUT" | sed -n 's/^ *\(DRIFT\|PACKIT\) /  \x1b[31mFEHLER\x1b[0m /p'
+       echo "  -> Ein Packit-Job baut ein COPR-Ziel, das seine Spalte in rust-targets.tsv"
+       echo "     \`out\` nennt, laesst ein \`ship\`-Ziel aus, oder nennt einen Chroot ohne"
+       echo "     Tabellenzeile. Dann schaltet msrv-disable.sh das Ziel nie ab (oder es"
+       echo "     fehlt still). Von Hand angleichen: targets: in .packit.yaml ODER die Zelle." ;;
     *) printf '  \033[33mUNKLAR\033[0m Boden nicht messbar — keine Messung, keine Entwarnung\n'
        printf '%s\n' "$MSRV_OUT" | sed 's/^/    /' ;;
 esac

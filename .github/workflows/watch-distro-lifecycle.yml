@@ -7,6 +7,9 @@ name: watch-distro-lifecycle
 # anything. OBS has no equivalent -- every target is a hand-written <repository>
 # block in the project meta. Debian 14, Leap 17 or Ubuntu 26.10 would simply
 # never be built for, and nothing would turn red, because nothing asks.
+# The same holds in COPR for a job that NAMES its chroots (disc-xplorer:
+# epel-10-<arch>): the script also fails when our COPR project builds an EPEL
+# major that scripts/rust-targets.tsv has no row for.
 #
 # full-automation-exception: distro-lifecycle — adding an OBS <repository> block writes the project meta, and no OBS token can do that (runservice/branch/release/rebuild/workflow only); the decision to adopt a new release is also a judgement call (user, 2026-07-20)
 #
@@ -77,6 +80,6 @@ jobs:
           if [ "$rc" -eq 2 ]; then
             echo "::error::check-distro-lifecycle.sh could not run at all — manual review required"
           else
-            echo "::error::a distribution has no <repository> block, or a feed could not be read — manual review required. DECIDE whether to adopt it, then do NOT hand-edit the meta: measure the target's rustc in a clean container and run 'scripts/obs/add-repo.sh <name> <obs-project> <obs-repo> <rustc>' (dry run; add --apply). Adding a deb series is 1 repository block + 1 project-level disable + 8 package metas, and writing only the block leaves a repository that builds nothing and looks like OBS being slow."
+            echo "::error::a distribution has no <repository> block (or COPR builds an EPEL major rust-targets.tsv has no row for: measure its rustc, add the copr row with ship/out per package, then msrv-sync.sh --check names the packit lines), or a feed could not be read — manual review required. DECIDE whether to adopt it, then do NOT hand-edit the meta: measure the target's rustc in a clean container and run 'scripts/obs/add-repo.sh <name> <obs-project> <obs-repo> <rustc>' (dry run; add --apply). Adding a deb series is 1 repository block + 1 project-level disable + 8 package metas, and writing only the block leaves a repository that builds nothing and looks like OBS being slow."
           fi
           exit 1

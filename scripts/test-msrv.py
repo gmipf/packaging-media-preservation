@@ -22,7 +22,10 @@ rows fell) and against single-line mutants: one floor for all packages,
 alternatives not derived, an unknown package skipped, the empty-column check
 removed, every package's cells flipped, a global floor in add-repo. The
 debian/rules PATH guard cases were seen red against the scripts before
-msrv-sync checked it (no check at all; add-repo wrote OBS first).
+msrv-sync checked it (no check at all; add-repo wrote OBS first). The
+named-chroot cases were seen red on 2026-12-16 against msrv-disable before it
+knew named chroots (exit 3, nothing removed), the packit cases the same day
+against msrv-sync before --check compared .packit.yaml (exit 0, all seven).
 """
 import datetime
 import os
@@ -77,6 +80,11 @@ def job(pkg):
 
 
 PACKIT = "jobs:\n" + "\n".join(job(p) for p in ("aaru", "redumper-gui", "ps3dec"))
+# redumper-gui shaped like disc-xplorer: EPEL 10 by name, EL 8 and 9 out.
+NAMED_PACKIT = PACKIT.replace(
+    job("redumper-gui"),
+    job("redumper-gui").replace("epel-all-x86_64", "epel-10-x86_64").replace("epel-all-aarch64", "epel-10-aarch64"))
+NAMED_ROWS = [x if x[1] not in ("epel-8", "epel-9") else (*x[:4], "out", x[5]) for x in ROWS]
 
 
 def control(pkg, cargo, rustc):
@@ -351,6 +359,37 @@ with tempfile.TemporaryDirectory() as tmp:
     check("guard: write mode refuses", r.run("msrv-sync.sh")[0], 3)
     check("guard: and writes nothing, the drift elsewhere included", r.changed(), [])
 
+    # --- the packit targets against the column -----------------------------------------
+    # A COPR cell says where a package ships; the targets: list of its job is what
+    # COPR actually builds. A job that NAMES its chroots (disc-xplorer) is a second
+    # statement of the column, and nothing compared the two: a row flipped by hand
+    # left the chroot building, a named line the table has no row for was never
+    # switched off by msrv-disable.
+    def packit_check(label, rows, packit, needle):
+        rc, out = repo({"scripts/rust-targets.tsv": tsv(rows), ".packit.yaml": packit}).run("msrv-sync.sh", "--check")
+        check(f"packit: {label}", (rc, needle in out), (4, True))
+
+    check("packit: named chroots that agree with the column",
+          repo({"scripts/rust-targets.tsv": tsv(NAMED_ROWS), ".packit.yaml": NAMED_PACKIT})
+          .run("msrv-sync.sh", "--check")[0], 0)
+    packit_check("rows out, the wildcard still builds them", NAMED_ROWS, PACKIT, "epel-8")
+    packit_check("rows ship, the named job leaves them out", ROWS, NAMED_PACKIT, "epel-9")
+    packit_check("a named chroot the table has no row for", NAMED_ROWS,
+                 NAMED_PACKIT.replace("      - epel-10-aarch64\n", "      - epel-10-aarch64\n      - epel-11-aarch64\n"),
+                 "epel-11-aarch64")
+    packit_check("a shipping row built on one arch only", NAMED_ROWS,
+                 NAMED_PACKIT.replace("      - epel-10-aarch64\n", "", 1), "epel-10")
+    packit_check("a row named AND under a wildcard (msrv-disable would drop one)", ROWS,
+                 PACKIT.replace("    packages: [ps3dec]\n    targets:\n",
+                                "    packages: [ps3dec]\n    targets:\n      - epel-10-x86_64\n"), "epel-10-x86_64")
+    packit_check("a Rust package with no job at all", ROWS,
+                 "jobs:\n" + "\n".join(job(p) for p in ("aaru", "redumper-gui")), "ps3dec")
+    packit_check("targets the line reader cannot see", ROWS,
+                 PACKIT.replace(job("ps3dec"), job("ps3dec").split("    targets:")[0]
+                                + "    targets: [fedora-all-x86_64, epel-all-x86_64]\n"), "ps3dec")
+    r = repo({"scripts/rust-targets.tsv": tsv(NAMED_ROWS)})
+    check("packit: write mode leaves .packit.yaml to msrv-disable", (r.run("msrv-sync.sh")[0], r.changed()), (0, []))
+
     # --- msrv-disable ---------------------------------------------------------------
     r = repo()
     check("disable: redumper-gui 1.93 switches EPEL off", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 10)
@@ -364,6 +403,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("disable: only redumper-gui's EPEL cells flipped", r.cells(),
           cells_with({t: ("redumper-gui", "out") for t in ("epel-8", "epel-9", "epel-10")}))
     check("disable: redumper-gui's recipes at the new floor", r.line(RG_CTL, "cargo"), "cargo (>= 1.93),")
+    check("disable: what it leaves passes --check", r.run("msrv-sync.sh", "--check")[0], 0)
 
     # ps3dec's floor is set by OBS rows only: nothing to drop from .packit.yaml.
     r = repo()
@@ -386,6 +426,16 @@ with tempfile.TemporaryDirectory() as tmp:
     r = repo({"scripts/rust-targets.tsv": tsv(part)})
     check("disable: part of a wildcard family falls", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 3)
     check("disable: part of a family, nothing changed", r.changed(), [])
+
+    # A job that NAMES its chroots (disc-xplorer: epel-10-<arch>, EL 8 and 9 out)
+    # loses the named lines when that row falls, and nothing else.
+    r = repo({"scripts/rust-targets.tsv": tsv(NAMED_ROWS), ".packit.yaml": NAMED_PACKIT})
+    check("disable: a named chroot falls", r.run("msrv-disable.sh", "redumper-gui", "1.93")[0], 10)
+    check("disable: the named epel-10 lines are gone", r.targets("redumper-gui"),
+          ["fedora-all-x86_64", "fedora-all-aarch64"])
+    check("disable: the wildcard jobs untouched", (r.targets("ps3dec"), r.targets("aaru")), (ALL, ALL))
+    check("disable: only redumper-gui's epel-10 cell flipped", r.cells()["epel-10"], ("1.92", "default", "out", "ship"))
+    check("disable: the named case passes --check", r.run("msrv-sync.sh", "--check")[0], 0)
 
     # --- add-repo -------------------------------------------------------------------
     ARGS = ["xUbuntu_26.10", "Ubuntu:26.10", "universe-update"]

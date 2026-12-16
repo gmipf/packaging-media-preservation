@@ -1,0 +1,344 @@
+name: watch-disc-xplorer
+
+# Disc Xplorer (whatever-industries/disc-xplorer) publishes numbered releases,
+# v<major>.<minor>.<patch>, often several in a week. Like redumper-gui and
+# ps3dec it is built FROM SOURCE on every Linux lane, so a new release means
+# vendoring its crates here -- and building its web frontend, which needs Node --
+# and publishing the tarball as a release asset of this repository before
+# anything is committed (watch-redumper-gui.yml and scripts/rust-vendor-tarball.sh
+# say why).
+#
+# THE COUPLED PIN. Upstream bundles one redumper build next to the app and names
+# it in .redumper/upstream.json: the build tag and the sha256 of every
+# platform's zip. That build is packaged as redumper-dx, and this watcher moves
+# it in the same commit as the app, read AT THE TAG (main may already name a
+# build this release was never tested with). The two Linux zips the redumper-dx
+# spec fetches are hashed against that file before anything is committed: a
+# zip whose bytes differ from upstream's pin is not the build upstream tested.
+#
+# Every lane moves in one commit: both specs, the Debian changelogs, the .dsc
+# files and the redumper-dx completion. Before that commit, %prep runs on the
+# published tarball, so a carried patch that upstream made obsolete stops this
+# run instead of going red on every build farm.
+#
+# No macOS lane yet, so no brew job.
+#
+# RUST FLOOR: as for redumper-gui and ps3dec, a release that raises the floor
+# above a target switches that target off (scripts/msrv-disable.sh, COPR) and
+# raises the floor in the recipes (OBS); the last package built there stays.
+# No partial-wildcard exception is declared here, unlike the other two: the job
+# lists fedora-all-<arch>, and all of Fedora is ONE row of
+# scripts/rust-targets.tsv, so it always falls whole; EPEL 10 is named, and a
+# named chroot is removed by name.
+
+on:
+  schedule:
+    - cron: '57 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Look for a new upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          MARKER=fedora/disc-xplorer/.upstream-tag
+
+          # An archived upstream never releases again; ask that first.
+          bash scripts/upstream-archived.sh github whatever-industries/disc-xplorer fedora/disc-xplorer
+
+          # Stable releases only, sorted on the numeric triple (v2.1.10 above
+          # v2.1.9), not on the string.
+          TAG=$(gh api 'repos/whatever-industries/disc-xplorer/releases?per_page=20' --jq '
+            [ .[]
+              | select(.draft == false and .prerelease == false
+                       and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
+              | .tag_name ]
+            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
+            | last
+          ')
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "::error::No v<x.y.z> release found in the 20 most recent -- upstream may have changed its tag naming"
+            exit 1
+          fi
+
+          LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
+          if [ "$TAG" = "$LOCAL" ]; then
+            echo "Tag unchanged ($LOCAL) -- nothing to do"
+            exit 0
+          fi
+          echo "Upstream release moved: $LOCAL -> $TAG"
+          echo "tag=$TAG"         >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # ---- everything below runs ONLY on a real new release ----
+
+      - name: Switch off targets the new Rust floor leaves behind
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          set -uo pipefail
+          # The crate is src-tauri/, not the repository root.
+          DECL=$(gh api "repos/whatever-industries/disc-xplorer/contents/src-tauri/Cargo.toml?ref=${TAG}" --jq .content \
+                 | base64 -d | grep -oP '^rust-version\s*=\s*"\K[^"]+' | head -1 || true)
+          if [ -z "$DECL" ]; then
+            FLOOR=$(python3 scripts/rust_targets.py floor disc-xplorer) || {
+              echo "::error::scripts/rust_targets.py could not derive disc-xplorer's floor -- see above"; exit 1; }
+            echo "upstream declares no rust-version at ${TAG}; the vendoring script injects the floor (${FLOOR})"
+            exit 0
+          fi
+          # rc=0; ... || rc=$? -- a bare call would end the step (bash -e) on
+          # the very exit codes this step branches on.
+          rc=0
+          bash scripts/msrv-disable.sh disc-xplorer "$DECL" || rc=$?
+          echo "msrv-disable exit ${rc}"
+          case "$rc" in
+            0)  echo "floor holds -- nothing switched off" ;;
+            10) echo "targets switched off; .packit.yaml, rust-targets.tsv and the recipe floors changed" ;;
+            # Not the partial wildcard of the other two (see the header): for
+            # this job, 3 means the job and the column disagree, which
+            # msrv-sync.sh --check refuses on every push.
+            3)  echo "::error::msrv-disable.sh could not express the new Rust floor ${DECL} in the disc-xplorer job of .packit.yaml (exit 3) -- the job and its column in scripts/rust-targets.tsv disagree, which bash scripts/msrv-sync.sh --check names. Nothing was changed."
+                exit 1 ;;
+            *)  echo "::error::msrv-disable.sh failed with ${rc} -- see the log above. Do not ship this release until it is resolved."
+                exit 1 ;;
+          esac
+
+      # Vite 7 needs Node 20.19 or newer; upstream builds its releases with
+      # Node 22, so the frontend in the tarball is built with the same.
+      - uses: actions/setup-node@v7
+        if: steps.check.outputs.tag
+        with:
+          node-version: '22'
+
+      - name: Vendor the crates, build the frontend, publish the tarball
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          cargo --version
+          node --version
+          cargo install --locked cargo-vendor-filterer
+          bash scripts/rust-vendor-tarball.sh disc-xplorer "$VERSION" --publish
+          rm -f "disc-xplorer-${VERSION}-vendored.tar.xz"
+
+      - name: Advance every lane and the coupled pin
+        id: bump
+        if: steps.check.outputs.tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.check.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          SPEC=fedora/disc-xplorer/disc-xplorer.spec
+          PIN_SPEC=fedora/redumper-dx/redumper-dx.spec
+          MSG="Automated sync to upstream disc-xplorer release ${TAG}."
+
+          # ---- the coupled pin, read from THIS release, not from main ----
+          PJ=$(gh api "repos/whatever-industries/disc-xplorer/contents/.redumper/upstream.json?ref=${TAG}" --jq .content \
+               | base64 -d) || PJ=
+          RD=$(jq -r '.tag // empty' <<<"${PJ:-null}" 2>/dev/null | sed -n 's/^b\([0-9][0-9]*\)$/\1/p') || RD=
+          if [ -z "$RD" ]; then
+            echo "::error::could not read a b<N> build from .redumper/upstream.json at ${TAG} -- upstream changed how it pins its bundled redumper. disc-xplorer has a hard Requires on redumper-dx, so shipping without resolving this would point it at a dumper upstream did not test."
+            exit 1
+          fi
+
+          # ---- fedora ----
+          sed -i "s|^Version:.*|Version:        ${VERSION}|" "$SPEC"
+          grep -q "^Version:        ${VERSION}$" "$SPEC" || { echo "::error::Version rewrite did not land"; exit 1; }
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
+          CL=$(mktemp)
+          {
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' \
+              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VERSION"
+            printf -- '- %s Release reset to 1.\n\n' "$MSG"
+          } > "$CL"
+          sed -i "/^%changelog/r $CL" "$SPEC"; rm -f "$CL"
+          printf '%s\n' "$TAG" > fedora/disc-xplorer/.upstream-tag
+
+          # ---- opensuse (verified rewrites) and debian ----
+          bash scripts/opensuse-bump.sh disc-xplorer "$VERSION" "$TAG" "$MSG" Version="$VERSION"
+          bash scripts/deb/bump-changelog.sh ubuntu/disc-xplorer "$VERSION" "$MSG"
+          printf '%s\n' "$TAG" > ubuntu/disc-xplorer/.upstream-tag
+
+          # rpmspec: bump-pin.sh, gen-deb.sh and the hash check below read the
+          # specs' macros and Source: URLs.
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+
+          # bump-pin.sh moves redumper-dx in all three lanes, its completion
+          # and its .dsc.
+          OLD_PIN=$(grep -oP '^%global rdbuild \K[0-9]+' "$PIN_SPEC" || true)
+          [ -n "$OLD_PIN" ] || { echo "::error::no '%global rdbuild' line in ${PIN_SPEC}"; exit 1; }
+          if [ "$OLD_PIN" != "$RD" ]; then
+            echo "bundled dumper moved: b${OLD_PIN} -> b${RD}"
+            bash scripts/bump-pin.sh redumper-dx "$RD"
+            echo "pin_moved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "bundled dumper unchanged at b${RD}"
+          fi
+
+          # ---- the zips redumper-dx builds from ARE the ones upstream pinned ----
+          # Fetched from the URLs the spec names, as every build farm will.
+          mapfile -t pin_urls < <(rpmspec -P "$PIN_SPEC" \
+            | awk '/^Source[0-9]*:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
+          T=$(mktemp -d)
+          for plat in linux-x64 linux-arm64; do
+            name=$(jq -r --arg p "$plat" '.assets[$p].name // empty' <<<"$PJ")
+            want=$(jq -r --arg p "$plat" '.assets[$p].sha256 // empty' <<<"$PJ")
+            if [ -z "$name" ] || ! [[ $want =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::.redumper/upstream.json at ${TAG} has no ${plat} asset with a sha256 -- upstream changed the file's shape"
+              exit 1
+            fi
+            url=
+            for u in "${pin_urls[@]}"; do
+              [ "$(basename "$u")" = "$name" ] && url=$u
+            done
+            if [ -z "$url" ]; then
+              echo "::error::upstream pins ${name} for ${plat}, but ${PIN_SPEC} fetches none of that name (${pin_urls[*]})"
+              exit 1
+            fi
+            curl -fsSL "$url" -o "$T/$name" || { echo "::error::could not fetch $url"; exit 1; }
+            got=$(sha256sum "$T/$name" | cut -d' ' -f1)
+            if [ "$got" != "$want" ]; then
+              echo "::error::$url has sha256 $got, but disc-xplorer ${TAG} pins $want -- the zip redumper-dx would ship is not the build upstream tested"
+              exit 1
+            fi
+            echo "ok  ${name}  ${got}"
+          done
+          rm -rf "$T"
+
+          # The .dsc names the vendored tarball: regenerate it, or OBS keeps
+          # building the previous release, green and wrong.
+          bash scripts/obs/gen-deb.sh disc-xplorer
+
+      - name: Dry-run %prep before committing anything
+        if: steps.check.outputs.tag
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A new release is exactly when a carried patch stops applying
+          # (redumper-gui 1.0.2 implemented ours and every farm went red), so
+          # prove that %prep unpacks and patches the published tarball first.
+          # mapfile from a process substitution, NOT `... | while`: a failure in
+          # a pipe subshell would end only the subshell.
+          SPEC=fedora/disc-xplorer/disc-xplorer.spec
+          command -v rpmbuild >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          T=$(mktemp -d); mkdir -p "$T/SOURCES"
+          mapfile -t src_urls < <(rpmspec -P "$SPEC" \
+            | awk '/^Source[0-9]*:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
+          [ "${#src_urls[@]}" -gt 0 ] || { echo "::error::no URL Source found in the spec -- did the Source0 line change?"; exit 1; }
+          for u in "${src_urls[@]}"; do
+            curl -fsSL "$u" -o "$T/SOURCES/$(basename "$u")" \
+              || { echo "::error::could not fetch $u -- is the release asset published?"; exit 1; }
+          done
+          # Every local Source and Patch the spec names, so a missing file
+          # reads as missing and not as a patch that no longer applies.
+          mapfile -t local_srcs < <(rpmspec -P "$SPEC" \
+            | awk '/^(Source|Patch)[0-9]*:/ && $2 !~ /^[a-z][a-z0-9+.-]*:\/\// { print $2 }')
+          for f in "${local_srcs[@]}"; do
+            cp "fedora/disc-xplorer/$(basename "$f")" "$T/SOURCES/" \
+              || { echo "::error::${SPEC} names $f, which fedora/disc-xplorer/ does not have"; exit 1; }
+          done
+          if ! rpmbuild -bp --nodeps --define "_topdir $T" "$SPEC"; then
+            echo "::error::%prep failed for ${VERSION}. Most likely a carried patch no longer applies because upstream changed or implemented it -- check fedora/disc-xplorer/*.patch (and its copy in ubuntu/disc-xplorer/debian/patches/) against the new source."
+            exit 1
+          fi
+          echo "%prep unpacks and patches cleanly"
+          rm -rf "$T"
+
+      - name: Commit, push, trigger
+        id: commit
+        if: steps.check.outputs.tag
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          PIN_MOVED: ${{ steps.bump.outputs.pin_moved }}
+        run: |
+          set -euo pipefail
+          # .packit.yaml and rust-targets.tsv travel WITH the bump when a target
+          # was switched off: the version without the target list would ship to
+          # a chroot that cannot compile it.
+          git add fedora/disc-xplorer opensuse/disc-xplorer ubuntu/disc-xplorer \
+                  fedora/redumper-dx opensuse/redumper-dx ubuntu/redumper-dx \
+                  .packit.yaml scripts/rust-targets.tsv
+          if git diff --cached --quiet; then
+            echo "::error::disc-xplorer moved to ${TAG}, but the rewrite changed no file."
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+          git config user.name  "disc-xplorer-watcher"
+          git config user.email "actions@github.com"
+          if [ "${PIN_MOVED:-}" = true ]; then
+            git commit -m "chore: disc-xplorer ${TAG} (and its pinned dumper)"
+          else
+            git commit -m "chore: disc-xplorer ${TAG}"
+          fi
+          # main can move under us (another watcher, a human push): rebase onto
+          # the new tip and retry, fail loudly only if it still will not go.
+          pushed=
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::push to main rejected (attempt $attempt) -- rebasing onto the new tip"
+            git fetch -q origin main
+            git rebase origin/main
+          done
+          [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+
+          # Trigger branches = main's tree + a landing README, force-pushed: each
+          # fires ONLY its own COPR job (.packit.yaml, ^build-<pkg>$). Both when
+          # the pin moved: a pin committed to main and never built is silence.
+          # Manual single build: scripts/build-tool.sh <pkg>.
+          trigger() {
+            git checkout -q -B trigger-tmp
+            # shellcheck disable=SC2016  # the backticks are Markdown, meant literally
+            printf '# build-%s — %s (Fedora/COPR trigger branch)\n\nAuto-managed **trigger branch**: a push here fires that one COPR build via\nPackit, nothing else rebuilds. Canonical source is `main` (do not edit here).\nPackaging: `fedora/%s/`.\n' "$1" "$1" "$1" > README.md
+            git add README.md
+            git commit -q -m "trigger: $1 build (branch landing README)"
+            bash scripts/push-retry.sh -f origin "trigger-tmp:build-$1" || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
+            git reset -q --hard HEAD~1
+          }
+          trigger disc-xplorer
+          # `if`, not `[ ... ] && trigger`: as the last command of the step, a
+          # false test would exit 1 and paint a good run red whenever the pin
+          # did not move (watch-redumper-gui.yml measured it).
+          if [ "${PIN_MOVED:-}" = true ]; then
+            trigger redumper-dx
+          fi
+          echo "done"
+
+      # Late, not lost: copr-reconcile.yml re-pushes the trigger of a version COPR
+      # never got within six hours, and goes red itself if that does not help.
+      - name: Note a COPR trigger that copr-reconcile will catch up
+        if: steps.commit.outputs.trigger_failed == '1'
+        run: |
+          echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+  # Tell OBS to re-pull the recipes from main and rebuild what changed.
+  obs:
+    needs: watch
+    # always(): OBS must not be skipped because the COPR trigger failed.
+    if: always() && needs.watch.outputs.changed == 'true'
+    # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
+    # called workflow gets no permission this job does not grant.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/obs-trigger.yml
+    secrets: inherit

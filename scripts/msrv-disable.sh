@@ -98,95 +98,85 @@ obs_fall  = [r for r in falling if r["lane"] == "obs"]
 for r in falling:
     print(f"  falls: {r['lane']}/{r['target']} (rustc {r['rustc']})")
 
-# ---- map a COPR row to the packit target wildcard that carries it ----
-# .packit.yaml does not list chroots one by one; it uses `epel-all-<arch>` and
-# `fedora-all-<arch>`. That is deliberate (COPR resolves them at build time, which
-# is how F44 appeared and F42 dropped out without us touching anything), and it
-# has a consequence: a wildcard can only be removed WHOLE.
-def family(target):
-    if target.startswith("epel-"):
-        return "epel-all"
-    if target.startswith("fedora"):
-        return "fedora-all"
-    return None
-
-fams = {}
-for r in copr_fall:
-    fam = family(r["target"])
-    if fam is None:
-        print(f"ERROR: no packit wildcard known for copr target {r['target']}", file=sys.stderr)
-        sys.exit(3)
-    fams.setdefault(fam, []).append(r)
-
-# A partial fall cannot be expressed by deleting a wildcard: dropping `epel-all`
-# when only epel-8 fell would also take epel-9 and epel-10, which still build.
-# Expressing it would mean expanding the wildcard into explicit chroots, and that
-# means knowing the full chroot list -- a network call and a second source of
-# truth. This case has never occurred (all three EPEL rows sit at the same rustc),
-# so it fails LOUDLY rather than doing something half-right and calling it done.
-for fam, members in fams.items():
-    total = [r for r in ship if r["lane"] == "copr" and family(r["target"]) == fam]
-    if len(members) != len(total):
-        kept = [r["target"] for r in total if r not in members]
-        print(f"ERROR: only part of the `{fam}` family falls below {decl_s}.", file=sys.stderr)
-        print(f"       falling: {[r['target'] for r in members]}", file=sys.stderr)
-        print(f"       still fine: {kept}", file=sys.stderr)
-        print("       .packit.yaml carries a wildcard, so removing it would also drop", file=sys.stderr)
-        print("       the targets that still build. Expand the wildcard into explicit", file=sys.stderr)
-        print("       chroots by hand, then re-run. Refusing to guess.", file=sys.stderr)
-        sys.exit(3)
-
-changed = False
-
-# ---- 1. remove the wildcard lines from this package's job ONLY ----
-# The same four target lines appear in every job. Editing the file globally
-# would silently disable EPEL for every package here, the ones not built from
-# Rust source included. So the block is located first and the edit is bounded
-# to it.
+# ---- this package's job in .packit.yaml, and the target lines it lists ----
+# Located first and every edit bounded to it: the same target lines appear in
+# every job, and editing the file globally would silently disable EPEL for every
+# package here, the ones not built from Rust source included.
 #
 # Only when a COPR row falls at all. With one floor for everything, EPEL was
 # always the lowest target, so every rise touched COPR. Per package it is not:
 # ps3dec's floor is set by Ubuntu, a rise to 1.92 drops jammy and noble and
-# leaves COPR alone, and "no wildcard to drop" is then the right answer, not
+# leaves COPR alone, and "no target line to drop" is then the right answer, not
 # a disagreement between inventory and packit config.
-if fams:
+# The job and its target lines are read by rust_targets.packit_job, the same
+# mapping msrv-sync.sh --check holds the column to.
+ARCHES = rust_targets.ARCHES
+family = rust_targets.copr_family
+changed = False
+if copr_fall:
     lines = open(packit_p, encoding="utf-8").read().split("\n")
-    start = None
-    for i, l in enumerate(lines):
-        if re.match(r"\s*packages:\s*\[" + re.escape(pkg) + r"\]\s*$", l):
-            start = i
-            break
-    if start is None:
-        print(f"ERROR: could not find the {pkg} job in .packit.yaml", file=sys.stderr)
+    job = rust_targets.packit_job(lines, pkg)
+    if job is None or not job[2]:
+        print(f"ERROR: could not find the {pkg} job, or its targets: lines, in .packit.yaml", file=sys.stderr)
         sys.exit(2)
-    end = len(lines)
-    for i in range(start + 1, len(lines)):
-        if re.match(r"\s*-\s*job:", lines[i]):
-            end = i
-            break
+    listed = job[2]
+
+    # ---- a NAMED chroot is removed by name ----
+    # A job may list chroots instead of a wildcard: disc-xplorer names
+    # epel-10-<arch>, because EL 8 and 9 cannot build it. Such a row is carried
+    # by its own lines, so it falls alone and takes nothing else with it.
+    def named(target):
+        return [f"{target}-{a}" for a in ARCHES if f"{target}-{a}" in listed]
 
     drop = set()
-    for fam in fams:
-        for arch in ("x86_64", "aarch64"):
-            drop.add(f"{fam}-{arch}")
+    for r in copr_fall:
+        drop.update(named(r["target"]))
 
-    kept_lines, removed = [], []
-    for i, l in enumerate(lines):
-        if start <= i < end:
-            m = re.match(r"\s*-\s*([a-z0-9._+-]+)\s*$", l)
-            if m and m.group(1) in drop:
-                removed.append(m.group(1))
-                continue
-        kept_lines.append(l)
+    # ---- the rest is carried by a wildcard ----
+    # .packit.yaml mostly does not list chroots one by one; it uses
+    # `epel-all-<arch>` and `fedora-all-<arch>`. That is deliberate (COPR resolves
+    # them at build time, which is how F44 appeared and F42 dropped out without us
+    # touching anything), and it has a consequence: a wildcard can only be removed
+    # WHOLE.
+    fams = {}
+    for r in copr_fall:
+        if named(r["target"]):
+            continue
+        fam = family(r["target"])
+        if fam is None:
+            print(f"ERROR: no packit wildcard known for copr target {r['target']}", file=sys.stderr)
+            sys.exit(3)
+        fams.setdefault(fam, []).append(r)
 
-    if removed:
-        open(packit_p, "w", encoding="utf-8").write("\n".join(kept_lines))
-        print(f"  .packit.yaml: removed {', '.join(sorted(removed))} from the {pkg} job")
-        changed = True
-    else:
-        print(f"ERROR: the wildcards to drop were not present in the {pkg} job "
-              f"({sorted(drop)}) -- inventory and packit config disagree", file=sys.stderr)
-        sys.exit(3)
+    # A partial fall cannot be expressed by deleting a wildcard: dropping `epel-all`
+    # when only epel-8 fell would also take epel-9 and epel-10, which still build.
+    # Expressing it would mean expanding the wildcard into explicit chroots, and that
+    # means knowing the full chroot list -- a network call and a second source of
+    # truth. This case has never occurred (all three EPEL rows sit at the same rustc),
+    # so it fails LOUDLY rather than doing something half-right and calling it done.
+    for fam, members in fams.items():
+        total = [r for r in ship if r["lane"] == "copr" and family(r["target"]) == fam
+                 and not named(r["target"])]
+        if len(members) != len(total):
+            kept = [r["target"] for r in total if r not in members]
+            print(f"ERROR: only part of the `{fam}` family falls below {decl_s}.", file=sys.stderr)
+            print(f"       falling: {[r['target'] for r in members]}", file=sys.stderr)
+            print(f"       still fine: {kept}", file=sys.stderr)
+            print("       .packit.yaml carries a wildcard, so removing it would also drop", file=sys.stderr)
+            print("       the targets that still build. Expand the wildcard into explicit", file=sys.stderr)
+            print("       chroots by hand, then re-run. Refusing to guess.", file=sys.stderr)
+            sys.exit(3)
+        wild = [f"{fam}-{a}" for a in ARCHES if f"{fam}-{a}" in listed]
+        if not wild:
+            print(f"ERROR: {[r['target'] for r in members]} fall, but the {pkg} job names neither "
+                  f"them nor `{fam}-<arch>` -- inventory and packit config disagree", file=sys.stderr)
+            sys.exit(3)
+        drop.update(wild)
+
+    gone = {listed[t] for t in drop}
+    open(packit_p, "w", encoding="utf-8").write("\n".join(l for i, l in enumerate(lines) if i not in gone))
+    print(f"  .packit.yaml: removed {', '.join(sorted(drop))} from the {pkg} job")
+    changed = True
 
 # ---- 2. flip this package's cells ship -> out, in the same change ----
 # Two statements of one fact drifting apart is what rust-targets.tsv exists to

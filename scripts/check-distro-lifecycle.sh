@@ -7,7 +7,9 @@
 #
 # COPR handles this by itself: `fedora-all` and `epel-all` resolve at BUILD time,
 # so Fedora 44 appeared in our repo and Fedora 42 left it without anyone touching
-# anything. OBS has no equivalent. Every target is a hand-written <repository>
+# anything -- for every job that uses the wildcard. A job that NAMES its chroots
+# does not get that (disc-xplorer lists epel-10-<arch>); the EPEL section below
+# exists for it. OBS has no equivalent at all. Every target is a hand-written <repository>
 # block in the project meta, so Debian 14, Leap 17 or Ubuntu 26.10 will simply
 # never be built for -- and nothing turns red, because nothing asks. That is the
 # same shape of silence that let redumper-gui sit two versions behind: a state
@@ -57,6 +59,7 @@ set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 TARGETS="$REPO/scripts/rust-targets.tsv"
 FINDINGS=0
+EPEL_FINDINGS=0
 UNMEASURED=0
 
 note() { printf '  %s\n' "$1"; }
@@ -199,13 +202,66 @@ else
 fi
 echo
 
+# ----------------------------------------------------------------------- EPEL
+# `epel-all` gives every job that uses it a new EPEL major the moment COPR has
+# it. A job that NAMES its chroots instead -- disc-xplorer, epel-10-<arch>,
+# because EL 8 and 9 lack webkit2gtk-4.1 -- would never gain EPEL 11, and
+# nothing would turn red: the silence this script exists for, back in the lane
+# that was supposed to need no watching.
+#
+# So the question asked here is small: does rust-targets.tsv have a `copr`
+# row for every EPEL major our COPR project builds? A new row forces a decision
+# per package (ship or out), and msrv-sync.sh --check then fails until every
+# packit job builds exactly its column -- the named line follows the row.
+#
+# The source is OUR project's chroot list, which the first epel-all build after
+# COPR adds a major fills in (the way Fedora 44 and 45 arrived). Not COPR's
+# global mock-chroot list: measured 2026-12-16, that still names epel-7-x86_64,
+# long end of life. rhel+epel-N is EPEL N built against RHEL.
+if fetch "https://copr.fedorainfracloud.org/api_3/project?ownername=gmipf&projectname=media-preservation" "$WORK/copr.json"; then
+    # A string test, not `printf | grep -q`: under pipefail an early grep exit
+    # can turn a match into a failure (SIGPIPE).
+    in_list() { [[ $'\n'"$2"$'\n' == *$'\n'"$1"$'\n'* ]]; }
+    COPR_EPEL=$(jq -r '.chroot_repos // {} | keys[]' "$WORK/copr.json" 2>/dev/null \
+        | sed -nE 's/^(rhel\+)?epel-([0-9]+)-[a-z0-9_]+$/\2/p' | sort -un)
+    OURS_EPEL=$(awk -F'\t' '$1 == "copr" && $2 ~ /^epel-[0-9]+$/ { sub(/^epel-/, "", $2); print $2 }' "$TARGETS" | sort -un)
+    if [ -z "$COPR_EPEL" ]; then
+        unmeasured "EPEL — COPR-Projekt gelesen, aber kein epel-N-Chroot darin erkannt"
+    elif [ -z "$OURS_EPEL" ]; then
+        unmeasured "EPEL — keine copr-epel-N-Zeile in rust-targets.tsv, Vergleich unmoeglich"
+    else
+        while read -r n; do
+            if in_list "$n" "$OURS_EPEL"; then
+                ok "EPEL ${n} — COPR baut es, rust-targets.tsv hat die Zeile"
+            else
+                find_ "EPEL ${n} — COPR baut es, rust-targets.tsv hat keine Zeile copr/epel-${n}"
+                EPEL_FINDINGS=$((EPEL_FINDINGS + 1))
+            fi
+        done <<< "$COPR_EPEL"
+        while read -r n; do
+            in_list "$n" "$COPR_EPEL" \
+                || soon "EPEL ${n} — Zeile in rust-targets.tsv, aber kein Chroot mehr im COPR-Projekt; die Zeile kann gehen"
+        done <<< "$OURS_EPEL"
+    fi
+else
+    unmeasured "EPEL — COPR-Projekt nicht lesbar, EPEL-Zeilen UNGEPRUEFT"
+fi
+echo
+
 # ----------------------------------------------------------------------- Fazit
 printf '\033[1m== Fazit\033[0m\n'
-if [ "$FINDINGS" -gt 0 ]; then
-    printf '  \033[31m%s Distribution(en) ohne <repository>-Block.\033[0m\n' "$FINDINGS"
+if [ "$((FINDINGS - EPEL_FINDINGS))" -gt 0 ]; then
+    printf '  \033[31m%s Distribution(en) ohne <repository>-Block.\033[0m\n' "$((FINDINGS - EPEL_FINDINGS))"
     note "Das braucht eine Hand: der OBS-Projekt-Meta-Schreibpfad ist keinem Token zugaenglich."
     note "  osc meta prj -e home:gmipf:media-preservation   (Block ergaenzen)"
     note "  danach scripts/rust-targets.tsv um eine gemessene Zeile erweitern"
+fi
+if [ "$EPEL_FINDINGS" -gt 0 ]; then
+    printf '  \033[31m%s EPEL-Version(en) ohne Zeile in rust-targets.tsv.\033[0m\n' "$EPEL_FINDINGS"
+    note "Die epel-all-Jobs bauen dort schon. Es fehlt die Zeile copr/epel-N: rustc in"
+    note "einem sauberen Container messen, je Paket ship oder out eintragen. Danach"
+    note "verlangt scripts/msrv-sync.sh --check die passenden targets:-Zeilen in"
+    note ".packit.yaml (benannte Chroots wie disc-xplorers epel-10-<arch>)."
 fi
 if [ "$UNMEASURED" -gt 0 ]; then
     printf '  \033[33m%s Pruefung(en) nicht durchgefuehrt — kein Befund, aber auch keine Entwarnung.\033[0m\n' "$UNMEASURED"

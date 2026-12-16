@@ -64,7 +64,8 @@
 #   Rust floor      every recipe that declares a Rust floor states its
 #                   package's floor, and debian/control the versioned
 #                   toolchains, as rust-targets.tsv derives them; where it
-#                   names one, debian/rules puts it on PATH
+#                   names one, debian/rules puts it on PATH; each
+#                   package's packit targets build exactly its copr rows
 #                   (msrv-sync.sh --check)
 #   generator copies  the build and manpage scripts the openSUSE and Debian
 #                   lanes carry as copies are byte-identical to fedora/'s
@@ -375,7 +376,8 @@ fi
 # toolchains (rustc-X.Y) it builds with; msrv-sync.sh writes both and --check
 # compares. A versioned toolchain sits off PATH in /usr/lib/rust-X.Y/bin, so
 # --check also runs that package's debian/rules through make to see that it puts
-# the installed one first. The first line of its output names every package's floor.
+# the installed one first, and holds each package's packit targets: to its copr
+# cells (exit 4). The first line of its output names every package's floor.
 if out=$(bash scripts/msrv-sync.sh --check 2>&1); then ok "Rust floor: $(head -n1 <<<"$out")"
 else bad "Rust floor:"; printf '%s\n' "$out" >&2; fi
 

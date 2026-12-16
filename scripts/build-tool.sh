@@ -57,7 +57,9 @@ case "$TOOL" in
   ciderpress2)  PKG=ciderpress2;   SPEC=fedora/ciderpress2/ciderpress2.spec;             BR=build-ciderpress2 ;;
   ps3dec)       PKG=ps3dec;        SPEC=fedora/ps3dec/ps3dec.spec;                       BR=build-ps3dec ;;
   greaseweazle) PKG=greaseweazle;  SPEC=fedora/greaseweazle/greaseweazle.spec;           BR=build-greaseweazle ;;
-  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan|ciderpress2|ps3dec|greaseweazle>" >&2; exit 2 ;;
+  redumper-dx)  PKG=redumper-dx;   SPEC=fedora/redumper-dx/redumper-dx.spec;             BR=build-redumper-dx ;;
+  disc-xplorer) PKG=disc-xplorer;  SPEC=fedora/disc-xplorer/disc-xplorer.spec;           BR=build-disc-xplorer ;;
+  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan|ciderpress2|ps3dec|greaseweazle|redumper-dx|disc-xplorer>" >&2; exit 2 ;;
 esac
 
 ROOT=$(git rev-parse --show-toplevel)

@@ -5,6 +5,10 @@
     rust_targets.py set-by <pkg>     the targets sitting exactly at that floor
     rust_targets.py packages         the Rust packages the table has a column for
 
+It also holds the one mapping from a .packit.yaml target line to table rows
+(packit_job, copr_family, packit_disagreements), shared by msrv-disable.sh and
+msrv-sync.sh --check.
+
 Every consumer used to carry its own copy of "skip comments, split on tabs,
 column 4 is the status": six of them, in awk, in Python heredocs and in a
 workflow. That was fine while there was one Rust package. With a second one the
@@ -133,6 +137,99 @@ class Table:
             self.lines[r.n] = "\t".join(r.fields)
         with open(self.path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(self.lines))
+
+
+# ---- the COPR half of a column: the targets: list of the package's packit job ----
+# A `copr` cell says where a package ships; .packit.yaml says what COPR builds.
+# Both scripts that touch the two (msrv-disable.sh edits, msrv-sync.sh --check
+# compares) map a target line to table rows through these, so the mapping exists
+# once.
+ARCHES = ("x86_64", "aarch64")
+
+
+def copr_family(target):
+    """The packit wildcard (`<family>-<arch>`) a copr row of the table falls under."""
+    if target.startswith("epel-"):
+        return "epel-all"
+    if target.startswith("fedora"):
+        return "fedora-all"
+    return None
+
+
+def packit_job(lines, pkg):
+    """(start, end, {target line: index}) of the job that builds <pkg>, or None.
+
+    Only the block-style list under `targets:` counts. A flow-style list
+    (`targets: [a, b]`) yields no lines, and the callers treat a job without
+    target lines as an error, never as "builds nowhere"."""
+    start = next((i for i, l in enumerate(lines)
+                  if re.match(r"\s*packages:\s*\[" + re.escape(pkg) + r"\]\s*$", l)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if re.match(r"\s*-\s*job:", lines[i])), len(lines))
+    listed, inside = {}, False
+    for i in range(start + 1, end):
+        if re.match(r"\s*targets:\s*$", lines[i]):
+            inside = True
+            continue
+        m = re.match(r"\s*-\s*([a-z0-9._+-]+)\s*$", lines[i])
+        if inside and m:
+            listed[m.group(1)] = i
+        elif inside and lines[i].strip() and not lines[i].lstrip().startswith("#"):
+            inside = False
+    return start, end, listed
+
+
+def packit_disagreements(table, packit_path):
+    """Every way the packit jobs of the table's packages disagree with their copr cells.
+
+    ship  every arch the job builds on covers the row, by a wildcard or by name
+    out   no line covers the row
+    and every target line maps to a row, and to each (row, arch) only once: a
+    row both named and under a wildcard would lose only one of the two when
+    msrv-disable switches it off."""
+    try:
+        lines = open(packit_path, encoding="utf-8").read().split("\n")
+    except OSError as e:
+        raise TableError(f"cannot read {packit_path}: {e}") from e
+    copr = [r for r in table.rows if r["lane"] == "copr"]
+    out = []
+    for pkg in table.packages:
+        job = packit_job(lines, pkg)
+        ships = [r for r in copr if r[pkg] == "ship"]
+        if job is None or not job[2]:
+            if ships:
+                out.append(f"{pkg} ships to {', '.join('copr/' + r['target'] for r in ships)}, but "
+                           + ("no job has `packages: [" + pkg + "]`" if job is None
+                              else "its job lists no target lines under `targets:`"))
+            continue
+        cover = {}
+        for t in job[2]:
+            arch = next((a for a in ARCHES if t.endswith("-" + a)), None)
+            if arch is None:
+                out.append(f"{pkg}: target {t} is on an architecture this check does not know ({', '.join(ARCHES)})")
+                continue
+            name = t[:-len(arch) - 1]
+            rows = ([r for r in copr if copr_family(r["target"]) == name] if name.endswith("-all")
+                    else [r for r in copr if r["target"] == name])
+            if not rows:
+                out.append(f"{pkg}: target {t} has no copr row in rust-targets.tsv")
+            for r in rows:
+                cover.setdefault((r["target"], arch), []).append(t)
+        arches = sorted({a for t in job[2] for a in ARCHES if t.endswith("-" + a)})
+        for r in copr:
+            got = [a for a in arches if (r["target"], a) in cover]
+            if r[pkg] == "ship" and got != arches:
+                out.append(f"{pkg} ships to copr/{r['target']}, but its job builds it on "
+                           f"{', '.join(got) or 'no arch'} (job arches: {', '.join(arches)})")
+            if r[pkg] == "out" and got:
+                by = sorted({t for a in got for t in cover[(r["target"], a)]})
+                out.append(f"{pkg} is out on copr/{r['target']}, but {', '.join(by)} still build it")
+            for a in got:
+                if len(cover[(r["target"], a)]) > 1:
+                    out.append(f"{pkg}: copr/{r['target']} on {a} is built by "
+                               f"{' and '.join(cover[(r['target'], a)])} -- switching it off removes only one")
+    return out
 
 
 def main(argv):

@@ -35,6 +35,10 @@ name: watch-consumer-pins
 #                    exactly the second-place landmine feedback_packit_version_from_spec
 #                    warns about -- and on 2026-07-19 that landmine went off, in
 #                    .packit.yaml, for this very pin.
+#   redumper-dx   <- NOT here either, for the same reason: it follows the Disc
+#                    Xplorer RELEASE and is bumped by watch-disc-xplorer.yml, in
+#                    the same commit as the app, from .redumper/upstream.json at
+#                    that release's tag.
 
 # full-automation-exception: aaru5 — the Aaru version is read from MPF's publish-nix.sh WITHOUT a major constraint, and MPF is moving to Aaru 6: the day it lists a 6.x, an auto-bump would push the package named aaru5 to 6.0.0 and its name would stop describing its content. Reported and stopped instead (exception: user 2026-07-19; reason replaced Boot 6 2026-07-22 — the original proof-state reason died when the vendor-cap rows went not-yet)
 #

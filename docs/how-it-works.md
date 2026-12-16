@@ -122,6 +122,13 @@ Disc Xplorer) simply compile per arch.
 (8/9/10 today, 11+ automatically), and the EPEL builds run on the CentOS
 Stream N + EPEL buildroot, so one `.elN` package covers RHEL, CentOS Stream,
 AlmaLinux, Rocky and Oracle Linux N.
+`disc-xplorer` names its EPEL chroots instead (`epel-10-<arch>`), because EPEL
+8 and 9 cannot build it, so a new EPEL major does not reach it by itself:
+`watch-distro-lifecycle.yml` turns red when COPR builds an EPEL major that
+`scripts/rust-targets.tsv` has no row for. For the Rust packages that table is
+also the target list: `scripts/msrv-sync.sh --check` fails when a package's
+`.packit.yaml` job builds a chroot its column says `out`, or leaves out one it
+says `ship`.
 
 openSUSE is built on the [openSUSE Build Service](https://build.opensuse.org/)
 (OBS), not on COPR, from specs that keep the Fedora spec's
@@ -241,11 +248,19 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   `install_requires` differ from those the pins were chosen for stops it.
   The formula's PyPI resources move every hour, release or not (see macOS
   below).
+- **disc-xplorer** follows Disc Xplorer's releases (`v<major>.<minor>.<patch>`).
+  `watch-disc-xplorer.yml` polls hourly, vendors the new release's crates,
+  builds its frontend with Node 22 and publishes the tarball like
+  redumper-gui's, and runs `%prep` on it before it commits. It reads the
+  redumper build the release bundles from upstream's `.redumper/upstream.json`
+  at the tag and moves `redumper-dx` with it, after hashing the two Linux zips
+  the `redumper-dx` spec fetches against the sha256 that file pins.
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
 `watch-redumper-gui.yml` tracks Redumper-GUI releases together with its redumper
-pin (`redumper-rgui`).
+pin (`redumper-rgui`), and `watch-disc-xplorer.yml` Disc Xplorer releases with
+theirs (`redumper-dx`).
 
 Before anything else, every watcher asks each repository it follows whether it
 is archived (`scripts/upstream-archived.sh`, GitHub and Codeberg). An archived
@@ -500,8 +515,9 @@ The workflows in `.github/workflows/`:
 | `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |
 | `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies, keeps the formula's PyPI resources current |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
+| `watch-disc-xplorer.yml` | hourly watcher for Disc Xplorer releases and its redumper pin; vendors its crates |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
-| `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet |
+| `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet, and EPEL majors COPR builds that `rust-targets.tsv` has no row for |
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |

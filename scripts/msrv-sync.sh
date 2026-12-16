@@ -33,6 +33,9 @@
 #   3  a package's debian/control would name a versioned toolchain (cargo-X.Y)
 #      that its debian/rules does not put on PATH -- a hand edit, which running
 #      this script cannot fix; nothing is written
+#   4  --check only: a package's packit job builds a COPR target its column
+#      says `out`, misses one it says `ship`, or names a chroot the table has no
+#      row for (see "the COPR half" below); this script never edits .packit.yaml
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -223,6 +226,23 @@ for p in table.packages:
                          + ", ".join(f"cargo-{v}" for v in alts[p])) for what in
                    guard_problems(os.path.join(repo, rel), alts[p])]
 
+# ---- the COPR half of the column ----
+# A copr cell is obeyed by a .packit.yaml target line, not by a recipe. While
+# every job listed `epel-all-<arch>` the two could only drift together, through
+# msrv-disable.sh. disc-xplorer NAMES epel-10-<arch> (EL 8 and 9 lack its
+# libraries): a second statement of its column, and one a hand edit can move
+# alone -- a row flipped to out kept building, a named chroot without a row was
+# one msrv-disable could never switch off. Compared here, in --check only: the
+# write mode is what msrv-disable.sh and add-repo.sh call after their own edits,
+# and a disagreement is not something this script could write away.
+packit = []
+if check_only:
+    try:
+        packit = rust_targets.packit_disagreements(table, os.path.join(repo, ".packit.yaml"))
+    except rust_targets.TableError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(2)
+
 summary = ", ".join(f"{p} {floors[p]}" for p in table.packages)
 print(f"derived floors {summary} (lowest rustc among each package's ship rows); "
       f"{sum(hits.values())} declaration(s) inspected")
@@ -232,11 +252,15 @@ if check_only:
         print(f"  DRIFT {rel}:{ln} {what}")
     for rel, what in guards:
         print(f"  GUARD {rel}: {what}")
+    for what in packit:
+        print(f"  PACKIT .packit.yaml: {what}")
     if guards:
         sys.exit(3)
+    if packit:
+        sys.exit(4)
     if disagree:
         sys.exit(1)
-    print("  all declarations state their package's floor")
+    print("  all declarations state their package's floor, and every packit job builds exactly its column's copr rows")
     sys.exit(0)
 
 if guards:

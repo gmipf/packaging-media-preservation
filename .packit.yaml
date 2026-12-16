@@ -309,6 +309,39 @@ packages:
         - bash -c "spectool -g greaseweazle.spec 1>&2"
         - bash -c "ls -1 greaseweazle-*-vendored.tar.xz | head -1"
 
+  # redumper-dx: the redumper build Disc Xplorer bundles (its
+  # .redumper/upstream.json), a pin like redumper-rgui: fixed name, moving
+  # version, bumped by watch-disc-xplorer.yml in the same commit as the app.
+  redumper-dx:
+    paths:
+      - fedora/redumper-dx/
+    specfile_path: redumper-dx.spec
+    upstream_project_url: https://github.com/superg/redumper
+    actions:
+      # Mandatory -- see redumper-rgui above.
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' redumper-dx.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g redumper-dx.spec 1>&2"
+        # By form, as for redumper-rgui and redumper-mpf.
+        - bash -c "ls -1 redumper-b*-linux-x64.zip | head -1"
+
+  # disc-xplorer: a Tauri source build like redumper-gui; Source0 is our
+  # vendored tarball (crates and the built web frontend), Source1/2 and the
+  # patch are local, flat. Matched by FORM.
+  disc-xplorer:
+    paths:
+      - fedora/disc-xplorer/
+    specfile_path: disc-xplorer.spec
+    upstream_project_url: https://github.com/whatever-industries/disc-xplorer
+    actions:
+      # Mandatory -- see the mpf and redumper-gui blocks.
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' disc-xplorer.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g disc-xplorer.spec 1>&2"
+        - bash -c "ls -1 disc-xplorer-*-vendored.tar.xz | head -1"
+
 jobs:
   # Per-package commit jobs, each pinned to its OWN trigger branch
   # (build-<tool>). Two mechanisms together keep `dnf` clients from ever
@@ -586,3 +619,38 @@ jobs:
       - epel-all-x86_64
       - fedora-all-aarch64
       - epel-all-aarch64
+
+  # redumper-dx: coupled to the disc-xplorer release, like redumper-rgui to
+  # redumper-gui. A static binary, so every chroot with the arch takes it.
+  - job: copr_build
+    trigger: commit
+    branch: ^build-redumper-dx$
+    packages: [redumper-dx]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-all-x86_64
+      - fedora-all-aarch64
+      - epel-all-aarch64
+
+  # disc-xplorer: EPEL 10 by name, not epel-all. EL 8 and 9 have no
+  # webkit2gtk-4.1 or libsoup-3.0 (measured on AlmaLinux 8 and 9 with EPEL and
+  # CRB/PowerTools), so `out` in its column of scripts/rust-targets.tsv. Named
+  # chroots do not follow a new EPEL major by themselves the way epel-all does:
+  # msrv-sync.sh --check holds this list to the column, and
+  # check-distro-lifecycle.sh fails when COPR has an EPEL major the table has no
+  # row for.
+  - job: copr_build
+    trigger: commit
+    branch: ^build-disc-xplorer$
+    packages: [disc-xplorer]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-10-x86_64
+      - fedora-all-aarch64
+      - epel-10-aarch64

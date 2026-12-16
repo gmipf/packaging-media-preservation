@@ -42,6 +42,7 @@ WIRING = {
     "watch-ciderpress2.yml": [("github", "fadden/CiderPress2", "fedora/ciderpress2")],
     "watch-ps3dec.yml": [("github", "Redrrx/ps3dec", "fedora/ps3dec")],
     "watch-greaseweazle.yml": [("github", "keirf/greaseweazle", "fedora/greaseweazle")],
+    "watch-disc-xplorer.yml": [("github", "whatever-industries/disc-xplorer", "fedora/disc-xplorer")],
 }
 EXEMPT = {
     "watch-distro-lifecycle.yml": "follows distribution end-of-life dates, no upstream project",
