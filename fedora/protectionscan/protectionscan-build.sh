@@ -19,8 +19,8 @@ set -eu
 # assets. The version is part of each name, so a spec bumped without new pins
 # fails `verify` by name, not by a checksum nobody can explain.
 # watch-protectionscan.yml writes this block.
-PINS='95b2179973c776dcc58c47cf366da8d546753f346e098dfe0a717915e96c87f4  ProtectionScan_3.10.0_net11.0_linux-x64_release.zip
-6c36c1522af68e3862e24bee0215166c5a88d491dbfe94aab3be669fb259bef7  ProtectionScan_3.10.0_net11.0_linux-arm64_release.zip'
+PINS='0db354a306c982ce04276a1fccd6901d22ca31d653c052b0d9e49d4dd2e7efb2  ProtectionScan_3.10.1_net11.0_linux-x64_release.zip
+f51551cb9559b36fd8967955dbf98733bef4cf32701e7c0fe5faa8917742d4ec  ProtectionScan_3.10.1_net11.0_linux-arm64_release.zip'
 
 # The glibc minor the libGrindCore inside the binary needs (GLIBC_2.34 in
 # 3.10.0, both arches). The wrapper's guard compares against it, and

@@ -10,7 +10,7 @@
 # The BinaryObjectScanner release, and the .NET version in its asset names.
 # watch-protectionscan.yml moves both, and the sha256 pins of the two zips in
 # protectionscan-build.sh with them.
-%global psver  3.10.0
+%global psver  3.10.1
 %global psnet  net11.0
 
 Name:           protectionscan
@@ -130,6 +130,9 @@ cmp bin/ProtectionScan %{buildroot}%{_libdir}/protectionscan/ProtectionScan
 %{bash_completions_dir}/protectionscan
 
 %changelog
+* Thu Dec 17 2026 gmipf <gmipf64@gmail.com> - 3.10.1-0
+- Automated sync to upstream ProtectionScan 3.10.1.
+
 * Mon Dec 14 2026 gmipf <gmipf64@gmail.com> - 3.10.0-0
 - Initial package. Repackages upstream's self-contained ProtectionScan
   3.10.0 for x86_64 and aarch64; the build checks both zips against their

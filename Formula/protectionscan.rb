@@ -10,8 +10,8 @@
 class Protectionscan < Formula
   desc "Find copy protection, DRM and packers in files and folders"
   homepage "https://github.com/SabreTools/BinaryObjectScanner"
-  url "https://github.com/SabreTools/BinaryObjectScanner/archive/refs/tags/3.10.0.tar.gz"
-  sha256 "cc0a5bd663b3bae3ad783373eeaf637fffbf9b1a78cf3c26d0643cf8e9bd7e72"
+  url "https://github.com/SabreTools/BinaryObjectScanner/archive/refs/tags/3.10.1.tar.gz"
+  sha256 "3334a9ac7d666b436d9db91cd86146408cdf4016dde20d39411816197e7b59aa"
   license "MIT"
 
   # Both osx builds name macOS 14.0 as their minimum (LC_BUILD_VERSION).
@@ -19,12 +19,12 @@ class Protectionscan < Formula
 
   resource "binary" do
     on_arm do
-      url "https://github.com/SabreTools/BinaryObjectScanner/releases/download/3.10.0/ProtectionScan_3.10.0_net11.0_osx-arm64_release.zip"
-      sha256 "76850a72ac460a0b8723358b1a916085847f85cf4fc529e0e885dc4143c59e0b"
+      url "https://github.com/SabreTools/BinaryObjectScanner/releases/download/3.10.1/ProtectionScan_3.10.1_net11.0_osx-arm64_release.zip"
+      sha256 "c347c5d737f2d04fabdc357c330cb8da90f70665de53c6dc409982dd1bca3732"
     end
     on_intel do
-      url "https://github.com/SabreTools/BinaryObjectScanner/releases/download/3.10.0/ProtectionScan_3.10.0_net11.0_osx-x64_release.zip"
-      sha256 "c91209be07bf74cdf5a16dfe4336a814749331a706baeb4bf693c9e82702b0e4"
+      url "https://github.com/SabreTools/BinaryObjectScanner/releases/download/3.10.1/ProtectionScan_3.10.1_net11.0_osx-x64_release.zip"
+      sha256 "1ec8b1602030881f9a818c888102d72bfec3abe3bce75a24929a588330d23b6a"
     end
   end
 
