@@ -123,7 +123,34 @@ def static_items(project, text, cls, array):
     return [items[n] for n in order]
 
 
-def check_lookup(project, ext, sig, fragments):
+# How RedumpLib turns the typed word into a system or media type: one
+# (signature, fragments) shape per RedumpLib generation, because the pin moves
+# from one to the next with MPF. The fragments are what the completion relies
+# on: the word is compared ignoring case, against the code (systems also against
+# the name without spaces). Up to 3.7 the lookup lower-cases the word first; 3.8
+# (MPF 3.12.0 at 80d6efc5) renamed the parameter and compares with
+# InvariantCultureIgnoreCase.
+SYSTEM_LOOKUP = [
+    ("PhysicalSystem? ToPhysicalSystem(this string? system)",
+     ["system = system.ToLowerInvariant();", "system == s.Code?.ToLowerInvariant()",
+      's.Name.Replace(" ", string.Empty)']),
+    ("PhysicalSystem? ToPhysicalSystem(this string? physicalSystem)",
+     ["physicalSystem.Equals(s.Code, StringComparison.InvariantCultureIgnoreCase)",
+      'physicalSystem.Equals(s.Name.Replace(" ", string.Empty), StringComparison.InvariantCultureIgnoreCase)']),
+]
+MEDIA_LOOKUP = [
+    ("PhysicalMediaType? ToPhysicalMediaType(this string? mediaType)",
+     ["mediaType = mediaType.ToLowerInvariant();", "mediaType == mt.Code?.ToLowerInvariant()"]),
+    ("PhysicalMediaType? ToPhysicalMediaType(this string? physicalMediaType)",
+     ["physicalMediaType.Equals(pmt.Code, StringComparison.InvariantCultureIgnoreCase)"]),
+]
+
+
+def check_lookup(project, ext, shapes):
+    found = [(sig, frags) for sig, frags in shapes if sig in ext]
+    if len(found) != 1:
+        die(project, f"not exactly one of {[sig for sig, _f in shapes]}")
+    sig, fragments = found[0]
     b = body(project, ext, sig)
     for f in fragments:
         if f not in b:
@@ -133,10 +160,7 @@ def check_lookup(project, ext, sig, fragments):
 def systems(src, project):
     items = static_items(project, lib(src, project, "SabreTools.RedumpLib/Data/PhysicalSystem.cs"),
                          "PhysicalSystem", "AllSystems")
-    check_lookup(project, lib(src, project, "SabreTools.RedumpLib/Data/Extensions.cs"),
-                 "PhysicalSystem? ToPhysicalSystem(this string? system)",
-                 ["system = system.ToLowerInvariant();", "system == s.Code?.ToLowerInvariant()",
-                  's.Name.Replace(" ", string.Empty)'])
+    check_lookup(project, lib(src, project, "SabreTools.RedumpLib/Data/Extensions.cs"), SYSTEM_LOOKUP)
     words, by_name = [], []
     for name, code, _avail, marker in items:
         if marker:
@@ -156,9 +180,7 @@ def systems(src, project):
 def media_types(src, project):
     items = static_items(project, lib(src, project, "SabreTools.RedumpLib/Data/PhysicalMediaType.cs"),
                          "PhysicalMediaType", "AllMediaTypes")
-    check_lookup(project, lib(src, project, "SabreTools.RedumpLib/Data/Extensions.cs"),
-                 "PhysicalMediaType? ToPhysicalMediaType(this string? mediaType)",
-                 ["mediaType = mediaType.ToLowerInvariant();", "mediaType == mt.Code?.ToLowerInvariant()"])
+    check_lookup(project, lib(src, project, "SabreTools.RedumpLib/Data/Extensions.cs"), MEDIA_LOOKUP)
     words = [code.lower() for _n, code, avail, _m in items if avail and code]
     if len(words) < 5 or any(not re.fullmatch(r"[a-z0-9-]+", w) for w in words):
         die(project, f"odd media type codes {words}")
