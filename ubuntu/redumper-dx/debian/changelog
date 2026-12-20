@@ -1,3 +1,9 @@
+redumper-dx (782-1) UNRELEASED; urgency=medium
+
+  * Automated: consumer moved its bundled redumper build b782; the pin follows.
+
+ -- gmipf <gmipf64@gmail.com>  Sun, 20 Dec 2026 14:39:49 +0000
+
 redumper-dx (779-1) UNRELEASED; urgency=medium
 
   * Initial package: redumper b779 as /usr/bin/redumper-dx, the build
