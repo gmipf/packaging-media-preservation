@@ -20,8 +20,8 @@
 # is upstream's, so the cask says auto_updates and `brew upgrade` leaves it to the
 # app (`brew upgrade --greedy` takes this cask's version anyway).
 cask "disc-xplorer" do
-  version "2.2.3"
-  sha256 "a72ec383a529e83e9df7572fa301ed4c4353abc21a37de5f38ee3e9201b97b36"
+  version "2.2.4"
+  sha256 "1380f931839a120b14defc5f4ffd45dc6593e7713630358f3c69f13b382e381f"
 
   url "https://github.com/whatever-industries/disc-xplorer/releases/download/v#{version}/Disc.Xplorer_macOS_ARM_v#{version}.zip"
   name "Disc Xplorer"

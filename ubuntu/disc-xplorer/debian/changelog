@@ -1,3 +1,9 @@
+disc-xplorer (2.2.4-1) UNRELEASED; urgency=medium
+
+  * Automated sync to upstream disc-xplorer release v2.2.4.
+
+ -- gmipf <gmipf64@gmail.com>  Sun, 20 Dec 2026 21:59:57 +0000
+
 disc-xplorer (2.2.3-1) UNRELEASED; urgency=medium
 
   * Automated sync to upstream disc-xplorer release v2.2.3.
