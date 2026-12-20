@@ -22,9 +22,9 @@
 class Mpf < Formula
   desc "Media Preservation Frontend: dump discs for redump.info (CLI and Check)"
   homepage "https://github.com/SabreTools/MPF"
-  url "https://github.com/SabreTools/MPF/archive/19ce39d9b3ca46c5a1102270238483a780cd2bfd.tar.gz"
-  version "3.12.0-20261215164934.19ce39d9"
-  sha256 "4c908d360764e99650ccbb1e58846eab427251952490aeeb8476fd200e335a34"
+  url "https://github.com/SabreTools/MPF/archive/80d6efc5897146ceea2da740b0082a57254cdca6.tar.gz"
+  version "3.12.0-20261220032553.80d6efc5"
+  sha256 "c7fc876ff684cc0592364f0f9c16c8713c54a6b1c6580fb3ce2b29bfc3ad1c9d"
   license "MIT"
 
   depends_on "gmipf/media-preservation/discimagecreator"
@@ -33,23 +33,23 @@ class Mpf < Formula
 
   resource "cli" do
     on_arm do
-      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261215164934.19ce39d9/MPF.CLI_net11.0_osx-arm64_debug.zip"
-      sha256 "6ddb923c6ca1bdcfaba3c820ae7a900633bfde59e420e1295b6be65355cf8abc"
+      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261220032553.80d6efc5/MPF.CLI_net11.0_osx-arm64_debug.zip"
+      sha256 "488751b709268bcfe1f9012cce38fbd995eff25200ecc93b5452c822b50dbad2"
     end
     on_intel do
-      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261215164934.19ce39d9/MPF.CLI_net11.0_osx-x64_debug.zip"
-      sha256 "f707ff570ba6bf133a7c20e54854f7b041cf3b10a8035c8b4ee7de1ec2e1b64a"
+      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261220032553.80d6efc5/MPF.CLI_net11.0_osx-x64_debug.zip"
+      sha256 "57367ee87cb5813af0a29506f2935b2f2cc099e96dcff1a613626b364e95d12a"
     end
   end
 
   resource "check" do
     on_arm do
-      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261215164934.19ce39d9/MPF.Check_net11.0_osx-arm64_debug.zip"
-      sha256 "2ce22bed3a242edcddfd5659b3165a27b7e57295faad2b776ad305182b25919f"
+      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261220032553.80d6efc5/MPF.Check_net11.0_osx-arm64_debug.zip"
+      sha256 "f0ae75e0f414bcc317d69104c1c839a17d76e2f2f19ab2dacc19a1a73bab57b6"
     end
     on_intel do
-      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261215164934.19ce39d9/MPF.Check_net11.0_osx-x64_debug.zip"
-      sha256 "11d88268b53885f77284a4a025cbedf0b091d5c152da7e6c2ac8700ee1714d19"
+      url "https://github.com/gmipf/packaging-media-preservation/releases/download/mpf-osx-20261220032553.80d6efc5/MPF.Check_net11.0_osx-x64_debug.zip"
+      sha256 "1d9f22cfba29bc068683f22635619d7e60c9d2f59434611e9fff39d361b0ba5e"
     end
   end
 

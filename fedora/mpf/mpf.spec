@@ -1,5 +1,5 @@
 %global mpfver         3.12.0
-%global mpfsnap        20261215164934.19ce39d9
+%global mpfsnap        20261220032553.80d6efc5
 %global rolltag        rolling
 # Which build of the rolling release we repackage, as it appears in the asset
 # names (MPF.Check_<mpfnet>_linux-x64_<mpfcfg>.zip). Since MPF 207dedba
@@ -15,12 +15,12 @@
 # fetch newer zips under this version. %%prep fails on any other zip. Written by
 # watch-mpf-rolling.yml through scripts/mpf-pins.py, together with the openSUSE
 # spec and debian/rules; lint.sh fails when the three differ.
-%global mpfsha_check_x64    8f0f8633117b233e6bd6692ad07683e50d9af701465abd309b31a6c6ae2cdb9c
-%global mpfsha_cli_x64      540e7759525f08432c6eb7571688d187ebde60246d52a83deb6180fdd2174c3c
-%global mpfsha_gui_x64      08fe8fa9b1f0226ba8c1844f2b46be5ff89ddb9a6d29634980eef4f0f57a5417
-%global mpfsha_check_arm64  97e13f422e27b9ecd276a555a8190bd8d55db77e9fdc19d5409174e1e3b3f6be
-%global mpfsha_cli_arm64    d85a9b26bb87fee6d19d12dd7aa38600c58ae1cf39893c1e39f7257ba9657ef3
-%global mpfsha_gui_arm64    e8280cc8d0960db04bdebbaa06a5cacfb6d5031962985cd48f64c8e281dc4be9
+%global mpfsha_check_x64    74c0bac1fa81000914da61f7a03bf2a4c298129edf6c1560079333ad46a7354f
+%global mpfsha_cli_x64      9466ef3af3be2b820a71eb66f6db1350fa74dc34e94da166c29fa93eb5cd45c9
+%global mpfsha_gui_x64      4cf3d3dab0980b39769941a1e42d8dc1e5367271ef5256e3d1e8f3d8ee4fe535
+%global mpfsha_check_arm64  96580f2831319cd19780de7eb202367c048d353698494b46e1cc59cd35b65fa8
+%global mpfsha_cli_arm64    e81065679181f9655dba555822384c6cd0f43eee2e870bc919be8aac425689cd
+%global mpfsha_gui_arm64    122da58bbbbe18cae512537a57d72226970dea9a208eb8e7d72adfd93c20b4de
 
 %global debug_package      %{nil}
 %global __strip            /bin/true
@@ -662,6 +662,10 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Sun Dec 20 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261220032553.80d6efc5-1
+- Automated rolling-snapshot sync to upstream MPF commit 80d6efc5
+  (rolling tag, published 20261220032553 UTC); Release reset to 1.
+
 * Tue Dec 15 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261215164934.19ce39d9-1
 - Automated rolling-snapshot sync to upstream MPF commit 19ce39d9
   (rolling tag, published 20261215164934 UTC); Release reset to 1.
