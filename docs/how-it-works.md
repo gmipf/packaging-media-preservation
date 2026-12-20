@@ -490,7 +490,10 @@ administrator's password (measured on macOS 26.5.2). Disc Xplorer
 its libc++ in a folder the app does not have (started without it, dyld stops;
 measured). `homebrew.yml` starts it the same way and checks it against the pin,
 and `depends_on` against the newest macOS the app's programs need (12, the
-redumper's; the app's own program says 10.13 on Intel). Its first start is
+redumper's; the app's own program says 11). It is for Apple silicon only:
+upstream dropped its Intel build in 2.2.1, so the cask says `depends_on arch:
+:arm64`, and on the Intel runner `homebrew.yml` checks that Homebrew refuses
+it. Its first start is
 allowed the same way (measured on macOS 26.5.2). Unlike the Linux packages it
 updates itself when asked to, so the cask says `auto_updates` and `brew
 upgrade` leaves it to the app. Aaru (`aaru`) is
@@ -554,7 +557,7 @@ The workflows in `.github/workflows/`:
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
-| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel |
+| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel) |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |
 

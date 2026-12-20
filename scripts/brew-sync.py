@@ -219,6 +219,9 @@ FORMULAE = {
 # template ("url"; {FIELD} is a spec field, {{ }} a literal brace), and resolved
 # per architecture only for the download ("download"). A cask has no `revision`:
 # every source change here comes with a new version.
+# A cask for Apple silicon only ("arch" names arm alone) has no arch line, one
+# plain `sha256 "…"` line and `depends_on arch: :arm64`; its url names the file
+# as it stands.
 CASKS = {
     # Upstream's disk image, which carries the redumper build it pins.
     "redumper-gui": {
@@ -230,16 +233,17 @@ CASKS = {
         "arch": {"arm": "arm64", "intel": "x64"},
     },
     # Upstream's zipped app, which carries the redumper build it pins; Apple
-    # silicon is "ARM" in upstream's file names.
+    # silicon is "ARM" in upstream's file names. Apple silicon only: upstream
+    # dropped its Intel build in 2.2.1.
     "disc-xplorer": {
         "spec": "fedora/disc-xplorer/disc-xplorer.spec",
         "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
         "version": "{V}",
         "url": GH + "/whatever-industries/disc-xplorer/releases/download/v#{{version}}"
-               "/Disc.Xplorer_macOS_#{{arch}}_v#{{version}}.zip",
+               "/Disc.Xplorer_macOS_ARM_v#{{version}}.zip",
         "download": GH + "/whatever-industries/disc-xplorer/releases/download/v{version}"
                     "/Disc.Xplorer_macOS_{arch}_v{version}.zip",
-        "arch": {"arm": "ARM", "intel": "x64"},
+        "arch": {"arm": "ARM"},
     },
     # MPF's GUI from our copy of its osx zips, like the formula mpf. The version is
     # "<mpfver>,<mpfsnap>" and the url takes the release from its second part: a
@@ -264,6 +268,8 @@ URL_LINE = re.compile(r'^(\s*)url "([^"]+)"\s*$')
 CASK_URL_LINE = re.compile(r'^(\s*)url "([^"]+)"(,\s*verified: "[^"]+")?\s*$')
 ARCH_LINE = re.compile(r'^\s*arch arm: "([^"]+)", intel: "([^"]+)"\s*$')
 CASK_SHA = re.compile(r'^(\s*)sha256 arm:(\s+)"([0-9a-f]{64})",\n(\s*)intel: "([0-9a-f]{64})"[ \t]*$', re.M)
+CASK_SHA_ARM = re.compile(r'^(\s*)sha256 "([0-9a-f]{64})"[ \t]*$', re.M)
+DEPENDS_ARM = re.compile(r"^\s*depends_on arch: :arm64\s*$", re.M)
 SHA_LINE = re.compile(r'^(\s*)sha256 "([0-9a-f]{64})"\s*$')
 VERSION_LINE = re.compile(r'^(\s*)version "([^"]+)"\s*$')
 REVISION_LINE = re.compile(r'^(\s*)revision (\d+)\s*$')
@@ -421,12 +427,21 @@ def parse_cask(cfg, text):
     urls = [i for i, line in enumerate(lines) if CASK_URL_LINE.match(line)]
     if len(urls) != 1:
         raise ValueError(f"{len(urls)} url lines, expected 1 (one url for both architectures)")
-    arches = [ARCH_LINE.match(line).groups() for line in lines if ARCH_LINE.match(line)]
-    if arches != [(cfg["arch"]["arm"], cfg["arch"]["intel"])]:
-        raise ValueError(f"arch line(s) {arches}, expected one naming {cfg['arch']}")
     vers = [i for i, line in enumerate(lines) if VERSION_LINE.match(line)]
     if len(vers) != 1:
         raise ValueError(f"{len(vers)} version lines, expected 1")
+    if "intel" not in cfg["arch"]:
+        if re.search(r"^\s*arch ", text, re.M):
+            raise ValueError("an arch line in a cask for Apple silicon only")
+        if len(DEPENDS_ARM.findall(text)) != 1:
+            raise ValueError("a cask for Apple silicon only needs one `depends_on arch: :arm64`")
+        shas = list(CASK_SHA_ARM.finditer(text))
+        if len(shas) != 1 or len(re.findall(r"^\s*sha256 ", text, re.M)) != 1:
+            raise ValueError("expected exactly one sha256 line, as `sha256 \"…\"`")
+        return urls[0], vers[0], shas[0]
+    arches = [ARCH_LINE.match(line).groups() for line in lines if ARCH_LINE.match(line)]
+    if arches != [(cfg["arch"]["arm"], cfg["arch"]["intel"])]:
+        raise ValueError(f"arch line(s) {arches}, expected one naming {cfg['arch']}")
     shas = list(CASK_SHA.finditer(text))
     if len(shas) != 1 or len(re.findall(r"^\s*sha256 ", text, re.M)) != 1:
         raise ValueError("expected exactly one sha256 line, as `sha256 arm: \"…\",` + `intel: \"…\"`")
@@ -464,8 +479,13 @@ def rewrite_cask(cfg, text, spec_text, fetch=sha256_of):
     lines[ui] = f'{m.group(1)}url "{want_url}"{m.group(3) or ""}'
     lines[vi] = f'{VERSION_LINE.match(lines[vi]).group(1)}version "{want_version}"'
     new = "\n".join(lines)
-    i, sp, j = sha.group(1), sha.group(2), sha.group(4)
-    new = CASK_SHA.sub(lambda _: f'{i}sha256 arm:{sp}"{digests["arm"]}",\n{j}intel: "{digests["intel"]}"', new, count=1)
+    if "intel" not in cfg["arch"]:
+        i = sha.group(1)
+        new = CASK_SHA_ARM.sub(lambda _: f'{i}sha256 "{digests["arm"]}"', new, count=1)
+    else:
+        i, sp, j = sha.group(1), sha.group(2), sha.group(4)
+        new = CASK_SHA.sub(lambda _: f'{i}sha256 arm:{sp}"{digests["arm"]}",\n{j}intel: "{digests["intel"]}"', new,
+                           count=1)
     left = drift_cask(cfg, new, spec_text)
     if left:
         raise AssertionError(f"rewrite left drift behind: {left}")

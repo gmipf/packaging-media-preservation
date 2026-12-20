@@ -174,11 +174,27 @@ jobs:
       - name: Install casks, audit, start, remove
         run: |
           set -euo pipefail
-          n=0
+          n=0 refused=0
           for f in Casks/*.rb; do
             c=$(basename "$f" .rb)
             name="gmipf/media-preservation/$c"
             echo "::group::$name"
+            # A cask for Apple silicon only (disc-xplorer: upstream dropped its
+            # Intel build in 2.2.1) has nothing to install on Intel. The check
+            # there is that Homebrew refuses it for its architecture, so a lost
+            # depends_on line shows up here and not on a user's Mac.
+            arch=$(brew info --cask --json=v2 "$name" | jq -r '[.casks[0].depends_on.arch // [] | .[].type] | join(",")')
+            if [ "$arch" = arm ] && [ "$(uname -m)" = x86_64 ]; then
+              if out=$(brew install --cask "$name" 2>&1); then
+                echo "$out"; echo "::error::$c is for Apple silicon only, but Homebrew installed it on Intel"; exit 1
+              fi
+              echo "$out"
+              [[ $out == *"architecture"* ]] \
+                || { echo "::error::Homebrew refused $c on Intel, but not for its architecture"; exit 1; }
+              echo "::endgroup::"
+              refused=$((refused + 1))
+              continue
+            fi
             brew install --cask --verbose "$name"
             # Two casks skip one audit each; the start test below checks the
             # same thing another way.
@@ -233,7 +249,7 @@ jobs:
                 # depends_on names the newest macOS the programs in the app were
                 # built for (the redumper's 12.0; the app's own program and its
                 # Info.plist ask for less). LC_VERSION_MIN_MACOSX is the same
-                # floor in older programs (the app's x86_64 build: 10.13).
+                # floor in older programs (the app's x86_64 build up to 2.2.0: 10.13).
                 minos=$(for x in "$app"/Contents/MacOS/*; do
                     otool -l "$x" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION"); m = ($2 == "LC_VERSION_MIN_MACOSX") }
                                          (b && $1 == "minos" || m && $1 == "version") && !n++ { print $2 }'
@@ -305,4 +321,4 @@ jobs:
             n=$((n + 1))
           done
           [ "$n" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
-          echo "$n cask(s) installed, audited, started and removed on $(uname -m)"
+          echo "$n cask(s) installed, audited, started and removed on $(uname -m); $refused refused for Apple silicon only"

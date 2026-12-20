@@ -50,7 +50,8 @@ holds the command-line program `cp2`; the GUI is Windows-only.
 and libsoup versions it needs.
 
 ⁸ a cask with Disc Xplorer's own app; the redumper it runs is inside the app,
-the build `redumper-dx` pins on Linux.
+the build `redumper-dx` pins on Linux. Apple silicon only: upstream stopped
+building for Intel Macs with 2.2.1.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, `redumper-dx`, dreamdump,
 DiscImageCreator (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and

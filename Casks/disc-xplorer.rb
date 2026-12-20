@@ -6,6 +6,9 @@
 # The version follows fedora/disc-xplorer/disc-xplorer.spec (scripts/brew-sync.py):
 # watch-disc-xplorer bumps every lane in one commit.
 #
+# Apple silicon only: upstream dropped its Intel build in 2.2.1 (commit 3738fc3b,
+# "Drop Intel Mac builds"), so a release has one macOS zip, the ARM one.
+#
 # Upstream signs the app ad hoc, not with an Apple developer certificate, and does
 # not notarize it. This cask leaves macOS's quarantine on it, so the first start
 # has to be allowed once in System Settings, with an administrator's password
@@ -17,21 +20,19 @@
 # is upstream's, so the cask says auto_updates and `brew upgrade` leaves it to the
 # app (`brew upgrade --greedy` takes this cask's version anyway).
 cask "disc-xplorer" do
-  arch arm: "ARM", intel: "x64"
-
   version "2.1.17"
-  sha256 arm:   "6c3474be2c24bc1798f76083b4adaa366032f998fe0e2344f8512e2acff978af",
-         intel: "92a2f0f17b3d441d6cd9031da57d89454556e57708564c4f48f12333449e0bce"
+  sha256 "6c3474be2c24bc1798f76083b4adaa366032f998fe0e2344f8512e2acff978af"
 
-  url "https://github.com/whatever-industries/disc-xplorer/releases/download/v#{version}/Disc.Xplorer_macOS_#{arch}_v#{version}.zip"
+  url "https://github.com/whatever-industries/disc-xplorer/releases/download/v#{version}/Disc.Xplorer_macOS_ARM_v#{version}.zip"
   name "Disc Xplorer"
   desc "Browse, extract and convert disc images, and dump discs with redumper"
   homepage "https://github.com/whatever-industries/disc-xplorer"
 
   auto_updates true
   # The bundled redumper needs macOS 12 (its LC_BUILD_VERSION minos); the app
-  # itself and its Info.plist ask for less (11.0 on Apple silicon, 10.13 on
-  # Intel), so homebrew.yml compares this line with the programs in the app.
+  # itself and its Info.plist ask for less (11.0), so homebrew.yml compares this
+  # line with the programs in the app.
+  depends_on arch: :arm64
   depends_on macos: :monterey
 
   app "Disc Xplorer.app"
