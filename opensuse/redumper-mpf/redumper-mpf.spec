@@ -27,7 +27,7 @@
 # same build. The rolling package moves on its own; MPF has no version check and
 # would silently dump with an untested build. This pin always matches what MPF
 # bundles, because a watcher keeps its version equal to publish-nix.sh.
-%global rdbuild 780
+%global rdbuild 783
 
 Name:           redumper-mpf
 Version:        %{rdbuild}
@@ -175,6 +175,9 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-mp
 %{bash_completions_dir}/redumper-mpf
 
 %changelog
+* Mon Dec 21 2026 gmipf <gmipf64@gmail.com> - 783-0
+- Automated: consumer moved its bundled redumper build b783; the pin follows.
+
 * Thu Dec 17 2026 gmipf <gmipf64@gmail.com> - 780-0
 - Automated: consumer moved its bundled redumper build b780; the pin follows.
 
