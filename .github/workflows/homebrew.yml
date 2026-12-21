@@ -188,7 +188,10 @@ jobs:
               if out=$(brew install --cask "$name" 2>&1); then
                 echo "$out"; echo "::error::$c is for Apple silicon only, but Homebrew installed it on Intel"; exit 1
               fi
-              echo "$out"
+              # Homebrew prints its refusal as a GitHub error annotation
+              # (::error); here the refusal is the expected outcome, so it is
+              # shown without one, and a green run carries no error.
+              echo "${out//::error/error}"
               [[ $out == *"architecture"* ]] \
                 || { echo "::error::Homebrew refused $c on Intel, but not for its architecture"; exit 1; }
               echo "::endgroup::"
