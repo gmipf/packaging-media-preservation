@@ -124,23 +124,20 @@ def static_items(project, text, cls, array):
 
 
 # How RedumpLib turns the typed word into a system or media type: one
-# (signature, fragments) shape per RedumpLib generation, because the pin moves
-# from one to the next with MPF. The fragments are what the completion relies
-# on: the word is compared ignoring case, against the code (systems also against
-# the name without spaces). Up to 3.7 the lookup lower-cases the word first; 3.8
-# (MPF 3.12.0 at 80d6efc5) renamed the parameter and compares with
-# InvariantCultureIgnoreCase.
+# (signature, fragments) shape per RedumpLib generation. When a new generation
+# changes the lookup, its shape goes in next to the old one, because the pin
+# moves from one to the next with MPF and the generator has to run at both; the
+# old shape leaves once no pin needs it. The fragments are what the completion
+# relies on: the word is compared ignoring case, against the code (systems also
+# against the name without spaces). The shape is that of 3.8 (MPF 3.12.0 at
+# 80d6efc5), which compares with InvariantCultureIgnoreCase; up to 3.7 the
+# lookup lower-cased the word first.
 SYSTEM_LOOKUP = [
-    ("PhysicalSystem? ToPhysicalSystem(this string? system)",
-     ["system = system.ToLowerInvariant();", "system == s.Code?.ToLowerInvariant()",
-      's.Name.Replace(" ", string.Empty)']),
     ("PhysicalSystem? ToPhysicalSystem(this string? physicalSystem)",
      ["physicalSystem.Equals(s.Code, StringComparison.InvariantCultureIgnoreCase)",
       'physicalSystem.Equals(s.Name.Replace(" ", string.Empty), StringComparison.InvariantCultureIgnoreCase)']),
 ]
 MEDIA_LOOKUP = [
-    ("PhysicalMediaType? ToPhysicalMediaType(this string? mediaType)",
-     ["mediaType = mediaType.ToLowerInvariant();", "mediaType == mt.Code?.ToLowerInvariant()"]),
     ("PhysicalMediaType? ToPhysicalMediaType(this string? physicalMediaType)",
      ["physicalMediaType.Equals(pmt.Code, StringComparison.InvariantCultureIgnoreCase)"]),
 ]
