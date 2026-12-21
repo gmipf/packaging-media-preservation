@@ -354,33 +354,35 @@ Every `_service` is **identical in shape and constant in size**: four
 `download_url` entries (`<tool>.spec`, `<tool>.dsc`, `debian.tar.gz`,
 `debian.changelog`), then a single `download_files` that pulls everything the spec
 names in a `Source:`/`Patch:` URL — our own recipe files and the upstream assets
-alike. The count below is therefore what the *directory* holds, and it no longer
-has anything to do with `_service`.
+alike.
 
-| Tool             | Kind                              | Recipe files | Notes |
-|------------------|-----------------------------------|--------------|-------|
-| redumper         | static binary                     | 5            | no shlib deps; stamped manpage |
-| redumper-rgui    | static binary, **pinned build**   | 4            | the build Redumper-GUI bundles, as `/usr/bin/redumper-rgui`; no manpage, by design |
-| redumper-mpf     | static binary, **pinned build**   | 4            | the build MPF bundles, as `/usr/bin/redumper-mpf`; no manpage, by design |
-| redumper-dx      | static binary, **pinned build**   | 6            | the build Disc Xplorer bundles, as `/usr/bin/redumper-dx`; no manpage, by design |
-| dreamdump        | static binary (Go), MPF's release | 5            | source tarball read at build: provenance check, opcode guard, generated manpage; **no capability**, none needed |
-| redumper-gui     | **source build** (Rust / egui)    | 5            | vendored crates; 9 icon sizes; **no capability**, by design |
-| ps3dec           | **source build** (Rust)           | 5            | vendored crates; manpage from `-h`; selftest decrypts an openssl-encrypted image; no capability, it reads files only |
-| disc-xplorer     | **source build** (Rust / Tauri)   | 6            | vendored crates + prebuilt web frontend; self-updater patched out; runs `redumper-dx`; 9 icon sizes; **no capability**, by design |
-| greaseweazle     | **source build** (Python + C)     | 4            | vendored bitarray/crcmod/pyserial in a private directory; manpage from every action's help; upstream's udev rule; selftest converts three image formats to flux and back |
-| aaru5            | single-file .NET + sidecar `.so`  | 7            | auto ELF deps; static manpage; udev |
-| aaru             | self-contained .NET (single-file) | 7            | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
-| mpf              | self-contained .NET × 3           | 9            | `mpf` meta + `mpf-check`/`mpf-cli`/`mpf-gui`; caps per subpackage; 5 icons |
-| protectionscan   | self-contained .NET (single-file) | 5            | both arch zips sha256-pinned; manpage from `--help`; selftest scan; no capability, it reads files only |
-| ciderpress2      | self-contained .NET (folder)      | 5            | x86_64 only (no arm64 upstream); zip sha256-pinned; manpage from `cp2 help`; upstream's tests on the source's TestData; no capability, it reads files only |
-| discimagecreator | **source build** (meson)          | 6            | four archives via `#/rename`; helper makefiles; two caps binaries; udev |
+| Tool             | Kind                              | Notes |
+|------------------|-----------------------------------|-------|
+| redumper         | static binary                     | no shlib deps; stamped manpage |
+| redumper-rgui    | static binary, **pinned build**   | the build Redumper-GUI bundles, as `/usr/bin/redumper-rgui`; no manpage, by design |
+| redumper-mpf     | static binary, **pinned build**   | the build MPF bundles, as `/usr/bin/redumper-mpf`; no manpage, by design |
+| redumper-dx      | static binary, **pinned build**   | the build Disc Xplorer bundles, as `/usr/bin/redumper-dx`; no manpage, by design |
+| dreamdump        | static binary (Go), MPF's release | source tarball read at build: provenance check, opcode guard, generated manpage; **no capability**, none needed |
+| redumper-gui     | **source build** (Rust / egui)    | vendored crates; 9 icon sizes; **no capability**, by design |
+| ps3dec           | **source build** (Rust)           | vendored crates; manpage from `-h`; selftest decrypts an openssl-encrypted image; no capability, it reads files only |
+| disc-xplorer     | **source build** (Rust / Tauri)   | vendored crates + prebuilt web frontend; self-updater patched out; runs `redumper-dx`; 9 icon sizes; **no capability**, by design |
+| greaseweazle     | **source build** (Python + C)     | vendored bitarray/crcmod/pyserial in a private directory; manpage from every action's help; upstream's udev rule; selftest converts three image formats to flux and back |
+| aaru5            | single-file .NET + sidecar `.so`  | auto ELF deps; static manpage; udev |
+| aaru             | self-contained .NET (single-file) | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
+| mpf              | self-contained .NET × 3           | `mpf` meta + `mpf-check`/`mpf-cli`/`mpf-gui`; caps per subpackage; 5 icons |
+| protectionscan   | self-contained .NET (single-file) | both arch zips sha256-pinned; manpage from `--help`; selftest scan; no capability, it reads files only |
+| ciderpress2      | self-contained .NET (folder)      | x86_64 only (no arm64 upstream); zip sha256-pinned; manpage from `cp2 help`; upstream's tests on the source's TestData; no capability, it reads files only |
+| discimagecreator | **source build** (meson)          | four archives via `#/rename`; helper makefiles; two caps binaries; udev |
 
-> The counts and the pinned build numbers above were **measured** on 2026-07-20
-> (`ls` per directory, `%global rdbuild` per spec), not carried forward. Every one
-> of them was wrong beforehand: the column still counted the old `_service`
-> entries, `redumper-rgui` was listed at b729 when its pin had moved to b733, and
-> **`redumper-mpf` was missing from the table entirely** — the same failure mode
-> that once kept `redumper-gui` and `redumper-rgui` outside this lane for a week.
+> The table names no file counts and no build numbers: both were second copies of
+> what the directory and the spec already say, and both went stale. On 2026-07-20
+> the counts still followed the old `_service` entries and `redumper-rgui` was
+> listed at b729 when its pin had moved to b733; by 2026-12-21 the counts were off
+> again for nine of the fifteen tools. What the table must not miss is a package:
+> **`redumper-mpf` was once missing from it entirely** — the same failure mode
+> that kept `redumper-gui` and `redumper-rgui` outside this lane for a week — so
+> `scripts/status.sh` checks that every `opensuse/<tool>/` with a `_service` has a
+> row.
 
 Every tool that *talks to a drive* grants its `cap_sys_rawio` capability through
 the **permissions framework** (see *Permissions framework & rpmlint*) instead of

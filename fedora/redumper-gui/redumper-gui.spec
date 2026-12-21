@@ -1,5 +1,9 @@
-# Cargo's release profile already sets strip = true, so an auto-generated
+# Cargo's release profile sets strip = true, so on EL an auto-generated
 # debuginfo/debugsource pair would be empty and the build would fail on it.
+# Fedora's build section exports its own RUSTFLAGS (-Cdebuginfo=2 -Cstrip=none),
+# which override the profile: there the shipped binary keeps its symbol table,
+# while the debug sections are stripped at install (measured on 1.2.1 from COPR:
+# fc44 not stripped, el10 stripped). No debuginfo package on either.
 %global debug_package %{nil}
 # No sibling ships this ELF, so this package cannot hit the build-id collision
 # that made redumper and redumper732 un-co-installable on EL (see redumper.spec).

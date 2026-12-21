@@ -17,8 +17,8 @@
 #
 # The name is fixed; the VERSION tracks the bundled build. %%global rdbuild below
 # is that build number (and the Version, and the Source tag), and
-# .github/workflows/watch-consumer-pins.yml bumps it hourly from Redumper-GUI's
-# upstream. So when the GUI moves to a new bundled build this package upgrades in
+# .github/workflows/watch-redumper-gui.yml bumps it in the same commit as
+# redumper-gui, from REDUMPER_VERSION in that release's own build.yml. So when the GUI moves to a new bundled build this package upgrades in
 # place and every installed machine follows on the next upgrade. That is the
 # whole point of keeping the build number OUT of the name: `dnf/zypper/apt
 # upgrade` carries an in-place version bump across installs, but it does NOT

@@ -186,8 +186,7 @@ release binary is compiled on Ubuntu 24.04 and requires glibc 2.39.
 %build
 # Crates come from the vendored tree in the tarball (.cargo/config.toml
 # redirects crates-io at it), so the build must never reach for the network:
-# the OBS build root is hermetic, and so is COPR's chroot -- neither has a
-# builders have any network either.
+# no build root has any: not COPR's chroot, not OBS's.
 export CARGO_NET_OFFLINE=true
 cargo build --release --offline
 
