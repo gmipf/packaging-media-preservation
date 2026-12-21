@@ -23,26 +23,12 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # with "unresolvable: have choice for libjpeg-dev". Naming one here settles it
 # on Debian. Ubuntu has no libjpeg62-turbo-dev and takes libjpeg-dev, which OBS
 # already resolved there without a choice.
-# libarchive-dev, libexpat1-dev, libjsoncpp-dev, librhash-dev, libuv1-dev: the
-# libraries cmake itself runs on. Debian 13 takes cmake from trixie-backports
-# (first in the OBS path, for rustc), and the upload there of 2026-12-16,
-# 4.4.5-1~bpo13+1, declares none of them (Depends: procps). cmake then dies on
-# "libarchive.so.13: cannot open shared object file". The -dev names pull in the
-# runtime library of each series, whose names differ (libjsoncpp25/26,
-# librhash0/1). libcurl needs no line: cargo depends on it. Wherever cmake
-# declares its libraries itself, these lines add nothing, so they do no harm
-# once Debian fixes the upload.
 Build-Depends: debhelper-compat (= 13),
                cargo (>= 1.91) | cargo-1.91,
                rustc (>= 1.91) | rustc-1.91,
                gcc,
                g++,
                cmake,
-               libarchive-dev,
-               libexpat1-dev,
-               libjsoncpp-dev,
-               librhash-dev,
-               libuv1-dev,
                pkg-config,
                libwebkit2gtk-4.1-dev,
                libjavascriptcoregtk-4.1-dev,
