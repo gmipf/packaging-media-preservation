@@ -207,10 +207,18 @@ jobs:
             #   without running the cask's steps, so it finds no MPF.app and
             #   fails with "No binaries in App" (Homebrew 7.0.15, 2026-12-02).
             #   The start test checks that MPF's program is built for this Mac.
+            # All of them skip the comparison with what livecheck finds
+            # upstream (livecheck_version, and hosting_with_livecheck, which
+            # makes the same comparison for a cask without a livecheck block):
+            # it fails at once on a release made an hour ago, so a release of
+            # one cask's upstream turned whichever watcher ran first red
+            # (redumper's, 2026-12-20, on Disc Xplorer 2.2.4). The next step
+            # asks the same with the release's age.
+            lag=livecheck_version,hosting_with_livecheck
             case "$c" in
-              redumper-gui) scripts/brew-audit-retry.sh --cask --strict --online --except=min_os "$name" ;;
-              mpf-gui) scripts/brew-audit-retry.sh --cask --strict --online --except=rosetta "$name" ;;
-              *) scripts/brew-audit-retry.sh --cask --strict --online "$name" ;;
+              redumper-gui) scripts/brew-audit-retry.sh --cask --strict --online --except="min_os,$lag" "$name" ;;
+              mpf-gui) scripts/brew-audit-retry.sh --cask --strict --online --except="rosetta,$lag" "$name" ;;
+              *) scripts/brew-audit-retry.sh --cask --strict --online --except="$lag" "$name" ;;
             esac
             case "$c" in
               redumper-gui)
@@ -322,3 +330,35 @@ jobs:
           done
           [ "$n" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
           echo "$n cask(s) installed, audited, started and removed on $(uname -m); $refused refused for Apple silicon only"
+
+      # A cask behind upstream: the release belongs to the cask's own watcher,
+      # which bumps it, fails red, or stops running and is named by
+      # schedule-health.py. Red here only when the release is 72 hours old or
+      # more (scripts/cask-lag.py says why that long), so a watcher that skips
+      # it without saying so still shows. Once: livecheck asks upstream, not
+      # this Mac. Tried twice, a minute apart, like the audits: livecheck and
+      # the release dates come from upstream's servers.
+      - name: Casks against upstream
+        if: matrix.runner == 'macos-latest'
+        run: |
+          set -euo pipefail
+          casks=()
+          for f in Casks/*.rb; do casks+=("gmipf/media-preservation/$(basename "$f" .rb)"); done
+          [ "${#casks[@]}" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
+          # brew livecheck exits 1 when a check failed, but still writes its JSON;
+          # cask-lag.py names that cask.
+          lag() {
+            local lc=0
+            brew livecheck --cask --json --full-name "${casks[@]}" > "$RUNNER_TEMP/livecheck.json" || lc=$?
+            brew info --cask --json=v2 "${casks[@]}" > "$RUNNER_TEMP/info.json" || return 1
+            python3 scripts/cask-lag.py "$RUNNER_TEMP/livecheck.json" "$RUNNER_TEMP/info.json" || return 1
+            [ "$lc" -eq 0 ] || { echo "::error::brew livecheck failed (rc $lc)"; return 1; }
+          }
+          if out=$(lag 2>&1); then
+            echo "$out"
+          else
+            echo "${out//::error::/error: }"
+            echo "::warning::the casks against upstream failed, trying once more in 60s"
+            sleep 60
+            lag
+          fi

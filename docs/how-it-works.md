@@ -301,7 +301,14 @@ against the programs themselves (redumper and Aaru: macOS 12, MPF: 14);
 DiscImageCreator and Greaseweazle are compiled on the Mac they are installed
 on. An audit that fails
 is run once more a minute later, because `--online` also asks upstream's
-servers, which time out now and then; one that fails twice stays red. It also
+servers, which time out now and then; one that fails twice stays red. The cask
+audits leave out one question, whether upstream has a newer version than the
+cask: every watcher runs `homebrew.yml`, so a release of one app's upstream
+would turn whichever watcher ran next red, hours before that app's own watcher
+had its turn. `scripts/cask-lag.py` asks it instead, with the release's age: a
+cask behind a release younger than 72 hours is a notice (its watcher's job),
+one behind an older release is red, and so is one whose release cannot be
+dated. It also
 runs weekly, and `scripts/lint.sh` fails whenever a formula or cask names other
 sources than its spec.
 
@@ -557,7 +564,7 @@ The workflows in `.github/workflows/`:
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
-| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel) |
+| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel); red when a cask is 72 hours or more behind upstream |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |
 

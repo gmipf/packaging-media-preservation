@@ -17,8 +17,10 @@ throttles schedules (12-14.5 h median gaps, 26.5 h at most, December 2026; see
 schedule-health.py), so that window is long: on 2026-12-20 the redumper watcher
 went red at 19:45 CET because Disc Xplorer had released 2.2.4 that evening.
 
-homebrew.yml therefore skips that audit (`--except=livecheck_version`) and asks
-the same question here with time in it. The cask's watcher owns a new release:
+homebrew.yml therefore skips that audit
+(`--except=livecheck_version,hosting_with_livecheck`: the second makes the same
+comparison for a cask without a livecheck block) and asks the same question
+here with time in it. The cask's watcher owns a new release:
 it bumps it, or it fails red itself, or it stops running and schedule-health.py
 names it after its interval plus 72 h. A cask still behind a release that is
 older than GRACE (those 72 h) is a watcher that is broken without saying so,
