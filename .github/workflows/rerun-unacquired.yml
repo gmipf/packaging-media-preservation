@@ -7,11 +7,17 @@ name: rerun-unacquired
 # red although nothing was tested. Another arm64 label does not help (the
 # numbers and the reports: scripts/rerun-unacquired.py).
 #
+# Every red attempt sends a failure mail, so homebrew.yml's runner-gate job
+# cancels a run whose macOS jobs only got no runner: a cancelled run sends none.
+# Such a run is re-run here too -- only that one: a run cancelled by hand or by
+# its concurrency group has no gate that passed, or no job with GitHub's "not
+# acquired" annotation.
+#
 # The listed workflows are every one with a macOS job or calling homebrew.yml;
 # scripts/lint.sh fails when one is missing (rerun-unacquired.py check). A run
-# that still gets no runner on its third attempt stays red: nothing was tested.
-# The first red attempt has sent its notice by then; a re-run that turns green
-# leaves the run green on the list, which is what status.sh reads.
+# that still gets no runner on its third attempt stays red: nothing was tested,
+# and that one mail is meant. A re-run that turns green leaves the run green on
+# the list, which is what status.sh reads.
 
 on:
   workflow_run:
@@ -43,14 +49,17 @@ permissions:
   contents: read
   # To read the run's jobs and re-run them.
   actions: write
+  # To read a cancelled run's annotations (GitHub's "not acquired").
+  checks: read
 
 jobs:
   rerun:
-    # Only red runs, and only runs of this repository: a pull request from a
-    # fork is not re-run with this repository's token.
+    # Only red or cancelled runs, and only runs of this repository: a pull
+    # request from a fork is not re-run with this repository's token.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'failure' &&
+      ((github.event.workflow_run.conclusion == 'failure' ||
+        github.event.workflow_run.conclusion == 'cancelled') &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:

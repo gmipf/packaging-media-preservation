@@ -251,6 +251,12 @@ jobs:
   brew:
     needs: watch
     if: needs.watch.outputs.changed == 'true'
+    # homebrew.yml's runner-gate reads this run's jobs and cancels the run
+    # when GitHub gave a macOS job no runner; a called workflow gets no
+    # permission this job lacks.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/homebrew.yml
     with:
       ref: main

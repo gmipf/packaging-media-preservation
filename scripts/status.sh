@@ -304,7 +304,7 @@ hr "Workflow-Laeufe (letzte 80)"
 # starts a rerun-unacquired run, which is listed as `skipped` when it has
 # nothing to do (measured: 46880906687) -- half the window would be those.
 if ! RUNS=$(gh run list -R "$GH_REPO" --limit 80 \
-            --json workflowName,conclusion,createdAt,databaseId 2>/dev/null) \
+            --json workflowName,conclusion,createdAt,databaseId,attempt 2>/dev/null) \
    || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$RUNS"; then
     echo "  gh nicht erreichbar — Workflow-Zustand UNGEPRUEFT (keine Entwarnung)"
     RUNS=""
@@ -338,6 +338,20 @@ else
 fi
 if [ "${HEALED:-0}" -gt 0 ]; then
     echo "  (${HEALED} rote Laeufe im Fenster, seither von einem gruenen Lauf abgeloest)"
+fi
+# A run that homebrew.yml's runner-gate cancelled (GitHub gave a macOS job no
+# runner) sent no mail; rerun-unacquired.yml re-runs it. One that is still the
+# latest run of its workflow and cancelled was not re-run, and its formulae went
+# untested on that Mac (so did a run cancelled by hand). The lists above take no
+# cancelled run, so this is the only place it shows.
+CANC=$(jq -r '[.[] | select(.conclusion != "skipped")]
+              | group_by(.workflowName)
+              | map(sort_by(.createdAt) | last)
+              | .[] | select(.conclusion == "cancelled")
+              | "  \(.createdAt[0:16])  \(.workflowName)  (run \(.databaseId), attempt \(.attempt)) abgebrochen"' <<<"$RUNS")
+if [ -n "$CANC" ]; then
+    printf '\033[33m%s\033[0m\n' "$CANC"
+    echo "  -> nicht neu gestartet: gh workflow run rerun-unacquired.yml -R $GH_REPO -f run_id=<run> -f attempt=<attempt>"
 fi
 [ -z "$GONE" ] || echo "  (nur Historie, Datei nicht mehr auf main: ${GONE})"
 fi

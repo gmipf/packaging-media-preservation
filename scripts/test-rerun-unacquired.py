@@ -87,7 +87,7 @@ LEAVE = [
     ("this attempt still going (by hand)", run(status="in_progress", conclusion=None), 1, [ARM_NONE], "not failure"),
     ("no runner name, but steps ran: it ran", run(), 1,
      [dict(job("x", "failure", "GitHub Actions 1"), runner_name="")], "a job ran and failed"),
-    ("the run was cancelled, not failed", run(conclusion="cancelled"), 1, [ARM_NONE], "not failure"),
+    ("the run was cancelled, and has no gate", run(conclusion="cancelled"), 1, [ARM_NONE], "not by the runner gate"),
     ("the run is green", run(conclusion="success"), 1, [INTEL_OK], "not failure"),
     ("red without a red job (a workflow error)", run(), 1, [], "no job ended red"),
     ("red with only skipped jobs", run(), 1, [SKIPPED], "no job ended red"),
@@ -96,12 +96,69 @@ for label, r, att, jobs, why in LEAVE:
     what, detail = s.decide(r, att, jobs)
     check(f"decide: {label}", (what, why in detail), ("leave", True))
 
+# --- decide: a run the gate cancelled (51022137300 would have been one) --------
+GATE_OK = job("brew / runner-gate", "success", "GitHub Actions 1000010940", steps=4)
+ARM = "brew / formulae (macos-latest)"
+W_NONE = dict(job(ARM, "cancelled"), id=157524785071)
+W_INTEL = job("brew / formulae (macos-15-intel)", "success", "GitHub Actions 1000010934")
+CANC = run(conclusion="cancelled")
+check("decide: cancelled by the gate, GitHub says not acquired -> re-run",
+      s.decide(CANC, 1, [W_INTEL, W_NONE, GATE_OK], {ARM}), ("rerun", [ARM]))
+check("decide: ... the same on attempt 2",
+      s.decide(run(attempt=2, conclusion="cancelled"), 2, [W_INTEL, W_NONE, GATE_OK], {ARM}), ("rerun", [ARM]))
+LEAVE_C = [
+    ("cancelled by hand before any runner: no GitHub annotation", 1, [W_NONE, GATE_OK], set(),
+     "not only for jobs GitHub found no runner for"),
+    ("cancelled by hand while a leg ran", 1, [job(ARM, "cancelled", "GitHub Actions 1"), GATE_OK], set(),
+     "not only for jobs GitHub found no runner for"),
+    ("cancelled, no gate (a concurrency cancel)", 1, [W_NONE], {ARM}, "not by the runner gate"),
+    ("cancelled, the gate never placed", 1, [W_NONE, job("brew / runner-gate", "cancelled")], {ARM},
+     "not by the runner gate"),
+    ("cancelled, the gate failed", 1, [W_NONE, job("brew / runner-gate", "failure", "r")], {ARM},
+     "not by the runner gate"),
+    ("cancelled with a gate but no red job", 1, [W_INTEL, GATE_OK], set(), "not only for jobs"),
+    ("cancelled on attempt 3 (the gate fails there instead)", 3, [W_NONE, GATE_OK], {ARM}, "it stays red"),
+]
+for label, att, jobs, noted, why in LEAVE_C:
+    what, detail = s.decide(run(attempt=att, conclusion="cancelled"), att, jobs, noted)
+    check(f"decide: {label}", (what, why in detail), ("leave", True))
+
+# --- verdict: what the gate does ---------------------------------------------
+GATE_GOING = {"name": "brew / runner-gate", "status": "in_progress", "conclusion": None,
+              "runner_name": "GitHub Actions 2", "steps": [{"number": 1}]}
+V = [
+    ("all green", 1, [W_INTEL, job(ARM, "success", "r"), GATE_GOING], ("pass", "no job ended red")),
+    ("a skipped job is not red", 1, [W_INTEL, SKIPPED, GATE_GOING], ("pass", "no job ended red")),
+    ("arm64 never placed on attempt 1 -> cancel", 1, [W_INTEL, W_NONE, GATE_GOING], ("cancel", [ARM])),
+    ("... on attempt 2 -> cancel", 2, [W_INTEL, W_NONE, GATE_GOING], ("cancel", [ARM])),
+]
+for label, att, jobs, want in V:
+    check(f"verdict: {label}", s.verdict(att, jobs), want)
+VF = [
+    ("arm64 never placed on attempt 3 -> red, one mail", 3, [W_INTEL, W_NONE, GATE_GOING], "nothing was tested"),
+    ("arm64 ran and failed", 1, [W_INTEL, job(ARM, "failure", "r"), GATE_GOING], "a job ran and failed"),
+    ("one never placed, another ran and failed", 1, [W_NONE, INTEL_RED, GATE_GOING], "a job ran and failed"),
+    ("another job of the watcher failed", 1, [W_INTEL, W_NONE, job("check / lint", "failure", "r")],
+     "a job ran and failed"),
+]
+for label, att, jobs, why in VF:
+    what, detail = s.verdict(att, jobs)
+    check(f"verdict: {label}", (what, why in detail), ("fail", True))
+
 
 # --- heal: what reaches GitHub -------------------------------------------------
 class Fake:
-    def __init__(self, run_obj, jobs, fail_get=False, fail_post=False):
-        self.run, self.jobs, self.fail_get, self.fail_post = run_obj, jobs, fail_get, fail_post
+    """jobs: one list, or several (each read of the jobs gets the next, the last
+    one stays); notes: check run id -> its annotations."""
+    def __init__(self, run_obj, jobs, fail_get=False, fail_post=False, notes=None):
+        self.run, self.fail_get, self.fail_post = run_obj, fail_get, fail_post
+        self.seq = jobs if jobs and isinstance(jobs[0], list) else [jobs]
+        self.notes = notes or {}
         self.posts = []
+
+    @property
+    def jobs(self):
+        return self.seq[0]
 
     def __call__(self, path, method="GET"):
         if method == "POST":
@@ -111,8 +168,11 @@ class Fake:
             return {}
         if self.fail_get:
             raise urllib.error.URLError("no route")
+        if path.startswith("check-runs/"):
+            return self.notes.get(int(path.split("/")[1]), [])
         if "/jobs" in path:
-            return {"total_count": len(self.jobs), "jobs": self.jobs}
+            jobs = self.seq.pop(0) if len(self.seq) > 1 else self.seq[0]
+            return {"total_count": len(jobs), "jobs": jobs}
         return self.run
 
 
@@ -147,7 +207,67 @@ check("heal: reads every page (a real failure on page 2 is seen)",
 check("heal: reads every page (a never-placed job on page 2 is re-run)",
       heal(Paged(run(), many + [ARM_NONE])), (0, ["actions/runs/46701755447/rerun-failed-jobs"]))
 
+NOT_PLACED = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"},
+              {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]
+check("heal: cancelled by the gate, GitHub's annotation -> re-run",
+      heal(Fake(CANC, [W_INTEL, W_NONE, GATE_OK], notes={157524785071: NOT_PLACED})),
+      (0, ["actions/runs/46701755447/rerun-failed-jobs"]))
+check("heal: cancelled, without GitHub's annotation (by hand) -> no POST",
+      heal(Fake(CANC, [W_INTEL, W_NONE, GATE_OK], notes={157524785071: NOT_PLACED[1:]})), (0, []))
+check("heal: a red run reads no annotations (it needs none)",
+      heal(Fake(run(), [INTEL_OK, ARM_NONE], notes=None)), (0, ["actions/runs/46701755447/rerun-failed-jobs"]))
+
+
+# --- gate: what reaches GitHub -------------------------------------------------
+class Hang(BaseException):
+    """A gate that never gives up (not an Exception: the gate catches none of it)."""
+
+
+class Clock:
+    def __init__(self):
+        self.t, self.slept = 0, 0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, n):
+        self.t += n
+        self.slept += 1
+        if self.slept > 1000:
+            raise Hang
+
+
+def gate(fake, attempt=1, wait=600):
+    s.api = fake
+    c = Clock()
+    try:
+        rc = s.gate(51022137300, attempt, wait=wait, sleep=c.sleep, clock=c)
+    except Hang:
+        return "still waiting after 1000 sleeps", fake.posts, c.slept
+    return rc, fake.posts, c.slept
+
+
+INTEL_GOING = dict(W_INTEL, status="in_progress", conclusion=None)
+CANCEL = ["actions/runs/51022137300/cancel"]
+check("gate: arm64 never placed -> cancels its run, rc 0",
+      gate(Fake(run(status="in_progress", conclusion=None), [W_INTEL, W_NONE, GATE_GOING])), (0, CANCEL, 0))
+check("gate: waits while another job is going, then decides",
+      gate(Fake(run(), [[INTEL_GOING, W_NONE, GATE_GOING], [INTEL_GOING, W_NONE, GATE_GOING],
+                        [W_INTEL, W_NONE, GATE_GOING]])), (0, CANCEL, 2))
+check("gate: still going at the deadline -> rc 1, no cancel",
+      gate(Fake(run(), [INTEL_GOING, W_NONE, GATE_GOING]), wait=60), (1, [], 2))
+check("gate: all green -> rc 0, no cancel", gate(Fake(run(), [W_INTEL, GATE_GOING])), (0, [], 0))
+check("gate: a job ran and failed -> rc 1, no cancel",
+      gate(Fake(run(), [W_INTEL, job(ARM, "failure", "r"), GATE_GOING])), (1, [], 0))
+check("gate: attempt 3, never placed -> rc 1, no cancel",
+      gate(Fake(run(attempt=3), [W_INTEL, W_NONE, GATE_GOING]), attempt=3), (1, [], 0))
+check("gate: GitHub gave no answer -> rc 1, no cancel",
+      gate(Fake(run(), [W_NONE], fail_get=True)), (1, [], 0))
+check("gate: the cancel refused -> rc 1",
+      gate(Fake(run(), [W_INTEL, W_NONE, GATE_GOING], fail_post=True)), (1, [], 0))
+
 check("main: an id that is no number -> rc 2", s.main(["x", "1"]), 2)
+check("main: gate without an attempt -> rc 2", s.main(["gate", "1"]), 2)
 
 # --- check: the workflow_run list ----------------------------------------------
 REPO = HERE.parent
@@ -193,6 +313,20 @@ try:
           s.check(tree(add={"x-macos-probe.yml": MAC_JOB.format(n="x-macos-probe", r="macos-latest")})), 0)
     check("check: an ubuntu-only workflow needs no entry",
           s.check(tree(add={"u.yml": MAC_JOB.format(n="u", r="ubuntu-latest")})), 0)
+    check("check: homebrew.yml without the gate",
+          s.check(tree({"homebrew.yml": ("  runner-gate:\n", "  other-gate:\n")})), 1)
+    check("check: the gate only after a green formulae job",
+          s.check(tree({"homebrew.yml": ("needs: formulae\n    if: always()", "needs: formulae\n    if: success()")})), 1)
+    check("check: the gate may not cancel",
+          s.check(tree({"homebrew.yml": ("      # To read this run's jobs and to cancel it.\n      actions: write\n", "")})), 1)
+    check("check: a watcher calls homebrew.yml without actions: write",
+          s.check(tree({"watch-dic-releases.yml": ("      actions: write\n    uses: ./.github/workflows/homebrew.yml",
+                                                   "    uses: ./.github/workflows/homebrew.yml")})), 1)
+    check("check: ... with write-all",
+          s.check(tree({"watch-dic-releases.yml": ("    permissions:\n      contents: read\n      actions: write\n"
+                                                   "    uses: ./.github/workflows/homebrew.yml",
+                                                   "    permissions: write-all\n"
+                                                   "    uses: ./.github/workflows/homebrew.yml")})), 0)
     gone = tree()
     (gone / ".github" / "workflows" / H).unlink()
     check("check: the healer itself is gone", s.check(gone), 1)

@@ -16,19 +16,39 @@ one started within 0.1 min. Another arm64 label is no way out: other projects
 report the same on macos-15, macos-26 and macos-latest alike, and GitHub's own
 annotation names "macOS arm64 runners".
 
+A red run also sends a failure mail, one per attempt: on 2026-12-22 a watcher
+run got no Apple Silicon runner three times and sent three, for nothing tested.
+A CANCELLED run sends none (the owner's notification setting: failed workflows
+only; measured with a probe run, 51076174525). So homebrew.yml ends with a gate
+job: once every other job of its attempt has ended, a job that ran and failed
+fails it, and the run is red as before; jobs that never got a runner, on
+attempt 1 or 2, make it cancel its own run instead, which then ends cancelled
+(a red job in it does not change that; the gate itself runs on, `always()`).
+rerun-unacquired.yml re-runs such a run. On attempt MAX the gate fails: the run
+is red, one mail, nothing was tested.
+
+  rerun-unacquired.py gate <run id> <attempt>
+      the gate job of homebrew.yml, run inside that attempt: waits until every
+      other job of it has ended, then decides as above.
+      0 nothing red, or the run cancelled · 1 a job ran and failed, no runner on
+      attempt MAX, or GitHub did not answer
+
   rerun-unacquired.py <run id> <attempt>
       reads that attempt of the run; if it failed only because jobs never got a
-      runner, re-runs its failed jobs, until attempt MAX. A job that ran and
-      failed is never re-run, and neither is anything in its run.
+      runner, or the gate cancelled it for that, re-runs its failed jobs, until
+      attempt MAX. A job that ran and failed is never re-run, and neither is
+      anything in its run; nor is a run cancelled by anyone but the gate.
       0 re-run requested, or nothing to do (it says which) · 1 GitHub did not
       answer, or refused the re-run
       .github/workflows/rerun-unacquired.yml calls this when a listed workflow
-      completes red.
+      completes red or cancelled.
 
   rerun-unacquired.py check [<repo root>]
       offline: every workflow with a macOS job, or calling one, is listed in
       rerun-unacquired.yml's workflow_run trigger, and every listed name is a
-      workflow. A new macOS workflow left out would go red on every shortage and
+      workflow; homebrew.yml has the gate, and every job that calls it grants
+      the gate `actions: write` (without it the caller does not start).
+      A new macOS workflow left out would go red on every shortage and
       stay red. Throwaway probes (*-probe.yml, on wip branches) are exempt.
       0 the list matches · 1 it does not, or cannot be read
 """
@@ -37,6 +57,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -48,6 +69,14 @@ MAX = 3
 # A job that ended like this did not run.
 ENDED_RED = ("failure", "cancelled", "timed_out", "startup_failure")
 HEALER = "rerun-unacquired.yml"
+# homebrew.yml's gate job; inside a watcher its name is "brew / runner-gate".
+GATE = "runner-gate"
+# GitHub's own annotation on a job it found no runner for. A job cancelled by
+# hand, or by a newer run of its concurrency group, before it got a runner has
+# no runner and no step either, but not this.
+NOT_ACQUIRED = "was not acquired by Runner"
+# How long the gate waits for the other jobs of its attempt, in seconds.
+GATE_WAIT = 90 * 60
 
 
 def unacquired(job):
@@ -56,23 +85,62 @@ def unacquired(job):
     return not job.get("runner_name") and not (job.get("steps") or [])
 
 
-def decide(run, attempt, jobs):
+def is_gate(job):
+    return job.get("name") == GATE or job.get("name", "").endswith(" / " + GATE)
+
+
+def judge(attempt, jobs):
+    """The red jobs of an attempt other than the gate: ('none', None),
+    ('ran', [names]) if one of them ran, ('max', [names]) if none ran on
+    attempt MAX, else ('unplaced', [names])."""
+    red = [j for j in jobs if j.get("conclusion") in ENDED_RED and not is_gate(j)]
+    if not red:
+        return "none", None
+    ran = [j["name"] for j in red if not unacquired(j)]
+    if ran:
+        return "ran", ran
+    return ("max" if attempt >= MAX else "unplaced"), [j["name"] for j in red]
+
+
+def verdict(attempt, jobs):
+    """What the gate does once every other job of its attempt has ended:
+    ('pass', why), ('fail', why) or ('cancel', [names of the unplaced jobs])."""
+    what, names = judge(attempt, jobs)
+    if what == "none":
+        return "pass", "no job ended red"
+    if what == "ran":
+        return "fail", "a job ran and failed: " + ", ".join(names)
+    if what == "max":
+        return "fail", f"attempt {attempt} of {MAX}: GitHub gave no runner again to " + ", ".join(names) + " -- nothing was tested"
+    return "cancel", names
+
+
+def decide(run, attempt, jobs, noted=frozenset()):
     """('rerun', [job names]) or ('leave', why) for one attempt of a run.
 
-    run is the run as GitHub reports it NOW, jobs those of `attempt`.
+    run is the run as GitHub reports it NOW, jobs those of `attempt`; noted the
+    names of its jobs that carry GitHub's NOT_ACQUIRED annotation (read only
+    for a cancelled run).
     """
     if run.get("run_attempt") != attempt:
         return "leave", f"attempt {attempt} is not the latest (attempt {run.get('run_attempt')}) -- someone re-ran it already"
-    if run.get("conclusion") != "failure":
+    if run.get("conclusion") == "cancelled":
+        # Only a run the gate cancelled: its gate ran and passed, and every red
+        # job in it is one GitHub says it found no runner for.
+        gate = [j for j in jobs if is_gate(j)]
+        if not gate or gate[0].get("conclusion") != "success" or unacquired(gate[0]):
+            return "leave", "the run was cancelled, and not by the runner gate"
+        red = [j for j in jobs if j.get("conclusion") in ENDED_RED and not is_gate(j)]
+        if not red or any(j["name"] not in noted for j in red):
+            return "leave", "the run was cancelled, and not only for jobs GitHub found no runner for"
+    elif run.get("conclusion") != "failure":
         return "leave", f"the run is {run.get('status')}, {run.get('conclusion')}, not failure"
-    red = [j for j in jobs if j.get("conclusion") in ENDED_RED]
-    if not red:
+    what, names = judge(attempt, jobs)
+    if what == "none":
         return "leave", "no job ended red -- the run failed before its jobs (a workflow error), nothing to re-run"
-    ran = [j["name"] for j in red if not unacquired(j)]
-    if ran:
-        return "leave", "a job ran and failed: " + ", ".join(ran) + " -- a red result is never re-run"
-    names = [j["name"] for j in red]
-    if attempt >= MAX:
+    if what == "ran":
+        return "leave", "a job ran and failed: " + ", ".join(names) + " -- a red result is never re-run"
+    if what == "max":
         return "leave", f"attempt {attempt} of {MAX}: no runner again for " + ", ".join(names) + " -- it stays red"
     return "rerun", names
 
@@ -99,14 +167,60 @@ def jobs_of(run_id, attempt):
         page += 1
 
 
+def not_acquired(jobs):
+    """Names of the red jobs without a runner that carry GitHub's NOT_ACQUIRED
+    annotation (a job's check run has the job's id)."""
+    noted = set()
+    for j in jobs:
+        if j.get("conclusion") in ENDED_RED and unacquired(j) and not is_gate(j):
+            notes = api(f"check-runs/{j['id']}/annotations")
+            if any(NOT_ACQUIRED in (n.get("message") or "") for n in notes):
+                noted.add(j["name"])
+    return noted
+
+
+def gate(run_id, attempt, wait=GATE_WAIT, sleep=time.sleep, clock=time.monotonic):
+    where = f"run {run_id} attempt {attempt}"
+    deadline = clock() + wait
+    try:
+        while True:
+            jobs = jobs_of(run_id, attempt)
+            going = [j["name"] for j in jobs if not is_gate(j) and j.get("status") != "completed"]
+            if not going:
+                break
+            if clock() >= deadline:
+                print(f"::error::{where}: still going after {wait // 60} min: {', '.join(going)} -- nothing decided")
+                return 1
+            sleep(30)
+    except (urllib.error.URLError, RuntimeError, KeyError, ValueError) as e:
+        print(f"::error::{where}: GitHub gave no answer ({e}) -- nothing decided")
+        return 1
+    what, detail = verdict(attempt, jobs)
+    if what == "pass":
+        print(f"{where}: {detail}")
+        return 0
+    if what == "fail":
+        print(f"::error::{where}: {detail}")
+        return 1
+    print(f"::notice::{where}: GitHub never gave {', '.join(detail)} a runner -- this run cancels itself, "
+          f"so it sends no failure mail, and {HEALER} re-runs it (attempt {attempt + 1} of {MAX})")
+    try:
+        api(f"actions/runs/{run_id}/cancel", method="POST")
+    except (urllib.error.URLError, RuntimeError) as e:
+        print(f"::error::{where}: the cancel was refused ({e}) -- the run stays red")
+        return 1
+    return 0
+
+
 def heal(run_id, attempt):
     try:
         run = api(f"actions/runs/{run_id}")
         jobs = jobs_of(run_id, attempt)
+        noted = not_acquired(jobs) if run.get("conclusion") == "cancelled" else frozenset()
     except (urllib.error.URLError, RuntimeError, KeyError, ValueError) as e:
         print(f"run {run_id} attempt {attempt}: GitHub gave no answer ({e}) -- nothing decided", file=sys.stderr)
         return 1
-    what, detail = decide(run, attempt, jobs)
+    what, detail = decide(run, attempt, jobs, noted)
     where = f"{run.get('name')} run {run_id} attempt {attempt}"
     if what == "leave":
         print(f"{where}: left as it is: {detail}")
@@ -172,6 +286,27 @@ def check(root):
         probs.append(f"{HEALER} lists {n}, which is no workflow here")
     if names[HEALER] in listed:
         probs.append(f"{HEALER} lists itself")
+    # The gate: in homebrew.yml, after the macOS jobs, whatever they ended in,
+    # allowed to cancel its run; and every caller of homebrew.yml grants that
+    # (a called workflow gets no permission its caller's job lacks, and GitHub
+    # then refuses to start the caller).
+    def may_cancel(job):
+        p = job.get("permissions")
+        return p == "write-all" or (isinstance(p, dict) and p.get("actions") == "write")
+
+    brew = files.get("homebrew.yml") or {}
+    g = (brew.get("jobs") or {}).get(GATE) or {}
+    if g.get("needs") not in ("formulae", ["formulae"]) or "always()" not in str(g.get("if", "")):
+        probs.append(f"homebrew.yml: no {GATE} job that runs after formulae whatever it ended in (needs: "
+                     f"formulae, if: always()) -- a run without a runner would send a failure mail")
+    if not may_cancel(g):
+        probs.append(f"homebrew.yml: {GATE} needs permissions actions: write to cancel its run")
+    for f, wf in files.items():
+        for jid, job in (wf.get("jobs") or {}).items():
+            job = job or {}
+            if job.get("uses") == "./.github/workflows/homebrew.yml" and not may_cancel(job):
+                probs.append(f"{f}: job {jid} calls homebrew.yml without permissions actions: write -- "
+                             f"its {GATE} could not cancel, and GitHub would not start {f}")
     if probs:
         print("\n".join(probs), file=sys.stderr)
         return 1
@@ -185,6 +320,11 @@ def main(argv):
             subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                            check=True).stdout.strip())
         return check(root)
+    if argv and argv[0] == "gate":
+        if len(argv) != 3 or not argv[1].isdigit() or not argv[2].isdigit():
+            print(__doc__[__doc__.index("  rerun-unacquired.py gate"):], file=sys.stderr)
+            return 2
+        return gate(int(argv[1]), int(argv[2]))
     if len(argv) != 2 or not argv[0].isdigit() or not argv[1].isdigit():
         print(__doc__[__doc__.index("  rerun-unacquired.py <run id>"):], file=sys.stderr)
         return 2

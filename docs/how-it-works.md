@@ -325,9 +325,16 @@ so existing installs take it, and goes through `homebrew.yml` like a release. A
 requirement it cannot judge stops it, red, with nothing written.
 
 Since late November 2026 GitHub has often had no Apple Silicon runner free. A
-job it finds none for is cancelled after 15 minutes without running a step, and
-the run turns red although nothing was tested. `rerun-unacquired.yml` re-runs
-exactly those jobs, at most twice; a job that ran and failed is never re-run.
+job it finds none for is cancelled after 15 minutes without running a step.
+The run would turn red and send a failure mail, one per attempt, although
+nothing was tested. So `homebrew.yml` ends with a `runner-gate` job: once every
+other job of the run has ended, a job that ran and failed turns the run red as
+before, while jobs that only got no runner make it cancel its own run, which
+sends no failure mail. `rerun-unacquired.yml` re-runs exactly those jobs, at
+most twice; a job that ran and failed is never re-run. If the third attempt
+gets no runner either, the gate fails the run: that one mail means the formulae
+went untested on Apple Silicon. A cancelled run that was never re-run shows in
+`scripts/status.sh`.
 
 MPF's macOS zips are the one download not taken from upstream directly. MPF
 publishes every build under its one `rolling` tag, so a checksum on that URL
