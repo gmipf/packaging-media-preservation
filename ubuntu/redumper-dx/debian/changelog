@@ -1,3 +1,9 @@
+redumper-dx (784-1) UNRELEASED; urgency=medium
+
+  * Automated: consumer moved its bundled redumper build b784; the pin follows.
+
+ -- gmipf <gmipf64@gmail.com>  Tue, 22 Dec 2026 08:04:29 +0000
+
 redumper-dx (783-1) UNRELEASED; urgency=medium
 
   * Automated: consumer moved its bundled redumper build b783; the pin follows.
