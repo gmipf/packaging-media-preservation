@@ -41,6 +41,11 @@ same evaluation Packit uses) against the builds COPR has for that package.
               Release bump is never built. Compared is what reaches the SRPM
               (see recipe()): not comments, the changelog, a raised rust/cargo
               floor or files the spec does not name (watchers' markers)
+            - COPR has main's NEVRA, but not in every chroot the job's targets
+              name on the project (a new EPEL, a chroot a build skipped):
+              nothing builds it there again by itself. Fedora chroots count
+              while Bodhi lists the release as current or pending (and
+              rawhide); COPR keeps an end-of-life one for a while
             - a build of main's NEVRA failed or was cancelled (a failed build
               can still have published some chroots, so a rebuild of the same
               NEVRA could swap packages under dnf's feet -- the same reason
@@ -92,6 +97,8 @@ import yaml
 OWNER, PROJECT = "gmipf", "media-preservation"
 API = "https://copr.fedorainfracloud.org/api_3"
 BUILD_URL = f"https://copr.fedorainfracloud.org/coprs/{OWNER}/{PROJECT}/build/"
+BODHI = ("https://bodhi.fedoraproject.org/releases/?rows_per_page=100"
+         "&state=current&state=pending&state=frozen")
 REF = "origin/main"
 # A watcher commits, pushes main, then pushes the trigger branch; Packit then
 # needs a few minutes to submit. An hour keeps us clear of that window, which is
@@ -122,7 +129,8 @@ def copr(path):
 
 
 def jobs(root):
-    """(package, trigger branch, package dir, spec path) for every copr_build job."""
+    """(package, trigger branch, package dir, spec path, targets) for every
+    copr_build job."""
     with open(os.path.join(root, ".packit.yaml")) as f:
         cfg = yaml.safe_load(f)
     out = []
@@ -138,7 +146,9 @@ def jobs(root):
         p = cfg["packages"][pkg]
         (pkgdir,) = p["paths"]
         pkgdir = pkgdir.rstrip("/")
-        out.append((pkg, branch, pkgdir, f"{pkgdir}/{p['specfile_path']}"))
+        targets = job.get("targets") or []
+        targets = list(targets) if not isinstance(targets, str) else [targets]
+        out.append((pkg, branch, pkgdir, f"{pkgdir}/{p['specfile_path']}", targets))
     if not out:
         sys.exit("no copr_build commit jobs in .packit.yaml")
     return out
@@ -202,7 +212,73 @@ def unbuilt(branch, pkgdir, spec):
     return sorted(n for n in set(built) | set(main) if built.get(n) != main.get(n))
 
 
-def judge(pkg, branch, pkgdir, spec, tmp, now):
+def active_fedora():
+    """{'44', '45', 'rawhide', ...}: the Fedora releases Packit's fedora-all
+    means (Bodhi's current and pending ones, and rawhide)."""
+    for attempt in (1, 2, 3):
+        try:
+            with urllib.request.urlopen(BODHI, timeout=60) as r:
+                releases = json.load(r)["releases"]
+            break
+        except (OSError, ValueError, KeyError):
+            if attempt == 3:
+                raise
+            time.sleep(10 * attempt)
+    got = {x["version"] for x in releases if x.get("id_prefix") == "FEDORA" and x.get("version", "").isdigit()}
+    if not got:
+        raise ValueError("Bodhi lists no current Fedora release")
+    return got | {"rawhide"}
+
+
+def expected_chroots(targets, chroots, fedora):
+    """The project's chroots the job's targets name. Raises on a target of a
+    form this does not know: an unread target is not a covered one."""
+    out = set()
+    for target in targets:
+        m = re.fullmatch(r"(fedora|epel)-(all|\d+)-(x86_64|aarch64)", target)
+        if not m:
+            raise ValueError(f"cannot read the packit target {target!r}")
+        dist, rel, arch = m.groups()
+        prefix = "(?:epel|rhel\\+epel)" if dist == "epel" and rel == "all" else dist
+        for c in chroots:
+            got = re.fullmatch(rf"{prefix}-(\d+|rawhide)-{arch}", c)
+            if got and rel in ("all", got[1]) and (dist != "fedora" or got[1] in fedora):
+                out.add(c)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def coverage_facts():
+    """(project chroots, active Fedora releases, {package: {chroot: entry}}),
+    read once per run, and only if some package gets that far."""
+    query = f"ownername={OWNER}&projectname={PROJECT}"
+    chroots = sorted(copr(f"project?{query}")["chroot_repos"])
+    built = {p["name"]: p["chroots"] for p in copr(f"monitor?{query}")["packages"]}
+    return chroots, active_fedora(), built
+
+
+def lacking(want, expected, built):
+    """The expected chroots that do not have want. A build in flight there
+    counts as on its way."""
+    out = []
+    for c in sorted(expected):
+        e = built.get(c) or {}
+        if e.get("state") in IN_FLIGHT:
+            continue
+        if e.get("state") not in ("succeeded", "forked") or e.get("pkg_version") != want:
+            out.append(c)
+    return out
+
+
+def uncovered(name, want, targets):
+    chroots, fedora, built = coverage_facts()
+    expected = expected_chroots(targets, chroots, fedora)
+    if not expected:
+        raise ValueError(f"targets {targets} name none of the project's chroots")
+    return lacking(want, expected, built.get(name) or {})
+
+
+def judge(pkg, branch, pkgdir, spec, targets, tmp, now):
     """-> (state, detail, main's version-release). Never raises for an expected condition."""
     name, want = spec_nevra(spec, tmp)
     changed = int(git("log", "-1", "--format=%ct", REF, "--", pkgdir))
@@ -216,6 +292,13 @@ def judge(pkg, branch, pkgdir, spec, tmp, now):
 
     if have == want:
         drift = unbuilt(branch, pkgdir, spec)
+        missing = [] if drift else uncovered(name, want, targets)
+        if missing:
+            said = (f"COPR has {want} (#{ok_build['id']}) but not in {', '.join(missing)}, and the same "
+                    "version-release is not built twice")
+            if now - changed < GRACE:
+                return "fresh", f"{said}; main changed {(now - changed) // 60} min ago", want
+            return "ERROR", f"{said}; bump the Release (scripts/build-tool.sh)", want
         if not drift:
             return "ok", f"copr {have} (#{ok_build['id']})", want
         said = (f"main's recipe differs ({', '.join(drift)}) from what {branch} built as {want} "
@@ -380,9 +463,9 @@ def main():
     now = int(time.time())
     tally = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for pkg, branch, pkgdir, spec in jobs(root):
+        for pkg, branch, pkgdir, spec, targets in jobs(root):
             try:
-                state, detail, want = judge(pkg, branch, pkgdir, spec, tmp, now)
+                state, detail, want = judge(pkg, branch, pkgdir, spec, targets, tmp, now)
             except Exception as e:  # any failure to measure is a finding, not a pass
                 state, detail = "ERROR", f"could not measure: {type(e).__name__}: {e}"
             state, detail = act(state, detail, branch, args.heal, functools.partial(heal, pkg, branch, want),

@@ -41,7 +41,7 @@ ASKED = []  # one entry per mpf_fetchable() call of the last judge()
 
 
 def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * H, tip_age=10 * H,
-          tip_subject="trigger: pkg", same_tree=False, drift=()):
+          tip_subject="trigger: pkg", same_tree=False, drift=(), missing=()):
     """fetchable: what mpf-pins.py fetchable answers (exit, words); None = it must not be asked."""
     def fake_fetchable(tmp):
         ASKED.append(tmp)
@@ -64,21 +64,24 @@ def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * 
             return "TREE-MAIN" if a[1].startswith(rec.REF) or same_tree else "TREE-OLD"
         raise AssertionError(a)
 
-    saved = rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt
+    saved = rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt, rec.uncovered
     rec.copr, rec.git, rec.spec_nevra = fake_copr, fake_git, lambda s, t: (pkg, WANT)
     rec.mpf_fetchable = fake_fetchable
     rec.unbuilt = lambda *a: list(drift)
+    rec.uncovered = lambda *a: list(missing)
     ASKED.clear()
     try:
-        return rec.judge(pkg, f"build-{pkg}", f"fedora/{pkg}", f"fedora/{pkg}/{pkg}.spec", "/nonexistent", NOW)
+        return rec.judge(pkg, f"build-{pkg}", f"fedora/{pkg}", f"fedora/{pkg}/{pkg}.spec", [], "/nonexistent", NOW)
     finally:
-        rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt = saved
+        rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt, rec.uncovered = saved
 
 
 CASES = [
     ("copr has main's NEVRA", dict(have=WANT), "ok"),
     ("copr has main's NEVRA, but not main's recipe", dict(have=WANT, drift=["pkg.spec"]), "ERROR"),
     ("... and main changed 10 min ago", dict(have=WANT, drift=["pkg.spec"], changed=NOW - 600), "fresh"),
+    ("copr has main's NEVRA, but not in every chroot", dict(have=WANT, missing=["epel-11-x86_64"]), "ERROR"),
+    ("... and main changed 10 min ago", dict(have=WANT, missing=["epel-11-x86_64"], changed=NOW - 600), "fresh"),
     ("copr ahead of main (release)", dict(have="1.2-4"), "ERROR"),
     ("copr ahead of main (version)", dict(have="1.3-1"), "ERROR"),
     ("a build is running", dict(have="1.2-2", builds=[build(5, "running", None, NOW - 60)]), "running"),
@@ -301,6 +304,39 @@ def recipe_checks(w):
     }
 
 
+def chroot_checks():
+    """expected_chroots() and lacking(): pure."""
+    chroots = ["fedora-43-x86_64", "fedora-44-x86_64", "fedora-44-aarch64", "fedora-rawhide-x86_64",
+               "epel-8-x86_64", "epel-10-x86_64", "epel-11-x86_64", "rhel+epel-10-x86_64", "epel-10-aarch64"]
+    fedora = {"44", "rawhide"}
+
+    def got(*targets):
+        return sorted(rec.expected_chroots(list(targets), chroots, fedora))
+
+    built = {"fedora-44-x86_64": {"state": "succeeded", "pkg_version": WANT},
+             "fedora-rawhide-x86_64": {"state": "forked", "pkg_version": WANT},
+             "epel-8-x86_64": {"state": "succeeded", "pkg_version": "1.1-1"},
+             "epel-10-x86_64": {"state": "running", "pkg_version": None},
+             "epel-11-x86_64": {"state": "failed", "pkg_version": WANT}}
+    try:
+        rec.expected_chroots(["fedora-stable"], chroots, fedora)
+        unread = False
+    except ValueError:
+        unread = True
+    return {
+        "fedora-all: no end-of-life release, one arch": got("fedora-all-x86_64")
+        == ["fedora-44-x86_64", "fedora-rawhide-x86_64"],
+        "epel-all: every EPEL, rhel+epel too": got("epel-all-x86_64")
+        == ["epel-10-x86_64", "epel-11-x86_64", "epel-8-x86_64", "rhel+epel-10-x86_64"],
+        "epel-10: that one, not rhel+epel": got("epel-10-x86_64") == ["epel-10-x86_64"],
+        "an unknown target form is refused": unread,
+        "lacking: old version, failed, never built; not the one in flight": rec.lacking(
+            WANT, {"fedora-44-x86_64", "fedora-rawhide-x86_64", "epel-8-x86_64", "epel-10-x86_64",
+                   "epel-11-x86_64", "rhel+epel-10-x86_64"}, built)
+        == ["epel-11-x86_64", "epel-8-x86_64", "rhel+epel-10-x86_64"],
+    }
+
+
 def heal_checks(w):
     """heal() against a local bare remote: what lands on the trigger branch."""
     def sh(*a, cwd=None):
@@ -361,6 +397,10 @@ def main():
         total += 1
         fails += not ok
         print(f"{'PASS' if ok else 'FAIL'}  {expected:<7} got {state:<7} asked {len(ASKED)}x  {name}  [{detail}]")
+    for name, ok in chroot_checks().items():
+        total += 1
+        fails += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  chroots: {name}")
     for name, ok in act_checks().items():
         total += 1
         fails += not ok
