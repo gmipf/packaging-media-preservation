@@ -35,8 +35,8 @@ cask "mpf-gui" do
   homepage "https://github.com/SabreTools/MPF"
 
   # livecheck would read the version from the mirror's tags, which carry the
-  # snapshot only, and the check against upstream in homebrew.yml
-  # (scripts/cask-lag.py) then fails on the difference.
+  # snapshot only, and report a difference. The check against upstream in
+  # homebrew.yml (scripts/cask-lag.py) names this cask as its exception.
   livecheck do
     skip "watch-mpf-rolling moves the version with every MPF build it takes"
   end

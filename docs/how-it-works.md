@@ -305,12 +305,16 @@ servers, which time out now and then; one that fails twice stays red. The cask
 audits leave out one question, whether upstream has a newer version than the
 cask: every watcher runs `homebrew.yml`, so a release of one app's upstream
 would turn whichever watcher ran next red, hours before that app's own watcher
-had its turn. `scripts/cask-lag.py` asks it instead, with the release's age: a
-cask behind a release younger than 72 hours is a notice (its watcher's job),
-one behind an older release is red, and so is one whose release cannot be
-dated. It also
-runs weekly, and `scripts/lint.sh` fails whenever a formula or cask names other
-sources than its spec.
+had its turn. `scripts/cask-lag.py` asks it instead, with the release's age:
+it reads upstream's releases (neither draft nor pre-release, so a tag without a
+release counts for nothing) and takes the age of the oldest one the cask missed,
+not of the newest, which an upstream that releases daily never lets grow old. A
+cask that has missed a release for less than 72 hours is a notice (its
+watcher's job), for longer it is red, and so is a cask whose own release is no
+longer there or whose releases cannot be read. `mpf-gui` is the declared
+exception: its version moves with the MPF build `watch-mpf-rolling` mirrors.
+`homebrew.yml` also runs weekly, and `scripts/lint.sh` fails whenever a formula
+or cask names other sources than its spec.
 
 The formula `greaseweazle` also installs requests and what it needs from PyPI,
 which no spec names: the Linux lanes take them from the distribution, which
@@ -573,7 +577,7 @@ The workflows in `.github/workflows/`:
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
 | `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
-| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel); red when a cask is 72 hours or more behind upstream |
+| `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel); red when a cask has missed an upstream release for 72 hours or more |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |
 
