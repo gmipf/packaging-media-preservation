@@ -9,7 +9,9 @@ read 2026-12-02. Exit 1 if any case disagrees.
 RERUN=<path> runs the cases against another copy of the script; each group was
 seen to fail against a deliberately broken one (see the commit message).
 """
+import contextlib
 import importlib.util
+import io
 import os
 import pathlib
 import shutil
@@ -40,8 +42,13 @@ def job(name, conclusion, runner=None, steps=7):
             "steps": [{"number": i} for i in range(steps if runner else 0)]}
 
 
-def run(attempt=1, conclusion="failure", status="completed"):
-    return {"name": "homebrew", "status": status, "conclusion": conclusion, "run_attempt": attempt}
+HOMEBREW = ".github/workflows/homebrew.yml"
+WATCHER = ".github/workflows/watch-disc-xplorer.yml"
+
+
+def run(attempt=1, conclusion="failure", status="completed", event="push", path=HOMEBREW):
+    return {"name": "homebrew", "status": status, "conclusion": conclusion, "run_attempt": attempt,
+            "event": event, "path": path}
 
 
 INTEL_OK = job("formulae (macos-15-intel)", "success", "GitHub Actions 1000009254")
@@ -80,7 +87,7 @@ LEAVE = [
      [ARM_NONE, INTEL_RED], "a job ran and failed"),
     ("a job that got a runner but failed before its first step", run(), 1,
      [job("x", "failure", "GitHub Actions 1", steps=0)], "a job ran and failed"),
-    ("attempt 3 of 3, still no runner", run(attempt=3), 3, [ARM_NONE], "it stays red"),
+    ("attempt 3 of 3, still no runner", run(attempt=3), 3, [ARM_NONE], "not re-run"),
     ("46742109366: attempt 1 completed, but attempt 2 exists", run(attempt=2, conclusion="success"), 1,
      [INTEL_OK, ARM_NONE], "is not the latest"),
     ("re-run already going", run(attempt=2, status="queued"), 1, [ARM_NONE], "someone re-ran it already"),
@@ -117,7 +124,7 @@ LEAVE_C = [
     ("cancelled, the gate failed", 1, [W_NONE, job("brew / runner-gate", "failure", "r")], {ARM},
      "not by the runner gate"),
     ("cancelled with a gate but no red job", 1, [W_INTEL, GATE_OK], set(), "not only for jobs"),
-    ("cancelled on attempt 3 (the gate fails there instead)", 3, [W_NONE, GATE_OK], {ARM}, "it stays red"),
+    ("cancelled on attempt 3 -> left cancelled", 3, [W_NONE, GATE_OK], {ARM}, "not re-run"),
 ]
 for label, att, jobs, noted, why in LEAVE_C:
     what, detail = s.decide(run(attempt=att, conclusion="cancelled"), att, jobs, noted)
@@ -127,23 +134,38 @@ for label, att, jobs, noted, why in LEAVE_C:
 GATE_GOING = {"name": "brew / runner-gate", "status": "in_progress", "conclusion": None,
               "runner_name": "GitHub Actions 2", "steps": [{"number": 1}]}
 V = [
-    ("all green", 1, [W_INTEL, job(ARM, "success", "r"), GATE_GOING], ("pass", "no job ended red")),
-    ("a skipped job is not red", 1, [W_INTEL, SKIPPED, GATE_GOING], ("pass", "no job ended red")),
-    ("arm64 never placed on attempt 1 -> cancel", 1, [W_INTEL, W_NONE, GATE_GOING], ("cancel", [ARM])),
-    ("... on attempt 2 -> cancel", 2, [W_INTEL, W_NONE, GATE_GOING], ("cancel", [ARM])),
+    ("all green", 1, [W_INTEL, job(ARM, "success", "r"), GATE_GOING], False, ("pass", "no job ended red")),
+    ("a skipped job is not red", 1, [W_INTEL, SKIPPED, GATE_GOING], False, ("pass", "no job ended red")),
+    ("arm64 never placed on attempt 1 -> cancel", 1, [W_INTEL, W_NONE, GATE_GOING], False, ("cancel", [ARM])),
+    ("... on attempt 2 -> cancel", 2, [W_INTEL, W_NONE, GATE_GOING], False, ("cancel", [ARM])),
+    ("the weekly run cancels before the last attempt", 2, [W_INTEL, W_NONE, GATE_GOING], True, ("cancel", [ARM])),
+    ("attempt 3, not the weekly run -> cancel, no mail", 3, [W_INTEL, W_NONE, GATE_GOING], False, ("cancel", [ARM])),
 ]
-for label, att, jobs, want in V:
-    check(f"verdict: {label}", s.verdict(att, jobs), want)
+for label, att, jobs, loud, want in V:
+    check(f"verdict: {label}", s.verdict(att, jobs, loud), want)
 VF = [
-    ("arm64 never placed on attempt 3 -> red, one mail", 3, [W_INTEL, W_NONE, GATE_GOING], "nothing was tested"),
-    ("arm64 ran and failed", 1, [W_INTEL, job(ARM, "failure", "r"), GATE_GOING], "a job ran and failed"),
-    ("one never placed, another ran and failed", 1, [W_NONE, INTEL_RED, GATE_GOING], "a job ran and failed"),
-    ("another job of the watcher failed", 1, [W_INTEL, W_NONE, job("check / lint", "failure", "r")],
+    ("attempt 3 of the weekly run -> red, one mail", 3, [W_INTEL, W_NONE, GATE_GOING], True, "nothing was tested"),
+    ("arm64 ran and failed", 1, [W_INTEL, job(ARM, "failure", "r"), GATE_GOING], False, "a job ran and failed"),
+    ("arm64 ran and failed on attempt 3 of a watcher", 3, [W_INTEL, job(ARM, "failure", "r"), GATE_GOING], False,
+     "a job ran and failed"),
+    ("one never placed, another ran and failed", 3, [W_NONE, INTEL_RED, GATE_GOING], False, "a job ran and failed"),
+    ("another job of the watcher failed", 1, [W_INTEL, W_NONE, job("check / lint", "failure", "r")], False,
      "a job ran and failed"),
 ]
-for label, att, jobs, why in VF:
-    what, detail = s.verdict(att, jobs)
+for label, att, jobs, loud, why in VF:
+    what, detail = s.verdict(att, jobs, loud)
     check(f"verdict: {label}", (what, why in detail), ("fail", True))
+
+# --- weekly: the one run that may go red for a missing runner -----------------
+for label, r, want in [
+    ("homebrew's schedule", run(event="schedule"), True),
+    ("... with a ref on the path", run(event="schedule", path=HOMEBREW + "@main"), True),
+    ("a watcher's schedule", run(event="schedule", path=WATCHER), False),
+    ("a push to homebrew.yml", run(), False),
+    ("a dispatch of homebrew.yml", run(event="workflow_dispatch"), False),
+    ("a run object without these fields", {"name": "homebrew"}, False),
+]:
+    check(f"weekly: {label}", s.weekly(r), want)
 
 
 # --- heal: what reaches GitHub -------------------------------------------------
@@ -259,8 +281,37 @@ check("gate: still going at the deadline -> rc 1, no cancel",
 check("gate: all green -> rc 0, no cancel", gate(Fake(run(), [W_INTEL, GATE_GOING])), (0, [], 0))
 check("gate: a job ran and failed -> rc 1, no cancel",
       gate(Fake(run(), [W_INTEL, job(ARM, "failure", "r"), GATE_GOING])), (1, [], 0))
-check("gate: attempt 3, never placed -> rc 1, no cancel",
-      gate(Fake(run(attempt=3), [W_INTEL, W_NONE, GATE_GOING]), attempt=3), (1, [], 0))
+NEVER = [W_INTEL, W_NONE, GATE_GOING]
+WEEK = run(attempt=3, event="schedule")
+check("gate: attempt 3 of the weekly run -> rc 1, no cancel", gate(Fake(WEEK, NEVER), attempt=3), (1, [], 0))
+check("gate: attempt 2 of the weekly run -> cancels",
+      gate(Fake(run(attempt=2, event="schedule"), NEVER), attempt=2), (0, CANCEL, 0))
+check("gate: attempt 3 of a watcher -> cancels, no mail",
+      gate(Fake(run(attempt=3, event="schedule", path=WATCHER), NEVER), attempt=3), (0, CANCEL, 0))
+check("gate: attempt 3 of a push run -> cancels", gate(Fake(run(attempt=3), NEVER), attempt=3), (0, CANCEL, 0))
+check("gate: attempt 3 of a watcher, a job ran and failed -> rc 1",
+      gate(Fake(run(attempt=3, event="schedule", path=WATCHER), [W_INTEL, job(ARM, "failure", "r"), GATE_GOING]),
+           attempt=3), (1, [], 0))
+
+
+class NoRun(Fake):
+    """The jobs answer, the run does not."""
+    def __call__(self, path, method="GET"):
+        if method == "GET" and "/jobs" not in path and path.startswith("actions/runs/"):
+            raise urllib.error.URLError("no route")
+        return super().__call__(path, method)
+
+
+check("gate: attempt 3, the run cannot be read -> rc 1", gate(NoRun(WEEK, NEVER), attempt=3), (1, [], 0))
+check("gate: attempt 1 does not read the run", gate(NoRun(run(), NEVER)), (0, CANCEL, 0))
+
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    gate(Fake(run(attempt=3, event="schedule", path=WATCHER), NEVER), attempt=3)
+said = out.getvalue()
+check("gate: the last cancel says so",
+      (said.startswith("::warning::"), "nothing was tested" in said, "weekly homebrew run" in said,
+       "attempt 4" in said), (True, True, True, False))
 check("gate: GitHub gave no answer -> rc 1, no cancel",
       gate(Fake(run(), [W_NONE], fail_get=True)), (1, [], 0))
 check("gate: the cancel refused -> rc 1",
@@ -317,6 +368,8 @@ try:
           s.check(tree({"homebrew.yml": ("  runner-gate:\n", "  other-gate:\n")})), 1)
     check("check: the gate only after a green formulae job",
           s.check(tree({"homebrew.yml": ("needs: formulae\n    if: always()", "needs: formulae\n    if: success()")})), 1)
+    check("check: homebrew.yml without a schedule (nothing would go red for a missing runner)",
+          s.check(tree({"homebrew.yml": ("  schedule:\n    - cron: '29 4 * * 0'\n", "")})), 1)
     check("check: the gate may not cancel",
           s.check(tree({"homebrew.yml": ("      # To read this run's jobs and to cancel it.\n      actions: write\n", "")})), 1)
     check("check: a watcher calls homebrew.yml without actions: write",

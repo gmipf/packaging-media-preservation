@@ -15,9 +15,10 @@ name: rerun-unacquired
 #
 # The listed workflows are every one with a macOS job or calling homebrew.yml;
 # scripts/lint.sh fails when one is missing (rerun-unacquired.py check). A run
-# that still gets no runner on its third attempt stays red: nothing was tested,
-# and that one mail is meant. A re-run that turns green leaves the run green on
-# the list, which is what status.sh reads.
+# that still gets no runner on its third attempt is left as it ends: cancelled,
+# except homebrew.yml's weekly run, which stays red -- nothing was tested, and
+# that one mail is meant. A re-run that turns green leaves the run green on the
+# list, which is what status.sh reads.
 
 on:
   workflow_run:

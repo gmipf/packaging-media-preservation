@@ -370,11 +370,12 @@ jobs:
   # none for after 15 minutes: the run would end red and send a failure mail,
   # one per attempt, although nothing was tested (three on 2026-12-22). This job
   # waits until every other job of its run has ended. One that ran and failed
-  # fails it, so the run is red as before. Jobs that only never got a runner, on
-  # attempt 1 or 2, make it cancel its own run instead: a cancelled run sends no
-  # failure mail, and rerun-unacquired.yml re-runs it. On attempt 3 it fails:
-  # then nothing was tested, and that is worth the mail. always(): it has to run
-  # when formulae ended red; the cancel does not stop it either.
+  # fails it, so the run is red as before. Jobs that only never got a runner
+  # make it cancel its own run instead: a cancelled run sends no failure mail,
+  # and rerun-unacquired.yml re-runs it, at most twice. Only this workflow's
+  # weekly run still fails on attempt 3 -- one mail a week at most, however long
+  # the shortage lasts. always(): it has to run when formulae ended red; the
+  # cancel does not stop it either.
   # scripts/rerun-unacquired.py has the measurements.
   runner-gate:
     needs: formulae

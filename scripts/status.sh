@@ -352,6 +352,7 @@ CANC=$(jq -r '[.[] | select(.conclusion != "skipped")]
 if [ -n "$CANC" ]; then
     printf '\033[33m%s\033[0m\n' "$CANC"
     echo "  -> nicht neu gestartet: gh workflow run rerun-unacquired.yml -R $GH_REPO -f run_id=<run> -f attempt=<attempt>"
+    echo "     (attempt 3 bleibt so: ungetestet, der Wochenlauf von homebrew.yml testet alle Formeln neu)"
 fi
 [ -z "$GONE" ] || echo "  (nur Historie, Datei nicht mehr auf main: ${GONE})"
 fi

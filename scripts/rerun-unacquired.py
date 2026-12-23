@@ -21,17 +21,23 @@ run got no Apple Silicon runner three times and sent three, for nothing tested.
 A CANCELLED run sends none (the owner's notification setting: failed workflows
 only; measured with a probe run, 51076174525). So homebrew.yml ends with a gate
 job: once every other job of its attempt has ended, a job that ran and failed
-fails it, and the run is red as before; jobs that never got a runner, on
-attempt 1 or 2, make it cancel its own run instead, which then ends cancelled
-(a red job in it does not change that; the gate itself runs on, `always()`).
-rerun-unacquired.yml re-runs such a run. On attempt MAX the gate fails: the run
-is red, one mail, nothing was tested.
+fails it, and the run is red as before; jobs that never got a runner make it
+cancel its own run instead, which then ends cancelled (a red job in it does not
+change that; the gate itself runs on, `always()`). rerun-unacquired.yml re-runs
+such a run, until attempt MAX.
+
+On attempt MAX only the weekly homebrew.yml run (its schedule) still fails: one
+mail a week at most, saying nothing was tested. Every other run cancels itself
+once more and is left so: from 2026-12-22 on GitHub gave no arm64 runner to 9
+of 9 attempts, and each watcher that had bumped something mailed on its third.
+Such a version stays untested on Apple Silicon until the weekly run, which tests
+every formula and goes red if one fails there.
 
   rerun-unacquired.py gate <run id> <attempt>
       the gate job of homebrew.yml, run inside that attempt: waits until every
       other job of it has ended, then decides as above.
-      0 nothing red, or the run cancelled · 1 a job ran and failed, no runner on
-      attempt MAX, or GitHub did not answer
+      0 nothing red, or the run cancelled · 1 a job ran and failed, the weekly
+      run got no runner on attempt MAX, or GitHub did not answer
 
   rerun-unacquired.py <run id> <attempt>
       reads that attempt of the run; if it failed only because jobs never got a
@@ -46,8 +52,9 @@ is red, one mail, nothing was tested.
   rerun-unacquired.py check [<repo root>]
       offline: every workflow with a macOS job, or calling one, is listed in
       rerun-unacquired.yml's workflow_run trigger, and every listed name is a
-      workflow; homebrew.yml has the gate, and every job that calls it grants
-      the gate `actions: write` (without it the caller does not start).
+      workflow; homebrew.yml has the gate and a schedule (the one run that
+      still says when no runner comes), and every job that calls it grants the
+      gate `actions: write` (without it the caller does not start).
       A new macOS workflow left out would go red on every shortage and
       stay red. Throwaway probes (*-probe.yml, on wip branches) are exempt.
       0 the list matches · 1 it does not, or cannot be read
@@ -66,6 +73,8 @@ API = "https://api.github.com"
 # Attempts 1 and 2 may be re-run; the third stays as it ends. Each attempt can
 # wait 15 minutes for a runner, so a run is given up after about 45.
 MAX = 3
+# The workflow whose scheduled run stays red when attempt MAX got no runner.
+WEEKLY = ".github/workflows/homebrew.yml"
 # A job that ended like this did not run.
 ENDED_RED = ("failure", "cancelled", "timed_out", "startup_failure")
 HEALER = "rerun-unacquired.yml"
@@ -89,6 +98,12 @@ def is_gate(job):
     return job.get("name") == GATE or job.get("name", "").endswith(" / " + GATE)
 
 
+def weekly(run):
+    """The weekly homebrew.yml run: started by its schedule. A watcher's run has
+    the watcher's path, a push or a dispatch another event."""
+    return run.get("event") == "schedule" and (run.get("path") or "").split("@")[0] == WEEKLY
+
+
 def judge(attempt, jobs):
     """The red jobs of an attempt other than the gate: ('none', None),
     ('ran', [names]) if one of them ran, ('max', [names]) if none ran on
@@ -102,15 +117,16 @@ def judge(attempt, jobs):
     return ("max" if attempt >= MAX else "unplaced"), [j["name"] for j in red]
 
 
-def verdict(attempt, jobs):
+def verdict(attempt, jobs, loud):
     """What the gate does once every other job of its attempt has ended:
-    ('pass', why), ('fail', why) or ('cancel', [names of the unplaced jobs])."""
+    ('pass', why), ('fail', why) or ('cancel', [names of the unplaced jobs]).
+    loud: this run turns red when attempt MAX got no runner either."""
     what, names = judge(attempt, jobs)
     if what == "none":
         return "pass", "no job ended red"
     if what == "ran":
         return "fail", "a job ran and failed: " + ", ".join(names)
-    if what == "max":
+    if what == "max" and loud:
         return "fail", f"attempt {attempt} of {MAX}: GitHub gave no runner again to " + ", ".join(names) + " -- nothing was tested"
     return "cancel", names
 
@@ -141,7 +157,7 @@ def decide(run, attempt, jobs, noted=frozenset()):
     if what == "ran":
         return "leave", "a job ran and failed: " + ", ".join(names) + " -- a red result is never re-run"
     if what == "max":
-        return "leave", f"attempt {attempt} of {MAX}: no runner again for " + ", ".join(names) + " -- it stays red"
+        return "leave", f"attempt {attempt} of {MAX}: no runner again for " + ", ".join(names) + " -- not re-run"
     return "rerun", names
 
 
@@ -192,18 +208,25 @@ def gate(run_id, attempt, wait=GATE_WAIT, sleep=time.sleep, clock=time.monotonic
                 print(f"::error::{where}: still going after {wait // 60} min: {', '.join(going)} -- nothing decided")
                 return 1
             sleep(30)
+        # Only on the last attempt does the verdict depend on which run this is.
+        loud = judge(attempt, jobs)[0] == "max" and weekly(api(f"actions/runs/{run_id}"))
     except (urllib.error.URLError, RuntimeError, KeyError, ValueError) as e:
         print(f"::error::{where}: GitHub gave no answer ({e}) -- nothing decided")
         return 1
-    what, detail = verdict(attempt, jobs)
+    what, detail = verdict(attempt, jobs, loud)
     if what == "pass":
         print(f"{where}: {detail}")
         return 0
     if what == "fail":
         print(f"::error::{where}: {detail}")
         return 1
-    print(f"::notice::{where}: GitHub never gave {', '.join(detail)} a runner -- this run cancels itself, "
-          f"so it sends no failure mail, and {HEALER} re-runs it (attempt {attempt + 1} of {MAX})")
+    if attempt < MAX:
+        level, then = "notice", f"{HEALER} re-runs it (attempt {attempt + 1} of {MAX})"
+    else:
+        level, then = "warning", (f"nothing was tested there: attempt {attempt} of {MAX} was the last, and the "
+                                  "weekly homebrew run is the next to test it")
+    print(f"::{level}::{where}: GitHub never gave {', '.join(detail)} a runner -- this run cancels itself, "
+          f"so it sends no failure mail; {then}")
     try:
         api(f"actions/runs/{run_id}/cancel", method="POST")
     except (urllib.error.URLError, RuntimeError) as e:
@@ -301,6 +324,9 @@ def check(root):
                      f"formulae, if: always()) -- a run without a runner would send a failure mail")
     if not may_cancel(g):
         probs.append(f"homebrew.yml: {GATE} needs permissions actions: write to cancel its run")
+    if "schedule" not in triggers(brew):
+        probs.append("homebrew.yml: no schedule -- only its weekly run turns red when GitHub gave no runner "
+                     "on every attempt; without it nothing would ever say so")
     for f, wf in files.items():
         for jid, job in (wf.get("jobs") or {}).items():
             job = job or {}

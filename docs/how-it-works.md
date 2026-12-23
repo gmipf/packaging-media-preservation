@@ -332,9 +332,11 @@ other job of the run has ended, a job that ran and failed turns the run red as
 before, while jobs that only got no runner make it cancel its own run, which
 sends no failure mail. `rerun-unacquired.yml` re-runs exactly those jobs, at
 most twice; a job that ran and failed is never re-run. If the third attempt
-gets no runner either, the gate fails the run: that one mail means the formulae
-went untested on Apple Silicon. A cancelled run that was never re-run shows in
-`scripts/status.sh`.
+gets no runner either, only the weekly run of `homebrew.yml` fails, so a
+shortage that lasts for days sends at most one mail a week. A watcher's run
+cancels itself once more instead: what it bumped stays untested on Apple
+Silicon until the next weekly run, which tests every formula. A cancelled run
+that is still the latest one of its workflow shows in `scripts/status.sh`.
 
 MPF's macOS zips are the one download not taken from upstream directly. MPF
 publishes every build under its one `rolling` tag, so a checksum on that URL
