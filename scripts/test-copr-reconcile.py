@@ -41,7 +41,7 @@ ASKED = []  # one entry per mpf_fetchable() call of the last judge()
 
 
 def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * H, tip_age=10 * H,
-          tip_subject="trigger: pkg", same_tree=False, drift=(), missing=()):
+          tip_subject="trigger: pkg", same_tree=False, drift=(), missing=(), old=None):
     """fetchable: what mpf-pins.py fetchable answers (exit, words); None = it must not be asked."""
     def fake_fetchable(tmp):
         ASKED.append(tmp)
@@ -56,6 +56,10 @@ def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * 
         raise AssertionError(path)
 
     def fake_git(*a):
+        if a[0] == "rev-list":
+            return "OLDREF" if old else ""
+        if a[0] == "ls-tree":
+            return "blob"
         if a[:3] == ("log", "-1", "--format=%ct"):
             return str(changed)
         if a[:3] == ("log", "-1", "--format=%ct%n%s"):
@@ -65,7 +69,8 @@ def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * 
         raise AssertionError(a)
 
     saved = rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt, rec.uncovered
-    rec.copr, rec.git, rec.spec_nevra = fake_copr, fake_git, lambda s, t: (pkg, WANT)
+    rec.copr, rec.git = fake_copr, fake_git
+    rec.spec_nevra = lambda s, t, ref=None: (pkg, old if ref else WANT)
     rec.mpf_fetchable = fake_fetchable
     rec.unbuilt = lambda *a: list(drift)
     rec.uncovered = lambda *a: list(missing)
@@ -125,6 +130,18 @@ CASES = [
      dict(pkg="mpf", have="1.2-2", same_tree=True, tip_age=25 * H, tip_subject="reconcile: mpf",
           fetchable=(10, "moved")), "held"),
     ("any other package is never held", dict(have="1.2-2", fetchable=(10, "moved")), "heal"),
+    # COPR may not lag what main had LAG ago, however new each state looks.
+    ("behind a version main had 48 h ago, but fresh", dict(have="1.2-1", old="1.2-2", changed=NOW - 600), "ERROR"),
+    ("... a build running", dict(have="1.2-1", old="1.2-2", builds=[build(5, "running", None, NOW - 60)]), "ERROR"),
+    ("... a build pending for weeks", dict(have="1.2-2", old=WANT, builds=[build(5, "pending", None, NOW - 60)]),
+     "ERROR"),
+    ("... a lost trigger: push, stay red", dict(have="1.2-1", old="1.2-2"), "reheal"),
+    ("... mpf held: start the watcher, stay red",
+     dict(pkg="mpf", have="1.2-1", old="1.2-2", fetchable=(10, "moved")), "held-late"),
+    ("... a new package never built", dict(have=None, old=WANT, changed=NOW - 600), "ERROR"),
+    ("COPR has the version main had 48 h ago", dict(have="1.2-2", old="1.2-2", changed=NOW - 600), "fresh"),
+    ("main went back to an earlier version", dict(have="1.2-2", old="1.2-4"), "heal"),
+    ("copr has main's NEVRA, main had it long ago", dict(have=WANT, old=WANT), "ok"),
 ]
 
 # (name, judge kwargs, expected state, how often mpf-pins.py fetchable is asked):
@@ -168,6 +185,8 @@ def act_checks():
         "held starts the watcher, pushes nothing, stays green": run("held", True) == ("held", 0, 1),
         "held: a watcher that did not start is red": run("held", True, wake_ok=False) == ("ERROR", 0, 1),
         "report only: held starts nothing": run("held", False) == ("held", 0, 0),
+        "held-late starts the watcher and is red": run("held-late", True) == ("ERROR", 0, 1),
+        "held-late, report only: red, starts nothing": run("held-late", False) == ("ERROR", 0, 0),
         "other states pass through, never push or start": all(
             run(s, True) == (s, 0, 0) for s in ("ok", "fresh", "running", "ERROR")),
     }

@@ -74,6 +74,12 @@ red every run, until a person pushed them. A re-push that produced nothing is
 still a finding -- reheal never turns a run green -- but it no longer ends the
 automation.
 
+Whatever the state says, a package is red once COPR's latest success is older
+than the version main had LAG ago. Without that, a new bump before every run
+made each state new again (fresh, heal, running), and a build stuck in pending
+counted as running for ever: green while COPR fell further behind. Such a run
+still pushes and starts what it otherwise would.
+
 It only ever pushes a version that COPR has never seen, so it cannot publish the
 same NEVRA twice. Exit status: 1 if any package is ERROR or reheal (or a heal
 push failed).
@@ -108,6 +114,9 @@ GRACE = 3600
 # Not every run: a push that keeps producing nothing would just repeat every six
 # hours. A day lets an outage end and still heals the day after.
 RETRY_AFTER = 24 * 3600
+# How far COPR may lag main. The runs here were up to 28.7 h apart (December
+# 2026, GitHub's throttling) and a build takes hours.
+LAG = 48 * 3600
 IN_FLIGHT = {"importing", "pending", "starting", "running", "waiting"}
 HEAL_SUBJECT = "reconcile:"
 # mpf: re-pushed only while MPF's release carries main's pinned zips (docstring).
@@ -154,11 +163,11 @@ def jobs(root):
     return out
 
 
-def spec_nevra(spec_path, tmp):
-    """(name, 'version-release') of the spec as committed on REF, dist stripped."""
+def spec_nevra(spec_path, tmp, ref=None):
+    """(name, 'version-release') of the spec as committed on ref (REF), dist stripped."""
     local = os.path.join(tmp, os.path.basename(spec_path))
     with open(local, "w") as f:
-        f.write(git("show", f"{REF}:{spec_path}") + "\n")
+        f.write(git("show", f"{ref or REF}:{spec_path}") + "\n")
     out = subprocess.run(["rpmspec", "-q", "--srpm", "--qf", "%{name}\n%{version}\n%{release}\n", local],
                          check=True, capture_output=True, text=True).stdout.split("\n")
     name, version, release = out[0], out[1], out[2]
@@ -278,6 +287,14 @@ def uncovered(name, want, targets):
     return lacking(want, expected, built.get(name) or {})
 
 
+def version_before(spec, tmp, when):
+    """version-release of spec on REF as it was at `when`, None if REF had no such spec then."""
+    old = git("rev-list", "-1", f"--before=@{when}", REF)
+    if not old or not git("ls-tree", old, "--", spec):
+        return None
+    return spec_nevra(spec, tmp, old)[1]
+
+
 def judge(pkg, branch, pkgdir, spec, targets, tmp, now):
     """-> (state, detail, main's version-release). Never raises for an expected condition."""
     name, want = spec_nevra(spec, tmp)
@@ -309,6 +326,19 @@ def judge(pkg, branch, pkgdir, spec, targets, tmp, now):
     if have and vr_cmp(have, want) > 0:
         return "ERROR", f"COPR's latest success {have} (#{ok_build['id']}) is NEWER than main's {want}", want
 
+    state, detail, _ = behind(pkg, branch, pkgdir, tmp, now, want, have, builds, changed)
+    old = version_before(spec, tmp, now - LAG)
+    # (old newer than want: main went back to an earlier version)
+    if old and vr_cmp(old, want) <= 0 and (not have or vr_cmp(have, old) < 0):
+        detail = (f"COPR has {have or 'nothing'}, but main has had {old} for more than {LAG // 3600} h "
+                  f"(now {want}); {detail}")
+        # heal and held go on as they would (push, start the watcher), red
+        state = {"heal": "reheal", "held": "held-late"}.get(state, "reheal" if state == "reheal" else "ERROR")
+    return state, detail, want
+
+
+def behind(pkg, branch, pkgdir, tmp, now, want, have, builds, changed):
+    """judge() for a COPR that has an older version than main, or none."""
     running = [b for b in builds if b["state"] in IN_FLIGHT]
     if running:
         return "running", f"#{running[0]['id']} is {running[0]['state']} (copr has {have or 'nothing'})", want
@@ -409,6 +439,10 @@ def act(state, detail, branch, heal_mode, push, wake):
     produced nothing, and only a build on COPR ends that finding. A held mpf
     stays green once its watcher started: the watcher's bump is the new trigger.
     """
+    if state == "held-late":
+        if heal_mode and not wake():
+            return "ERROR", f"{detail} -> starting {MPF_WATCHER} FAILED"
+        return "ERROR", detail + (f" -> {MPF_WATCHER} started to take MPF's new build" if heal_mode else "")
     if state == "held":
         if not heal_mode:
             return state, detail
