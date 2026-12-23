@@ -345,8 +345,8 @@ carries the pinned zips. Otherwise mpf stays as it is on OBS and the workflow
 starts `watch-mpf-rolling`, which takes the new build and asks OBS again.
 
 Setup, once: `osc token --create --operation runservice` and store the printed
-string as the repository secret `OBS_TOKEN`. Without the secret the workflow warns
-and skips rather than failing.
+string as the repository secret `OBS_TOKEN`. Without the secret the workflow
+fails: OBS would stay behind `main` with every run green.
 
 ## Packaged tools
 

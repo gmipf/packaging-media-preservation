@@ -153,10 +153,12 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Red, not skipped: without the token OBS never hears of a bump, and
+          # only obs-health (a day later, versions only) would say so.
           if [ -z "${OBS_TOKEN:-}" ]; then
-            echo "::warning::OBS_TOKEN is not set — skipping the OBS refresh."
+            echo "::error::OBS_TOKEN is not set -- OBS cannot be asked to refresh."
             echo "Create one with: osc token --create --operation runservice"
-            exit 0
+            exit 1
           fi
 
           # Every opensuse/<tool>/ that carries a _service is a package on OBS.
