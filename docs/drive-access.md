@@ -23,11 +23,14 @@ package is installed; the drive does not need to be re-plugged.
 
 The capability sits on the **dumping tools** — `redumper`, `redumper-rgui`,
 `redumper-mpf`, `redumper-dx`, `aaru`, `aaru5` and DiscImageCreator — and
-deliberately **not** on any GUI (`mpf-gui`, `redumper-gui`, `disc-xplorer`) or on
-the MPF frontends, which orchestrate
+deliberately **not** on any GUI (`mpf-gui`, `redumper-gui`, `disc-xplorer`,
+`aaru gui`) or on the MPF frontends, which orchestrate
 those tools rather than talk to a drive. A process holding file capabilities is
 non-dumpable, and the desktop portal service then refuses to authorise it: giving
-a GUI `cap_sys_rawio` breaks every file dialog it opens.
+a GUI `cap_sys_rawio` breaks every file dialog it opens. Aaru's one binary is
+both CLI and GUI: the capability stays on it, and `aaru gui` is started with
+`no_new_privs`, so the GUI process does not get it. Vendor SCSI commands need
+the command line.
 
 `dreamdump` gets none because it needs none: everything it sends (INQUIRY,
 SET CD SPEED, READ CD) is on the kernel's unprivileged SG_IO list, measured as a

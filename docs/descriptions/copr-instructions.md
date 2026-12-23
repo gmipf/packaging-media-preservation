@@ -33,7 +33,7 @@ On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip
 
 `disc-xplorer` is Disc Xplorer, a desktop app (the **Disc Xplorer** entry in the menu): it browses disc images and physical discs without mounting them, extracts files, converts between image formats, and dumps discs with redumper. It runs `redumper-dx`, the redumper build upstream bundles with it, which comes along as a dependency. It does not update itself; updates come through dnf. Fedora and EL 10 only: Enterprise Linux 8 and 9 lack the WebKitGTK and libsoup versions it needs. Built from source.
 
-`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2`, `ps3dec` and `greaseweazle` are CLI-only.
+`aaru` ships both CLI and Avalonia GUI in one binary — launch the GUI via `aaru gui` or via the **Aaru** desktop entry. The GUI is started with `no_new_privs`, so it runs without `cap_sys_rawio` (a file capability breaks its file dialogs); vendor SCSI commands need the command line. `redumper`, `discimagecreator`, `dreamdump`, `protectionscan`, `ciderpress2`, `ps3dec` and `greaseweazle` are CLI-only.
 
 ## Drive access
 

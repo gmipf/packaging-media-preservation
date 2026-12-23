@@ -125,6 +125,8 @@ Requires:       zlib
 # Desktop integration — openSUSE also ships file triggers that auto-refresh
 # the MIME, desktop and icon-cache databases when something installs into
 # their tree, so no explicit %%post scriptlets are needed for those.
+# /usr/bin/aaru starts the GUI through it (util-linux).
+Requires:       /usr/bin/setpriv
 Requires:       shared-mime-info
 Requires:       desktop-file-utils
 Requires:       hicolor-icon-theme
@@ -160,16 +162,18 @@ media. It dumps discs (CD/DVD/HD-DVD/BD/UMD/Floppy/MO) to byte-perfect
 images, decodes filesystems, validates checksums and produces metadata
 in the CICM format used by preservation projects.
 
-The single `aaru` binary handles both modes:
+The `aaru` command handles both modes:
   * `aaru` ............ command-line entry point (default)
   * `aaru gui` ........ launches the Avalonia desktop UI
 
-cap_sys_rawio is set on the launcher binary (via the openSUSE permissions
-framework) so vendor SCSI passthrough commands work without sudo. A udev
-rule tags floppy drives with `uaccess`, so the user logged in at the local
-desktop seat can dump them without root and without joining any group.
-Headless, SSH and cron sessions have no seat and therefore no ACL; dump as
-root there.
+cap_sys_rawio is set on the binary (via the openSUSE permissions framework)
+so vendor SCSI passthrough commands work without sudo. `aaru gui` is started
+with no_new_privs and so runs without it, because a process with a file
+capability cannot use the desktop's file dialogs; use the command line where
+a drive needs vendor commands. A udev rule tags floppy drives with
+`uaccess`, so the user logged in at the local desktop seat can dump them
+without root and without joining any group. Headless, SSH and cron sessions
+have no seat and therefore no ACL; dump as root there.
 
 %prep
 # Two tarballs, manually extracted side-by-side. The binary tarball
@@ -261,10 +265,22 @@ install -D -m 0644 aaru.1 %{buildroot}%{_mandir}/man1/aaru.1
 install -D -m 0644 %{SOURCE4} \
     %{buildroot}%{_udevrulesdir}/70-aaru-floppy.rules
 
-# PATH entry — symlink to the real binary; the kernel follows symlinks
-# for cap_sys_rawio inheritance on exec.
+# PATH entry: a wrapper, not a symlink. The GUI must not get the file
+# capability: such a process is non-dumpable, the desktop portal then refuses
+# its file chooser and aaru exits on File -> Open. With no_new_privs the kernel
+# does not grant the capability, and the dialog opens (measured 2026-12-23 on Fedora 44 and Ubuntu 26.04).
+# aaru starts its GUI only when "gui" is the sole argument (Aaru/Main.cs),
+# which is what the pattern matches.
 install -d %{buildroot}%{_bindir}
-ln -sf %{aarudir}/aaru %{buildroot}%{_bindir}/aaru
+cat > %{buildroot}%{_bindir}/aaru <<'EOF'
+#!/bin/sh
+# The GUI is started with no_new_privs, so that it runs without cap_sys_rawio.
+case "$#:$1" in
+    1:[Gg][Uu][Ii]) exec /usr/bin/setpriv --no-new-privs %{aarudir}/aaru "$@" ;;
+esac
+exec %{aarudir}/aaru "$@"
+EOF
+chmod 0755 %{buildroot}%{_bindir}/aaru
 
 # Permissions framework profile: grant cap_sys_rawio on the real binary for
 # sudo-less SCSI passthrough. The capability lives on the continuation line
@@ -322,6 +338,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru
 
 %changelog
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.4-0
+- `aaru gui` is started with no_new_privs, so it runs without cap_sys_rawio. With the capability the process was non-dumpable, the desktop portal refused the file chooser and aaru exited on File -> Open. The command line keeps the capability; /usr/bin/aaru is now a wrapper.
+
 * Thu Dec 03 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.4-0
 - Automated sync to upstream Aaru v6.0.0-beta.4.
 

@@ -18,7 +18,10 @@ Back to the [README](../README.md). Drive permissions have their own page:
   pinned to their master commits too and tracked by the same watcher.
 - **Aaru** (`aaru`) is repackaged and auto-tracked hourly on new
   `v6.0.0-<alpha|beta|rc>.<N>` tags. CLI and Avalonia GUI ship as one binary;
-  launch the GUI via `aaru gui` or the `Aaru` desktop entry.
+  launch the GUI via `aaru gui` or the `Aaru` desktop entry. On Linux
+  `/usr/bin/aaru` starts the GUI with `setpriv --no-new-privs`, so it runs
+  without `cap_sys_rawio` (a file capability breaks its file dialogs), and
+  vendor SCSI commands need the command line.
 - **Aaru 5.4.x** (`aaru5`) is the stable 5.4 CLI that MPF drives, repackaged; it
   installs as `/usr/bin/aaru5` alongside the rolling `aaru` v6. It is
   version-pinned: **watched hourly, bumped by hand on purpose** — the version MPF

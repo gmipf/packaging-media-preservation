@@ -17,7 +17,7 @@ format used by preservation projects.
 .PP
 The same
 .B aaru
-binary serves both a command-line interface (default) and an
+program serves both a command-line interface (default) and an
 Avalonia-based graphical interface, the latter launched as
 .BR "aaru gui" .
 .SH DRIVE ACCESS
@@ -26,6 +26,21 @@ ships with the
 .B cap_sys_rawio
 file capability set, so vendor SCSI passthrough commands work without
 sudo.
+.PP
+.B aaru gui
+is started with
+.BR no_new_privs ,
+so it does not get the capability: a process that holds one is non\-dumpable,
+and the desktop portal then refuses its file dialogs. Run as a normal user,
+the graphical interface therefore gets no vendor SCSI commands (for example
+the Plextor D8 read that finds the audio write offset); use
+.B aaru media dump
+where they matter.
+.PP
+Programs started from the graphical interface inherit
+.BR no_new_privs .
+A snap program cannot start that way, so where the browser is a snap (Ubuntu),
+the website link in the About box does not open it.
 .PP
 The invoking user still needs read/write access to the device node. On a
 desktop session at the local seat this is granted automatically by a
@@ -70,8 +85,14 @@ for the same text interactively.
 .SH FILES
 .TP
 .I /usr/bin/aaru
-Wrapper script that delegates to
-.IR /usr/lib64/aaru/aaru .
+Wrapper script around
+.IR /usr/lib64/aaru/aaru ;
+it starts
+.B aaru gui
+through
+.BR setpriv (1)
+with
+.BR \-\-no\-new\-privs .
 .TP
 .I /usr/lib64/aaru/
 Real binary, dependent .NET assemblies, native libraries (SkiaSharp,

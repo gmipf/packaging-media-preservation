@@ -73,6 +73,7 @@ override_dh_gencontrol:
 #      older series carry only `convert`. Pick whichever exists rather than
 #      assuming a version.
 execute_after_dh_install:
+	install -D -m0755 debian/aaru.sh debian/aaru/usr/bin/aaru
 	install -D -m0644 debian/70-aaru-floppy.rules \
 	    debian/aaru/usr/lib/udev/rules.d/70-aaru-floppy.rules
 	if command -v magick >/dev/null 2>&1; then IM=magick; else IM=convert; fi; \

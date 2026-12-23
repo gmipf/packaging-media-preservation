@@ -54,7 +54,7 @@ Description: data preservation suite for optical, magnetic and solid-state media
  byte-perfect images, decodes filesystems, validates checksums and produces
  metadata in the CICM format used by preservation projects.
  .
- The single aaru binary handles both modes: the command-line entry point
+ The aaru command handles both modes: the command-line entry point
  (default) and the Avalonia desktop UI (`aaru gui`). This is the rolling v6
  alpha; it installs alongside the stable aaru5 package without conflict
  (separate binary name, library directory and manpage). Note that the
@@ -62,7 +62,9 @@ Description: data preservation suite for optical, magnetic and solid-state media
  .
  The upstream self-contained .NET binary is repackaged unchanged. On install
  it is given the cap_sys_rawio file capability so vendor SCSI passthrough
- commands work without sudo; a shipped udev rule tags floppy drives with
+ commands work without sudo. `aaru gui` is started with no_new_privs and so
+ runs without it, because a process with a file capability cannot use the
+ desktop's file dialogs. A shipped udev rule tags floppy drives with
  uaccess, so the user logged in at the local desktop seat can dump them
  without root and without joining any group. Headless, SSH and cron sessions
  have no seat and therefore no ACL; dump as root there.
