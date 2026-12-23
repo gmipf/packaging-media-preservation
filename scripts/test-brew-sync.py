@@ -3,14 +3,26 @@
 
 The functions under test are the script's own, unmodified, on the real formulae
 and specs of this repository, edited in memory; downloads are replaced by a fake
-fetch. Exit 1 if any case disagrees. BREWSYNC=<path> runs the cases against
-another copy of the script.
+fetch, and the download function itself (sha256_of) runs against stand-in
+answers and one server on the loopback that cuts its body short. Exit 1 if any
+case disagrees. BREWSYNC=<path> runs the cases against another copy of the
+script.
 """
+import contextlib
+import hashlib
+import http.client
 import importlib.util
+import io
+import json
 import os
 import pathlib
 import re
+import socket
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -314,6 +326,176 @@ check("cask rewrite: mpf-gui downloads both Avalonia zips from the mirror releas
 check("cask: mpf-gui names the mirror release the formula mpf names",
       {u.split("/download/")[1].split("/")[0] for u in calls},
       {u.split("/download/")[1].split("/")[0] for u in b.expected(M, m_next)[0] if "/gmipf/" in u})
+
+# --- sha256_of: the downloads ------------------------------------------------------
+FULL = b"a release zip " * 100
+FULL_SHA = hashlib.sha256(FULL).hexdigest()
+ASSET = "https://github.com/o/r/releases/download/v1.2/tool-1.2-macos.zip"
+ARCHIVE = "https://github.com/o/r/archive/refs/tags/v1.2.tar.gz"
+
+
+class Answer:
+    def __init__(self, body, length=None, broken=None):
+        self.headers = {} if length is None else {"Content-Length": str(length)}
+        self.body, self.broken = io.BytesIO(body), broken
+
+    def read(self, amt=None):
+        if self.broken:
+            raise self.broken
+        return self.body.read(amt)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def whole():
+    return Answer(FULL, len(FULL))
+
+
+def short():
+    return Answer(FULL[:10], len(FULL))
+
+
+def chunked_short():
+    return Answer(b"", broken=http.client.IncompleteRead(b"abc"))
+
+
+def status(code):
+    return urllib.error.HTTPError("u", code, "x", {}, None)
+
+
+def listed(*digests):
+    """The release as GitHub's API answers: the asset with each digest in turn."""
+    return [lambda d=d: Answer(json.dumps({"assets": [{"name": "tool-1.2-macos.zip", "digest": d}]}).encode())
+            for d in digests]
+
+
+def fetched(downloads, url=ASSET, api=None):
+    """-> (outcome of sha256_of(url), number of downloads, number of API reads, seconds slept).
+    Each download takes the next of `downloads` (the last one again and again), each API read
+    the next of `api`."""
+    downloads, api = list(downloads), list(api if api is not None else listed(None))
+    seen, waits = {"dl": 0, "api": 0}, []
+
+    def opener(req, timeout=None):
+        u = getattr(req, "full_url", req)
+        kind = "api" if u.startswith("https://api.github.com/") else "dl"
+        seq = api if kind == "api" else downloads
+        seen[kind] += 1
+        a = seq.pop(0) if len(seq) > 1 else seq[0]
+        if isinstance(a, BaseException):
+            raise a
+        return a()
+
+    real_open, real_sleep = urllib.request.urlopen, time.sleep
+    urllib.request.urlopen, time.sleep = opener, waits.append
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = outcome(b.sha256_of, url)
+    finally:
+        urllib.request.urlopen, time.sleep = real_open, real_sleep
+    return got, seen["dl"], seen["api"], sum(waits)
+
+
+check("download: whole body", fetched([whole])[:2], (FULL_SHA, 1))
+check("download: cut short, then whole", fetched([short, whole])[:2], (FULL_SHA, 2))
+got = fetched([short])
+check("download: cut short every time -> an error, not the sum of what came",
+      (got[0] == hashlib.sha256(FULL[:10]).hexdigest(), got[0], got[1]), (False, "Truncated", 4))
+check("download: ... after waiting 5, 10 and 15 s", got[3], 30)
+check("download: a TLS timeout, then whole", fetched([TimeoutError("handshake"), whole])[:2], (FULL_SHA, 2))
+check("download: no connection, then whole", fetched([urllib.error.URLError("reset"), whole])[:2], (FULL_SHA, 2))
+check("download: a chunked body cut short, then whole", fetched([chunked_short, whole])[:2], (FULL_SHA, 2))
+check("download: 503, then whole", fetched([status(503), whole])[:2], (FULL_SHA, 2))
+check("download: 429, then whole", fetched([status(429), whole])[:2], (FULL_SHA, 2))
+check("download: 404 is not tried again", fetched([status(404)])[:2], ("HTTPError", 1))
+check("digest: GitHub lists the same", fetched([whole], api=listed("sha256:" + FULL_SHA))[::2], (FULL_SHA, 1))
+check("digest: GitHub lists another -> refused",
+      fetched([whole], api=listed("sha256:" + "0" * 64))[0], "ValueError")
+check("digest: none listed (an old release)", fetched([whole], api=listed(None))[0], FULL_SHA)
+check("digest: asset not listed (yet)",
+      fetched([whole], api=[lambda: Answer(b'{"assets": []}')])[0], FULL_SHA)
+check("digest: API 502, then the answer",
+      fetched([whole], api=[status(502)] + listed("sha256:" + "0" * 64))[0::2], ("ValueError", 2))
+check("digest: API never answers -> an error, not unchecked",
+      fetched([whole], api=[status(502)])[0::2], ("HTTPError", 4))
+check("digest: a source archive is no release asset, GitHub is not asked",
+      fetched([whole], url=ARCHIVE)[0::2], (FULL_SHA, 0))
+
+
+def asked_with(token):
+    """The Authorization header of the API read, with GH_TOKEN = token."""
+    seen = []
+
+    def opener(req, timeout=None):
+        if isinstance(req, str):
+            return whole()
+        seen.append((req.full_url, req.get_header("Authorization")))
+        return listed(None)[0]()
+
+    real, old = urllib.request.urlopen, {k: os.environ.pop(k, None) for k in ("GH_TOKEN", "GITHUB_TOKEN")}
+    urllib.request.urlopen = opener
+    if token:
+        os.environ["GH_TOKEN"] = token
+    try:
+        b.sha256_of(ASSET)
+    finally:
+        urllib.request.urlopen = real
+        os.environ.pop("GH_TOKEN", None)
+        os.environ.update({k: v for k, v in old.items() if v is not None})
+    return seen
+
+
+check("digest: the release by tag, with the token", asked_with("t0k"),
+      [("https://api.github.com/repos/o/r/releases/tags/v1.2", "Bearer t0k")])
+
+
+def cut_server():
+    """A server that announces 1000 bytes, sends 10 and closes -- on every connection."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(8)
+
+    def serve():
+        while True:
+            try:
+                c, _ = s.accept()
+            except OSError:
+                return
+            c.recv(4096)
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n" + b"x" * 10)
+            c.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return s
+
+
+os.environ["no_proxy"] = "127.0.0.1"
+srv = cut_server()
+real_sleep, time.sleep = time.sleep, lambda _: None
+try:
+    with contextlib.redirect_stderr(io.StringIO()):
+        got = outcome(b.sha256_of, f"http://127.0.0.1:{srv.getsockname()[1]}/redumper.zip")
+finally:
+    time.sleep = real_sleep
+    srv.close()
+check("download: a real connection closed early -> an error", got, "Truncated")
+
+# The API read needs a token, or it shares 60 requests an hour with the runner's address.
+import yaml  # noqa: E402
+
+lacking = []
+for wf in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+    doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+    for name, job in (doc.get("jobs") or {}).items():
+        for step in (job or {}).get("steps") or []:
+            env = {**(doc.get("env") or {}), **((job or {}).get("env") or {}), **(step.get("env") or {})}
+            if "brew-sync.py --write" in str(step.get("run", "")) and "GH_TOKEN" not in env:
+                lacking.append(f"{wf.name}: {step.get('name')}")
+check("every step that runs brew-sync --write has GH_TOKEN", lacking, [])
 
 print(f"\n{failures} of the cases above disagree" if failures else "\nall cases agree")
 sys.exit(1 if failures else 0)

@@ -151,6 +151,8 @@ jobs:
         id: build
         if: steps.check.outputs.tag || steps.record.outputs.differ
         env:
+          # brew-sync.py reads the digest of each download from GitHub.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
@@ -269,6 +271,9 @@ jobs:
       - name: Name the new tarball in the Debian lane and the formula
         id: name
         if: env.TAG || env.ADOPT
+        env:
+          # brew-sync.py reads the digest of each download from GitHub.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null

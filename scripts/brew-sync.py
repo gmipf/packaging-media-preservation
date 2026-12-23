@@ -50,12 +50,21 @@ repository (tag mpf-osx-<snapshot>, scripts/mpf-pins.py mirror) before it
 commits, and the formula names that copy.
 
 A cask (Casks/) is checked the same way; its layout is described at CASKS.
+
+A download is tried up to four times while the failure may pass by itself (a
+timeout, a cut connection, a 5xx or 429). Its length must be the one the server
+announced, and a release asset must also have the sha256 GitHub lists for it
+(the API, with GH_TOKEN): a sum of half a file would be written into the
+formula and never be looked at again, since the url did not change.
 """
 import hashlib
+import http.client
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 GH = "https://github.com"
@@ -357,12 +366,65 @@ def drift(cfg, formula_text, spec_text):
     return out
 
 
-def sha256_of(url):
-    h = hashlib.sha256()
+ATTEMPTS = 4
+ASSET_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/]+)")
+
+
+class Truncated(http.client.HTTPException):
+    pass
+
+
+def retrying(what, fn):
+    """fn(), again after 5, 10 and 15 s while the failure may pass by itself: no
+    answer, a timeout, a cut body, a 5xx or 429 (as completions/gen.py fetch)."""
+    for attempt in range(ATTEMPTS):
+        time.sleep(5 * attempt)
+        try:
+            return fn()
+        except (OSError, http.client.HTTPException) as e:  # HTTPError and URLError are OSErrors
+            code = getattr(e, "code", None)
+            if attempt == ATTEMPTS - 1 or (code is not None and code < 500 and code != 429):
+                raise
+            print(f"{what}: {e} -- trying again", file=sys.stderr)
+
+
+def body_sha(url):
+    h, got = hashlib.sha256(), 0
     with urllib.request.urlopen(url, timeout=120) as r:
+        length = r.headers.get("Content-Length")
         for chunk in iter(lambda: r.read(1 << 16), b""):
             h.update(chunk)
+            got += len(chunk)
+    # read(n) just ends when the connection closes early; a chunked body (a
+    # source archive) raises IncompleteRead by itself.
+    if length is not None and got != int(length):
+        raise Truncated(f"{got} of the {length} bytes announced")
     return h.hexdigest()
+
+
+def listed_sha(url):
+    """The sha256 GitHub lists for a release asset; None for another url, or none listed."""
+    m = ASSET_URL.fullmatch(url)
+    if not m:
+        return None
+    repo, tag, name = m.groups()
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "packaging-media-preservation-brew-sync"})
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        assets = json.load(r).get("assets", [])
+    digest = next((a.get("digest") or "" for a in assets if a.get("name") == name), "")
+    return digest[len("sha256:"):] if digest.startswith("sha256:") else None
+
+
+def sha256_of(url):
+    got = retrying(url, lambda: body_sha(url))
+    listed = retrying(f"GitHub's digest for {url}", lambda: listed_sha(url))
+    if listed and listed != got:
+        raise ValueError(f"{url}: downloaded sha256 {got}, GitHub lists {listed}")
+    return got
 
 
 def rewrite(cfg, formula_text, spec_text, fetch=sha256_of):

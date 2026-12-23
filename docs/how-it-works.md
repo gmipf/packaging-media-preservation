@@ -361,7 +361,9 @@ See `.packit.yaml` for the per-tool trigger configuration.
 The redumper, DiscImageCreator, MPF, Aaru, ProtectionScan, CiderPress II, ps3dec,
 Greaseweazle and consumer-pin watchers rewrite the Homebrew formulae, and the MPF, Redumper-GUI and Disc Xplorer watchers the casks, in the same
 commit as the other lanes (`scripts/brew-sync.py`, which takes every version
-from the Fedora spec and downloads each new source for its checksum), then run
+from the Fedora spec and downloads each new source for its checksum: a download
+is tried again after a timeout or a 5xx, it must be as long as the server
+announced, and a release asset must have the sha256 GitHub lists), then run
 `homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
 every formula is installed from source, tested with `brew test` and audited;
 every cask is installed, audited, started and checked, and removed again

@@ -117,6 +117,8 @@ jobs:
       - name: Advance every lane
         if: steps.check.outputs.tag
         env:
+          # brew-sync.py reads the digest of each download from GitHub.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |

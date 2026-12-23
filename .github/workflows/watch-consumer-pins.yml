@@ -76,6 +76,9 @@ jobs:
 
       - name: Track the pins MPF bundles
         id: sync
+        env:
+          # brew-sync.py reads the digest of each download from GitHub.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 

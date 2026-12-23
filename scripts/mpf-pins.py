@@ -296,6 +296,27 @@ def member_sha(zip_path, member):
 
 # ------------------------------------------------------------------- GitHub
 
+ATTEMPTS = 4
+
+
+class Truncated(http.client.HTTPException):
+    pass
+
+
+def retrying(what, fn):
+    """fn(), again after 5, 10 and 15 s while the failure may pass by itself: no
+    answer, a timeout, a cut body, a 5xx or 429 (as completions/gen.py fetch).
+    Run 50433299609 (2026-12-19) ended on one TLS handshake that timed out."""
+    for attempt in range(ATTEMPTS):
+        time.sleep(5 * attempt)
+        try:
+            return fn()
+        except (OSError, http.client.HTTPException) as e:  # HTTPError and URLError are OSErrors
+            code = getattr(e, "code", None)
+            if attempt == ATTEMPTS - 1 or (code is not None and code < 500 and code != 429):
+                raise
+            print(f"{what}: {e} -- trying again", file=sys.stderr)
+
 class GitHub:
     """The four reads `take` and `current` need; tests pass their own."""
 
@@ -306,8 +327,11 @@ class GitHub:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if token:
             req.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
+
+        def once():
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        return retrying(path, once)
 
     def tag_sha(self):
         return self._get(f"repos/{REPO}/git/refs/tags/rolling")["object"]["sha"]
@@ -320,13 +344,21 @@ class GitHub:
                          f"?head_sha={sha}&event=push&per_page=50")["workflow_runs"]
 
     def download(self, url, dest):
-        h = hashlib.sha256()
         req = urllib.request.Request(url, headers={"User-Agent": "packaging-media-preservation-mpf-pins"})
-        with urllib.request.urlopen(req, timeout=300) as r, open(dest, "wb") as f:
-            while chunk := r.read(1 << 20):
-                h.update(chunk)
-                f.write(chunk)
-        return h.hexdigest()
+
+        def once():
+            h, got = hashlib.sha256(), 0
+            with urllib.request.urlopen(req, timeout=300) as r, open(dest, "wb") as f:
+                length = r.headers.get("Content-Length")
+                while chunk := r.read(1 << 20):
+                    h.update(chunk)
+                    f.write(chunk)
+                    got += len(chunk)
+            # read(n) just ends when the connection closes early.
+            if length is not None and got != int(length):
+                raise Truncated(f"{got} of the {length} bytes announced")
+            return h.hexdigest()
+        return retrying(url, once)
 
 
 class Mirror:
@@ -346,9 +378,13 @@ class Mirror:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if token:
             req.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=600) as r:
-            body = r.read()
-        return json.loads(body) if body else None
+
+        def once():
+            with urllib.request.urlopen(req, timeout=600) as r:
+                body = r.read()
+            return json.loads(body) if body else None
+        # A POST or DELETE that may have arrived is not sent again.
+        return retrying(url, once) if method == "GET" else once()
 
     def releases(self):
         out, page = [], 1
@@ -579,7 +615,7 @@ def fetchable(gh, root):
     try:
         tag = gh.tag_sha()
         assets = gh.release().get("assets", [])
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as e:
         error(f"MPF's rolling release could not be read ({e}): whether a refresh would fetch the "
               f"pinned zips cannot be told.")
         return REFUSED

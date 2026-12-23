@@ -10,6 +10,7 @@ of the script.
 import contextlib
 import copy
 import hashlib
+import http.client
 import importlib.util
 import io
 import os
@@ -17,6 +18,9 @@ import pathlib
 import shutil
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 import zipfile
 from datetime import datetime, timezone
 
@@ -361,6 +365,14 @@ check("fetchable: recipes name other zips (net12.0) -> changed",
       run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, "%global mpfnet         net11.0",
                                                  "%global mpfnet         net12.0")), p.CHANGED)
 check("fetchable: GitHub unreadable -> cannot tell", run_fetchable(DownGitHub()), p.REFUSED)
+
+
+class CutGitHub(FakeGitHub):
+    def release(self):
+        raise http.client.IncompleteRead(b"")
+
+
+check("fetchable: an answer cut short -> cannot tell", run_fetchable(CutGitHub()), p.REFUSED)
 check("fetchable: no marker -> cannot tell", run_fetchable(pinned_github(), marker=None), p.REFUSED)
 check("fetchable: marker not a commit -> cannot tell", run_fetchable(pinned_github(), marker="f9a59f79"), p.REFUSED)
 check("fetchable: openSUSE spec names no mpfcfg -> cannot tell",
@@ -400,6 +412,80 @@ with contextlib.redirect_stdout(io.StringIO()):
     rc = p.building(NoRuns(), SHA, now=NOW)
 check("building: GitHub unreadable -> cannot tell, red", rc, p.REFUSED)
 
+
+# --- the real GitHub and Mirror classes: a failure that may pass is tried again --------
+class Answer:
+    def __init__(self, body, length=None, broken=None):
+        self.headers = {} if length is None else {"Content-Length": str(length)}
+        self.body, self.broken = io.BytesIO(body), broken
+
+    def read(self, amt=None):
+        if self.broken:
+            raise self.broken
+        return self.body.read(amt)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+PAYLOAD = b'{"object": {"sha": "abc"}}'
+whole = lambda: Answer(PAYLOAD, len(PAYLOAD))  # noqa: E731
+short = lambda: Answer(PAYLOAD[:7], len(PAYLOAD))  # noqa: E731
+chunked_short = lambda: Answer(b"", broken=http.client.IncompleteRead(b"ab"))  # noqa: E731
+timeout = TimeoutError("_ssl.c:989: The handshake operation timed out")
+gone = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+bad_gateway = urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None)
+
+
+def net(answers, fn):
+    """-> (what fn() returned or the error's name, number of requests); request n gets answers[n]
+    (the last one again and again)."""
+    answers, seen = list(answers), []
+
+    def opener(req, timeout=None):
+        seen.append(1)
+        a = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(a, BaseException):
+            raise a
+        return a()
+
+    real_open, real_sleep = urllib.request.urlopen, time.sleep
+    urllib.request.urlopen, time.sleep = opener, lambda _: None
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            got = fn()
+    except Exception as e:  # noqa: BLE001 -- the name is what the case asks
+        got = type(e).__name__
+    finally:
+        urllib.request.urlopen, time.sleep = real_open, real_sleep
+    return got, len(seen)
+
+
+api = p.GitHub()
+check("api: a TLS timeout, then the answer", net([timeout, whole], api.tag_sha), ("abc", 2))
+check("api: 502, then the answer", net([bad_gateway, whole], api.tag_sha), ("abc", 2))
+check("api: a chunked body cut short, then whole", net([chunked_short, whole], api.tag_sha), ("abc", 2))
+check("api: 404 is not tried again", net([gone], api.tag_sha), ("HTTPError", 1))
+check("api: a timeout every time -> raised after four", net([timeout], api.tag_sha), ("TimeoutError", 4))
+
+
+def fetch_zip(answers):
+    with tempfile.TemporaryDirectory() as td:
+        dest = pathlib.Path(td) / "a.zip"
+        got, n = net(answers, lambda: api.download("https://example.invalid/a.zip", dest))
+        return got, n, dest.read_bytes() if dest.is_file() else None
+
+
+check("zip: a TLS timeout, then whole", fetch_zip([timeout, whole]), (sha(PAYLOAD), 2, PAYLOAD))
+check("zip: cut short, then whole: the file holds one copy", fetch_zip([short, whole]), (sha(PAYLOAD), 2, PAYLOAD))
+check("zip: cut short every time -> an error", fetch_zip([short])[:2], ("Truncated", 4))
+check("mirror: reading the releases is tried again",
+      net([timeout, lambda: Answer(b"[]", 2)], p.Mirror().releases), ([], 2))
+check("mirror: a POST is not repeated", net([timeout], lambda: p.Mirror()._call("POST", "https://example.invalid/u", {})),
+      ("TimeoutError", 1))
 
 # --- mirror: this repository's copy of the macOS zips ---------------------------------
 class FakeMirror:
