@@ -143,6 +143,14 @@ class Sandbox:
         self.outputs = dict(line.split("=", 1) for line in (self.t / "output").read_text().splitlines())
         return r.returncode
 
+    def move_main(self):
+        other = self.t / "other"
+        git("clone", "-q", str(self.origin), str(other), cwd=self.t)
+        self.write(other / "OTHER.md", "someone else's commit\n")
+        git("add", "OTHER.md", cwd=other)
+        git("commit", "-qm", "another commit", cwd=other)
+        git("push", "-q", "origin", "main", cwd=other)
+
     def calls(self):
         log = self.stub / "calls.log"
         return log.read_text() if log.is_file() else ""
@@ -174,6 +182,7 @@ BUMP_PIN = r'''#!/bin/bash
 # the other lanes -- also before it fails.
 set -e
 pin=$1 new=$2
+[ "${STUB_NOOP_BUMP:-}" != 1 ] || exit 0
 # the real bump-pin.sh, for the pins the case names: it refuses a lower version
 if [[ " ${STUB_REAL_BUMP:-} " == *" $pin "* ]]; then exec bash scripts/bump-pin-real.sh "$@"; fi
 sed -i -E "s/^(%global [a-z]+ +).*/\1$new/" "fedora/$pin/$pin.spec"
@@ -183,8 +192,9 @@ if [[ " ${STUB_FAIL_BUMP:-} " == *" $pin "* ]]; then echo "stand-in: bump-pin $p
 '''
 BREW = '''#!/usr/bin/env python3
 import os, sys
-with open("Formula/redumper-mpf.rb", "a") as f:
-    f.write("moved\\n")
+if os.environ.get("STUB_NOOP_BUMP") != "1":
+    with open("Formula/redumper-mpf.rb", "a") as f:
+        f.write("moved\\n")
 sys.exit(int(os.environ.get("STUB_BREW_RC", "0")))
 '''
 ARCHIVED = '''#!/bin/sh
@@ -229,12 +239,15 @@ def pins_tree():
     return files
 
 
-def pins(shipped, master=None, env=None):
-    """Run the consumer-pins step; publish-nix.sh at the shipped commit is `shipped`."""
+def pins(shipped, master=None, env=None, files=None, main_moves=False):
+    """Run the consumer-pins step; publish-nix.sh at the shipped commit is `shipped`.
+    main_moves: another commit reaches main after the checkout, so the push is rejected once."""
     with tempfile.TemporaryDirectory() as tmp:
-        s = Sandbox(tmp, pins_tree(), {"nix-shipped": shipped, "nix-master": master or shipped},
+        s = Sandbox(tmp, {**pins_tree(), **(files or {})}, {"nix-shipped": shipped, "nix-master": master or shipped},
                     [(f"SabreTools/MPF/{SHIPPED}/publish-nix.sh", "nix-shipped"),
                      ("SabreTools/MPF/master/publish-nix.sh", "nix-master")])
+        if main_moves:
+            s.move_main()
         rc = s.run(step_of(PINS_WF), **(env or {}))
         return {"rc": rc, "log": s.log, "changed": s.outputs.get("changed"), "main": s.subjects(),
                 "triggers": s.triggers(), "dirty": s.dirty(), "calls": s.calls(),
@@ -308,6 +321,22 @@ def consumer_pins_one_at_a_time():
               moved=("783", "5.4.2", "0.6.3"), triggers=("build-dreamdump",), says="back from 783 to 782")
     one_fails("dreamdump goes back", nix(rd="784", dd="0.6.1"), env={"STUB_REAL_BUMP": "dreamdump"},
               says="back from 0.6.2 to 0.6.1")
+    r = pins(nix(rd="784", dd="0.6.3"),
+             files={"fedora/redumper-mpf/redumper-mpf.spec": "%global otherbuild    783\n"})
+    check("pins: a spec without its macro: red, the other pin still shipped", (r["rc"], r["dd"], r["rd"]),
+          (1, "0.6.3", "783"))
+    has("pins: a spec without its macro: says which", r["log"], "has no '%global rdbuild' line")
+
+    r = pins(nix(rd="784", aa="5.5.0"), env={"STUB_NOOP_BUMP": "1"})
+    check("pins: a bump that changes nothing does not hide the failed pin", (r["rc"], r["main"]), (1, "seed"))
+
+    # The rebase after a rejected push refuses a tree a failed pin left dirty.
+    for label, env, moved in (("bump", {"STUB_FAIL_BUMP": "redumper-mpf"}, ("783", "0.6.3")),
+                              ("formula", {"STUB_BREW_RC": "1"}, ("783", "0.6.3")),
+                              ("guard", {"STUB_PRECHECK_RC": "1"}, ("784", "0.6.2"))):
+        r = pins(nix(rd="784", dd="0.6.3"), env=env, main_moves=True)
+        check(f"pins: main moved and the {label} failed: the other pin still reaches main",
+              (r["rc"], (r["rd"], r["dd"])), (1, moved))
 
     r = pins(nix(aa="5.5.0"))
     check("pins: only the guarded pin moved: red, nothing pushed, no jobs after it",
@@ -320,6 +349,28 @@ def consumer_pins_one_at_a_time():
               True)
     note = next(x for x in jobs["watch"]["steps"] if "COPR trigger" in x.get("name", ""))
     check("pins: the trigger note survives a red step", str(note["if"]).startswith("always()"), True)
+
+
+def status_reads_the_same_way():
+    """scripts/status.sh's MPF block, against the answers the watcher gets."""
+    text = copy_of("scripts/status.sh")
+    block = text[text.index('hr "MPF-Bundle'):]
+    block = block[:block.index("\nfi\n") + 4]
+    rpmspec = '#!/bin/sh\ncase "$*" in *redumper-mpf*) echo 783 ;; *aaru5*) echo 5.4.2 ;; *dreamdump*) echo 0.6.2 ;; esac\n'
+
+    def status(shipped, master):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = Sandbox(tmp, pins_tree(), {"nix-shipped": shipped, "nix-master": master},
+                        [(f"SabreTools/MPF/{SHIPPED}/publish-nix.sh", "nix-shipped"),
+                         ("SabreTools/MPF/master/publish-nix.sh", "nix-master")])
+            s.write(s.t / "bin" / "rpmspec", rpmspec, 0o755)
+            s.run(f'REPO="{s.work}"\nhr() {{ :; }}\n' + block)
+            return s.log
+
+    log = status(nix(), nix(rd="784"))
+    has("status: compares with the MPF we ship", log, "redumper-mpf Version 783 == MPF-Bundle b783")
+    log = status(nix(rd="783a"), nix())
+    has("status: a version it cannot read is a finding with the reason", log, "names redumper b783a, a tag")
 
 
 # ------------------------------------------------------------------ MPF rolling
@@ -386,6 +437,7 @@ def mpf_upload_window():
         has(f"mpf {label}: ... saying so", r["log"], says)
         r = mpf(sha, part, env={"STUB_BUILDING": "1"})
         check(f"mpf {label}: set incomplete, MPF's runs unreadable -> red", r["rc"], 1)
+        check(f"mpf {label}: ... without claiming the set is gone", says in r["log"], False)
     r = mpf(NEW, part, again=ZIPS)
     check("mpf new commit: the run ended after the first read -> the list is read again, taken",
           (r["rc"], called(r, "take")), (0, True))
@@ -469,6 +521,7 @@ def dic_timestamp_and_sha():
 
 consumer_pins_reading()
 consumer_pins_one_at_a_time()
+status_reads_the_same_way()
 mpf_upload_window()
 mpf_hold_and_messages()
 dic_timestamp_and_sha()

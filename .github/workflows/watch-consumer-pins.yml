@@ -221,12 +221,8 @@ jobs:
             BUMPED="${BUMPED}${name} "
           done
 
-          if [ -z "$BUMPED" ]; then
-            echo "no pin moved -- nothing to push"
-            finish
-          fi
           if git diff --cached --quiet; then
-            echo "bump produced no change -- nothing to push"
+            echo "no pin moved -- nothing to push"
             finish
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
