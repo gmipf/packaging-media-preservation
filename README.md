@@ -115,7 +115,7 @@ sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionsc
 sudo apt install ciderpress2      # amd64 only
 ```
 
-On Ubuntu 26.04 and 26.10 and on Debian 13, `redumper-gui` is available too. `ps3dec` and
+On Ubuntu 24.04, 26.04 and 26.10 and on Debian 13, `redumper-gui` is available too. `ps3dec` and
 `disc-xplorer` are available on every Ubuntu release above and on Debian 13;
 Debian 12's Rust is too old to build them.
 

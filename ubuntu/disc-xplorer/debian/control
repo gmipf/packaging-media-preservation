@@ -24,8 +24,8 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # on Debian. Ubuntu has no libjpeg62-turbo-dev and takes libjpeg-dev, which OBS
 # already resolved there without a choice.
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.91) | cargo-1.91,
-               rustc (>= 1.91) | rustc-1.91,
+               cargo (>= 1.91) | cargo-1.91 | cargo-1.97,
+               rustc (>= 1.91) | rustc-1.91 | rustc-1.97,
                gcc,
                g++,
                cmake,

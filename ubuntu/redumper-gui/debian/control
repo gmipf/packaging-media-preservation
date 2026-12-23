@@ -9,10 +9,9 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # direct dependency, pinned in upstream's Cargo.toml -- requires rustc 1.92, and
 # no resolver goes below a direct dependency's own MSRV. Ubuntu's default rustc
 # is 1.75 on jammy and noble. jammy's newest VERSIONED toolchain is rustc-1.91,
-# so jammy cannot build this tool. noble carries a versioned rustc-1.97
-# (measured 2026-12-15), but using it takes a versioned alternative below and a
-# PATH prefix in debian/rules, which this recipe does not have yet. Debian 12
-# has 1.63. resolute (1.93) and Debian 13 (1.99 from trixie-backports) build it.
+# so jammy cannot build this tool. noble carries a versioned rustc-1.97, which
+# the alternative below names and debian/rules puts on PATH. Debian 12 has 1.63.
+# resolute (1.93) and Debian 13 (1.99 from trixie-backports) build it.
 #
 # The numbers below are the DERIVED floor, written by scripts/msrv-sync.sh: the
 # lowest rustc among the targets this package ships to (scripts/rust-targets.tsv),
@@ -20,8 +19,8 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # redumper-rgui is here only so debian/rules can check that the link to the
 # dumper resolves (the same reason the openSUSE spec has it in BuildRequires).
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.93),
-               rustc (>= 1.93),
+               cargo (>= 1.93) | cargo-1.97,
+               rustc (>= 1.93) | rustc-1.97,
                gcc,
                imagemagick,
                redumper-rgui

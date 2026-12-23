@@ -13,8 +13,8 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # one first on PATH. Debian 12 (1.63) has nothing that reaches the floor.
 # openssl: the selftest in debian/rules encrypts its test image with it.
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.91) | cargo-1.91,
-               rustc (>= 1.91) | rustc-1.91,
+               cargo (>= 1.91) | cargo-1.91 | cargo-1.97,
+               rustc (>= 1.91) | rustc-1.91 | rustc-1.97,
                gcc,
                openssl
 Standards-Version: 4.6.2

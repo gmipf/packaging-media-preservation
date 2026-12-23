@@ -516,10 +516,10 @@ projects, and one repository cannot serve both.
 
 **Redumper-GUI** needs rustc ≥ 1.92 (eframe/egui). Debian 13 clears the floor
 through `trixie-backports` (rustc 1.99.1, which OBS builds against — the package's
-`Build-Depends: rustc (>= 1.93)` pulls it), Ubuntu 26.04 ships 1.93 and Ubuntu 26.10 1.97. Left out:
-Ubuntu 22.04 (default 1.75, versioned up to `rustc-1.91`), Ubuntu 24.04 (default
-1.75; its versioned `rustc-1.97` is not wired up yet) and Debian 12 (1.63, and its
-backports carry no rustc). The declared floor is derived per package from
+`Build-Depends: rustc (>= 1.93)` pulls it), Ubuntu 26.04 ships 1.93 and Ubuntu 26.10 1.97.
+Ubuntu 24.04 (default 1.75) builds it with the versioned `rustc-1.97`/`cargo-1.97`,
+which `debian/control` names as alternatives. Left out: Ubuntu 22.04 (versioned up to
+`rustc-1.91`) and Debian 12 (1.63, and its backports carry no rustc). The declared floor is derived per package from
 `scripts/rust-targets.tsv`, so it can sit above upstream's minimum.
 
 **ps3dec** needs rustc ≥ 1.88 (upstream's `rust-version`); its declared floor

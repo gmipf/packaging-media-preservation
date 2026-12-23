@@ -8,13 +8,20 @@
 # crates-io at them, because no OBS build root has network — exactly like the
 # COPR chroot. The build must therefore never try to resolve anything.
 
-# No versioned-toolchain PATH guard here, because debian/control names no
-# versioned toolchain: every series this package ships to offers rustc under its
-# plain name at or above the floor (Debian 13 from trixie-backports). noble's
-# rustc-1.97 would clear it too, but shipping there takes cargo-1.97 in
-# debian/control AND /usr/lib/rust-1.97/bin on PATH here, and
-# scripts/msrv-sync.sh --check refuses the first without the second (the GUARD
-# fixture in scripts/test-msrv.py is one that passes).
+# Ubuntu 24.04 reaches the floor only through debian/control's versioned
+# alternatives, rustc-1.97/cargo-1.97, which install to /usr/lib/rust-1.97/bin
+# and put nothing on PATH under the plain names. The one installed goes first on
+# PATH, so `cargo` below is that one. With none installed (every other series)
+# PATH stays as it is; two would leave the choice to glob order, so they stop the
+# build. scripts/msrv-sync.sh --check evaluates this block and refuses the
+# alternatives without it.
+RUST_VERSIONED := $(wildcard /usr/lib/rust-1.*/bin)
+ifneq ($(word 2,$(RUST_VERSIONED)),)
+$(error more than one versioned Rust toolchain in the build root: $(RUST_VERSIONED))
+endif
+ifneq ($(RUST_VERSIONED),)
+export PATH := $(RUST_VERSIONED):$(PATH)
+endif
 
 # Keep cargo's caches inside the build tree: the build user's HOME is not
 # writable under sbuild, and nothing here should outlive the build anyway.
@@ -45,7 +52,9 @@ IM := $(shell command -v magick >/dev/null 2>&1 && echo magick || echo convert)
 override_dh_clean:
 	dh_clean -X.orig
 
+# The log names the toolchain the PATH above selected.
 override_dh_auto_build:
+	cargo --version
 	cargo build --release --offline
 
 override_dh_auto_test:

@@ -24,7 +24,7 @@ Two things that look like permission errors and are not:
 
 - Aaru asks a GDPR consent question on its very first run. Until it is answered once, "aaru media dump" stops there. Run "aaru configure" in a terminal, then dump.
 
-Redumper-GUI needs rustc 1.92 or newer (eframe/egui): available on openSUSE, Fedora/EPEL, Ubuntu 26.04 and 26.10 and Debian 13 (via trixie-backports). Not on Ubuntu 22.04 or Debian 12, which have no rustc that new, and not yet on Ubuntu 24.04, whose versioned rustc-1.97 is not wired up.
+Redumper-GUI needs rustc 1.92 or newer (eframe/egui): available on openSUSE, Fedora/EPEL, Ubuntu 24.04 (built with its rustc-1.97), 26.04 and 26.10 and Debian 13 (via trixie-backports). Not on Ubuntu 22.04 or Debian 12, which have no rustc that new.
 
 Unofficial third-party packaging — a hobby project, not affiliated with any upstream tool author.
 
