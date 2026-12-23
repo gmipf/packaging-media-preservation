@@ -389,6 +389,9 @@ def dic(master, date="2026-12-16T13:47:06Z", status="ahead", helper=None, helper
         tree.answer("repos/saramibreak/DiscImageCreator/branches/master",
                     {"commit": {"sha": master, "commit": {"committer": {"date": date}}}})
         tree.answer(f"repos/saramibreak/DiscImageCreator/compare/{pinned}...{master}", {"status": status})
+        # the step asks the pinned commit for its date, not master again
+        tree.answer(f"repos/saramibreak/DiscImageCreator/commits/{master}",
+                    {"commit": {"committer": {"date": date}}})
         tips = dict(helpers)
         if helper:
             tips["EccEdc"] = helper

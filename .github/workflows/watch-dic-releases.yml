@@ -97,8 +97,9 @@ jobs:
             SUBJECT="chore: discimagecreator helpers${HELPER_NOTE} @ ${SNAP}"
           else
           UPSTREAM_SHA=${UPSTREAM_SHA_FULL:0:8}
-          # Compact UTC commit timestamp (YYYYMMDDHHMMSS) of that commit.
-          UPSTREAM_DATE=$(gh api repos/saramibreak/DiscImageCreator/branches/master --jq '.commit.commit.committer.date')
+          # Compact UTC commit timestamp (YYYYMMDDHHMMSS) of that commit: asked of
+          # the commit, not of master again, which may have moved on meanwhile.
+          UPSTREAM_DATE=$(gh api "repos/saramibreak/DiscImageCreator/commits/$UPSTREAM_SHA_FULL" --jq '.commit.committer.date')
           UPSTREAM_TS=$(printf '%s' "$UPSTREAM_DATE" | tr -d -- '-:TZ' | head -c 14)
 
           echo "Upstream master: sha=$UPSTREAM_SHA ts=$UPSTREAM_TS"

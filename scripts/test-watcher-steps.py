@@ -411,10 +411,67 @@ def mpf_hold_and_messages():
     has("mpf: ... with an ::error:: that says so", r["log"], "::error::Could not read")
 
 
+# ------------------------------------------------------------------ DiscImageCreator
+
+DIC_WF = "watch-dic-releases.yml"
+DIC = "discimagecreator"
+TIP, LATER = "c" * 40, "d" * 40
+HELPER = "e" * 40
+
+
+def dic_tree():
+    ok = "#!/bin/sh\n"
+    files = {
+        "scripts/upstream-archived.sh": ARCHIVED,
+        "scripts/upstream-version.py": copy_of("scripts/upstream-version.py"),
+        "scripts/dic-helpers.sh": '#!/bin/sh\nfor r in EccEdc unscrambler DVDAuth; do echo "$r ' + HELPER + '"; done\n',
+        "scripts/deb/bump-changelog.sh": ok,
+        "scripts/opensuse-bump.sh": ok,
+        "scripts/obs/gen-deb.sh": ok,
+        "scripts/push-retry.sh": PUSH_RETRY,
+        "scripts/completions/gen.py": "",
+        "scripts/brew-sync.py": "",
+        f"Formula/{DIC}.rb": "formula\n",
+        f"fedora/{DIC}/{DIC}.spec": f"%global dicsnap      20261201000000.aaaaaaaa\n%global diccommit    {'a' * 40}\nRelease:        3\n%changelog\n",
+        f"fedora/{DIC}/.upstream-tag": "a" * 40 + "\n",
+        f"fedora/{DIC}/x.bash-completion": "x\n",
+        f"opensuse/{DIC}/x.bash-completion": "x\n",
+        f"ubuntu/{DIC}/debian/completions/x": "x\n",
+        "README.md": "readme\n",
+    }
+    for rel in (f"opensuse/{DIC}/{DIC}.dsc", f"opensuse/{DIC}/debian.tar.gz", f"opensuse/{DIC}/_service",
+                f"opensuse/{DIC}/{DIC}.spec", f"opensuse/{DIC}/.upstream-tag", f"ubuntu/{DIC}/.upstream-tag",
+                f"ubuntu/{DIC}/debian/changelog", f"ubuntu/{DIC}/debian/rules"):
+        files[rel] = "x\n"
+    return files
+
+
+def dic_timestamp_and_sha():
+    def branch(sha, date):  # as GET branches/master answers
+        return {"commit": {"sha": sha, "commit": {"committer": {"date": date}}}}
+
+    answers = {
+        "gh/repos_saramibreak_DiscImageCreator_branches_master.json": branch(TIP, "2026-12-16T08:51:47Z"),
+        # master moved on between two reads
+        "gh/repos_saramibreak_DiscImageCreator_branches_master.2.json": branch(LATER, "2026-12-23T09:00:00Z"),
+        f"gh/repos_saramibreak_DiscImageCreator_commits_{TIP}.json":
+            {"sha": TIP, "commit": {"committer": {"date": "2026-12-16T08:51:47Z"}}},
+        f"gh/repos_saramibreak_DiscImageCreator_compare_{'a' * 40}...{TIP}.json": {"status": "ahead"},
+    }
+    for repo in ("EccEdc", "unscrambler", "DVDAuth"):
+        answers[f"gh/repos_saramibreak_{repo}_branches_master.json"] = {"commit": {"sha": HELPER}}
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Sandbox(tmp, dic_tree(), answers, [])
+        rc = s.run(step_of(DIC_WF))
+        check("dic: a newer commit between the two reads -> the pinned commit's own time",
+              (rc, s.subjects()), (0, f"chore: {DIC} master {TIP[:8]} @ 20261216085147"))
+
+
 consumer_pins_reading()
 consumer_pins_one_at_a_time()
 mpf_upload_window()
 mpf_hold_and_messages()
+dic_timestamp_and_sha()
 
 if failures:
     print(f"{failures} check(s) failed")
