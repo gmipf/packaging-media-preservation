@@ -324,9 +324,12 @@ The formula `greaseweazle` also installs requests and what it needs from PyPI,
 which no spec names: the Linux lanes take them from the distribution, which
 updates them. Homebrew installs exactly the files a formula names, so
 `scripts/brew-pypi.py` keeps them at PyPI's newest releases, run by
-`watch-greaseweazle.yml` every hour: the newest final release with a source
-archive that is not yanked, satisfies every requirement on it and was uploaded
-at least a day ago (as long as Homebrew's own pip waits). certifi comes from its
+`watch-greaseweazle.yml` every hour: the newest final release (a `.postN` one
+included) with a `.tar.gz` source archive that is not yanked, satisfies every
+requirement on it and was uploaded at least a day ago (as long as Homebrew's own
+pip waits). A newer release that only the lack of such an archive (wheels only),
+or a version form the script cannot compare, keeps back turns the run red, after
+the other resources have been written. certifi comes from its
 Homebrew formula, which carries Homebrew's CA store, so the formula moves to the
 Python Homebrew builds certifi for. A change counts the formula's `revision` up,
 so existing installs take it, and goes through `homebrew.yml` like a release. A

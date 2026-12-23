@@ -176,6 +176,8 @@ jobs:
       # together. A run brew-pypi.py stops (PyPI unreachable, a requirement it
       # will not judge) writes nothing and does not hold back the Linux lanes:
       # the release is committed without it, and the last step turns the run red.
+      # So does a newer release it cannot take (no .tar.gz sdist): it writes
+      # everything else first.
       - name: Keep the formula's PyPI resources at their newest releases
         id: pypi
         continue-on-error: true
@@ -191,7 +193,7 @@ jobs:
           set -euo pipefail
           # What brew-pypi.py moved, one line each, for the commit message.
           moved=$(sed -n 's|^Formula/greaseweazle\.rb: ||p' "$RUNNER_TEMP/pypi.log" 2>/dev/null \
-                  | grep -vx 'PyPI resources already the newest' || true)
+                  | grep -v '^PyPI resources already the newest' || true)
           if [ -n "$TAG" ]; then
             git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle Formula/greaseweazle.rb
             if git diff --cached --quiet; then
@@ -246,7 +248,7 @@ jobs:
       - name: Fail on a PyPI bump brew-pypi.py stopped
         if: steps.pypi.outcome == 'failure'
         run: |
-          echo "::error::brew-pypi.py stopped (see its step): the formula's PyPI resources did not move this hour"
+          echo "::error::brew-pypi.py failed (see its step): the formula's PyPI resources did not move this hour, or a newer release of one of them is out of its reach"
           exit 1
 
   # Tell OBS to re-pull the recipe from main and rebuild what changed.

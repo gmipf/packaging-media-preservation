@@ -19,11 +19,16 @@ green. watch-greaseweazle.yml runs --write every hour.
 
 --write starts from the formula's ROOTS (what the program imports from PyPI)
 and follows the requires_dist of each release it picks:
-  - it picks the newest final release that has an sdist, is not yanked, admits
-    the formula's Python, satisfies every requirement on it, and was uploaded
-    at least COOLDOWN ago -- as long as Homebrew's own pip waits
-    (`--uploaded-prior-to=P1D`), so that a compromised release is likely gone
-    again before it reaches a Mac;
+  - it picks the newest final release (a .postN one included) that has a
+    .tar.gz sdist, is not yanked, admits the formula's Python, satisfies every
+    requirement on it, and was uploaded at least COOLDOWN ago -- as long as
+    Homebrew's own pip waits (`--uploaded-prior-to=P1D`), so that a compromised
+    release is likely gone again before it reaches a Mac;
+  - a newer release that all of this admits but that has no .tar.gz sdist
+    (wheels a Mac could install, or another archive), or whose version this
+    script cannot compare, is not passed over in silence: everything else is
+    written, then exit 1 names it, until upstream publishes something this
+    script can take;
   - a requirement behind an extra is left out; one with a marker this script
     cannot evaluate, a requirement no release satisfies, or a project PyPI
     does not call active stops it: exit 1, nothing written;
@@ -80,7 +85,11 @@ MARKER_ENV = {
     "implementation_name": "cpython",
 }
 
-FINAL = re.compile(r"\d+(?:\.\d+)*")
+# PEP 440 in the shapes PyPI's filenames take. A .postN release is a final one;
+# PRE marks what is not meant for users yet and is passed over on purpose.
+FINAL = re.compile(r"\d+(?:\.\d+)*(?:\.post\d+)?")
+PRE = re.compile(r"\d+(?:\.\d+)*[._-]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)(?![a-z])|.*[._-]dev\d*$", re.I)
+ARCHIVE = re.compile(r"(.+)-([^-]+?)\.(?:tar\.gz|tar\.bz2|tgz|zip)")
 PYPI_URL = re.compile(r"https://files\.pythonhosted\.org/packages/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{60}/"
                       r"([A-Za-z0-9._-]+)\.tar\.gz")
 RES_LINE = re.compile(r'^  resource "([^"]+)" do$')
@@ -102,12 +111,19 @@ def norm(name):
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def release_of(v):
+    """'2.8.1.post2' -> '2.8.1'."""
+    return v.split(".post")[0]
+
+
 def vkey(v):
-    """'2.8.0' -> (2, 8): trailing zeros do not count (2.8 == 2.8.0)."""
-    parts = [int(x) for x in v.split(".")]
+    """'2.8.0' -> ((2, 8), -1): trailing zeros do not count (2.8 == 2.8.0); a
+    .postN release sorts between its release and the next one."""
+    parts = [int(x) for x in release_of(v).split(".")]
     while len(parts) > 1 and parts[-1] == 0:
         parts.pop()
-    return tuple(parts)
+    post = v.partition(".post")[2]
+    return tuple(parts), int(post) if post else -1
 
 
 def satisfies(version, spec):
@@ -115,24 +131,26 @@ def satisfies(version, spec):
     for clause in (c.strip() for c in spec.split(",")):
         if not clause:
             continue
-        m = re.fullmatch(r"(~=|==|!=|<=|>=|<|>)\s*(\d+(?:\.\d+)*)(\.\*)?", clause)
+        m = re.fullmatch(r"(~=|==|!=|<=|>=|<|>)\s*(\d+(?:\.\d+)*(?:\.post\d+)?)(\.\*)?", clause)
         if not m:
             raise Stop(f"a version specifier this script cannot evaluate: {clause!r}")
         op, v, star = m.groups()
         if star:
-            if op not in ("==", "!="):
+            if op not in ("==", "!=") or release_of(v) != v:
                 raise Stop(f"a version specifier this script cannot evaluate: {clause!r}")
             prefix = tuple(int(x) for x in v.split("."))
-            have = tuple(int(x) for x in version.split("."))
+            have = tuple(int(x) for x in release_of(version).split("."))
             have += (0,) * (len(prefix) - len(have))
             ok = (have[:len(prefix)] == prefix) == (op == "==")
         elif op == "~=":
-            if "." not in v:
+            if "." not in release_of(v):
                 raise Stop(f"a version specifier this script cannot evaluate: {clause!r}")
-            ok = vkey(version) >= vkey(v) and satisfies(version, "==" + v.rsplit(".", 1)[0] + ".*")
+            ok = vkey(version) >= vkey(v) and satisfies(version, "==" + release_of(v).rsplit(".", 1)[0] + ".*")
         else:
             a, b = vkey(version), vkey(v)
-            ok = {"==": a == b, "!=": a != b, "<=": a <= b, ">=": a >= b, "<": a < b, ">": a > b}[op]
+            # >2.8 does not admit 2.8.post1 (PEP 440), >2.8.post1 admits 2.8.post2.
+            above = a > b and not (a[0] == b[0] and b[1] == -1)
+            ok = {"==": a == b, "!=": a != b, "<=": a <= b, ">=": a >= b, "<": a < b, ">": above}[op]
         if not ok:
             return False
     return True
@@ -240,6 +258,46 @@ def newest(name, reqs, python, index, now):
                f"satisfies {wants}")
 
 
+def unreachable(name, pick, reqs, python, j, now):
+    """One line for every release of `name` newer than `pick` that only the lack
+    of a .tar.gz sdist, or the form of its version, keeps from being picked."""
+    releases = {}
+    for f in j.get("files", []):
+        fn = f.get("filename", "")
+        archive = ARCHIVE.fullmatch(fn)
+        if archive:
+            project, version, takes, on_a_mac = archive[1], archive[2], fn.endswith(".tar.gz"), True
+        elif fn.endswith(".whl") and len(fn[:-4].split("-")) >= 5:
+            parts = fn[:-4].split("-")
+            project, version, takes = parts[0], parts[1], False
+            on_a_mac = any(t == "any" or t.startswith("macosx") for t in parts[-1].split("."))
+        else:
+            continue
+        if norm(project) == name and not f.get("yanked"):
+            releases.setdefault(version, []).append((f, takes, on_a_mac))
+    sdist_times = [f["upload-time"] for f, takes, _ in releases.get(pick["version"], []) if takes]
+    out = []
+    for version, files in sorted(releases.items()):
+        usable = [f for f, _, on_a_mac in files if on_a_mac and satisfies(python, f.get("requires-python") or "")]
+        if not usable or PRE.match(version):
+            continue
+        uploaded = max(f["upload-time"] for f in usable)
+        if now - datetime.datetime.fromisoformat(uploaded.replace("Z", "+00:00")) < COOLDOWN:
+            continue
+        if FINAL.fullmatch(version):
+            if vkey(version) <= vkey(pick["version"]) or not all(satisfies(version, s) for s, _ in reqs):
+                continue
+            if any(takes for _, takes, _ in files):
+                continue  # takeable, so the newest release passes it by for its age alone
+            why = "it has no .tar.gz sdist"
+        else:
+            if not sdist_times or uploaded <= max(sdist_times):
+                continue
+            why = "its version has a form this script cannot compare"
+        out.append(f"{name} {version} is not taken (the formula stays at {pick['version']}): {why}")
+    return out
+
+
 def python_for(cfg, current, brew):
     """The Python the first provided formula is built for: the current one while it still is."""
     j = brew(cfg["provided"][0])
@@ -253,8 +311,16 @@ def python_for(cfg, current, brew):
     return built[0]
 
 
-def resolve(cfg, python, index, requires, brew, now):
-    """-> {name: {version, url, sha256}}, the resources the formula needs."""
+def resolve(cfg, python, index, requires, brew, now, skipped=None):
+    """-> {name: {version, url, sha256}}, the resources the formula needs.
+    `skipped` takes a line for every newer release left behind (unreachable)."""
+    pages = {}
+
+    def page(name):
+        if name not in pages:
+            pages[name] = index(name)
+        return pages[name]
+
     provided = {norm(p): brew(p)["versions"]["stable"] for p in cfg["provided"]}
     wanted = {norm(r): [("", "the formula")] for r in cfg["roots"]}
     queue = list(wanted)
@@ -263,7 +329,7 @@ def resolve(cfg, python, index, requires, brew, now):
         name = queue.pop(0)
         if name in chosen:
             continue
-        pick = chosen[name] = newest(name, wanted[name], python, index, now)
+        pick = chosen[name] = newest(name, wanted[name], python, page, now)
         by = f"{name} {pick['version']}"
         for line in requires(name, pick["version"]):
             dep, spec, marker = requirement(line)
@@ -281,6 +347,10 @@ def resolve(cfg, python, index, requires, brew, now):
         for spec, by in reqs:
             if not satisfies(chosen[name]["version"], spec):
                 raise Stop(f"{by} requires {name}{spec}, but {chosen[name]['version']} was picked before")
+    # Now that every requirement is known.
+    if skipped is not None:
+        for name, pick in chosen.items():
+            skipped += unreachable(name, pick, wanted[name], python, pages[name], now)
     return chosen
 
 
@@ -437,7 +507,8 @@ def main(argv):
                 continue
             python = python_for(cfg, PY_DEP.findall(text)[0] if PY_DEP.findall(text) else "", brew_formula)
             now = datetime.datetime.now(datetime.timezone.utc)
-            chosen = resolve(cfg, python, simple_index, release_requires, brew_formula, now)
+            skipped = []
+            chosen = resolve(cfg, python, simple_index, release_requires, brew_formula, now, skipped)
             new = revise(rewrite(text, chosen, python), committed(path))
             left = check_form(cfg, new)
             if left:
@@ -446,12 +517,16 @@ def main(argv):
             print(f"brew-pypi: {path}: {e}", file=sys.stderr)
             return 1
         if new == text:
-            print(f"{path}: PyPI resources already the newest")
-            continue
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(new)
-        for line in changes(text, new):
-            print(f"{path}: {line}")
+            print(f"{path}: PyPI resources already the newest" + (" it can take" if skipped else ""))
+        else:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(new)
+            for line in changes(text, new):
+                print(f"{path}: {line}")
+        # After the write: what can move does, and the run is red for the rest.
+        for line in skipped:
+            print(f"brew-pypi: {path}: {line}", file=sys.stderr)
+            rc = 1
     if mode == "--check" and rc == 0:
         print(f"brew-pypi --check: {len(names)} formula(e) with PyPI resources in the form --write writes")
     return rc
