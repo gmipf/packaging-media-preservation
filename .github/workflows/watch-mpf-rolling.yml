@@ -126,7 +126,7 @@ jobs:
           # All three csproj files (MPF.Check, MPF.CLI, MPF.Avalonia) carry
           # the same <VersionPrefix>. Reading just one is enough.
           CSPROJ_URL="https://raw.githubusercontent.com/SabreTools/MPF/${UPSTREAM_SHA_FULL}/MPF.Check/MPF.Check.csproj"
-          CSPROJ=$(curl -fsSL "$CSPROJ_URL") || { echo "::error::Could not read $CSPROJ_URL"; exit 1; }
+          CSPROJ=$(curl -fsSL --retry 4 "$CSPROJ_URL") || { echo "::error::Could not read $CSPROJ_URL"; exit 1; }
           UPSTREAM_VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' <<<"$CSPROJ" | head -1) || true
           if [ -z "$UPSTREAM_VERSION" ]; then
             echo "::error::no <VersionPrefix> in MPF.Check/MPF.Check.csproj at ${UPSTREAM_SHA} -- upstream layout changed"
@@ -160,7 +160,7 @@ jobs:
           # Behind the hand hold above this stays as a second layer: a release
           # while this form is still in the candidate still does not ship it.
           CTX_URL="https://raw.githubusercontent.com/SabreTools/MPF/${UPSTREAM_SHA_FULL}/MPF.ExecutionContexts/BaseExecutionContext.cs"
-          CTX=$(curl -fsSL "$CTX_URL") || { echo "::error::Could not read $CTX_URL -- not packaging an unchecked MPF build; mpf stays at ${LOCAL_SHA:0:8}."; exit 1; }
+          CTX=$(curl -fsSL --retry 4 "$CTX_URL") || { echo "::error::Could not read $CTX_URL -- not packaging an unchecked MPF build; mpf stays at ${LOCAL_SHA:0:8}."; exit 1; }
           FLAT=${CTX//[[:space:]]/}
           CLOSE_THEN_EXIT='\.Close\(\);return[A-Za-z_][A-Za-z0-9_]*\.ExitCode;'
           if [[ $FLAT =~ $CLOSE_THEN_EXIT ]]; then
@@ -413,7 +413,7 @@ jobs:
           if [ -n "$marked" ]; then have=with; else have=without; fi
           sha=$(cat fedora/mpf/.rolling-sha)
           url="https://raw.githubusercontent.com/SabreTools/MPF/${sha}/MPF.CLI/Features/BaseFeature.cs"
-          src=$(curl -fsSL "$url") || { echo "::error::Could not read $url -- whether MPF's CLI matches our DreamdumpPath seed was NOT checked."; exit 1; }
+          src=$(curl -fsSL --retry 4 "$url") || { echo "::error::Could not read $url -- whether MPF's CLI matches our DreamdumpPath seed was NOT checked."; exit 1; }
           state=$(awk '/case InternalProgram\.Dreamdump:/ {f=1; seen=1; next}
                        f && /case InternalProgram\.|default:/ {f=0}
                        f && /Dumping\.AaruPath[[:space:]]*=/ {bad=1}

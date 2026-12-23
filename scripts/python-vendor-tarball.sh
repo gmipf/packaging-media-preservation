@@ -126,7 +126,7 @@ if [ -z "$FROM_UPSTREAM" ] && [ "${SHIPPED_URL##*/}" = "$TARBALL" ]; then
     SHIPPED_SHA=$(sed -n '/^  url /{n;s/^  sha256 "\([0-9a-f]*\)"$/\1/p;}' "$ROOT/Formula/$TOOL.rb")
     [ "${#SHIPPED_SHA}" = 64 ] || { echo "no sha256 under the url line of Formula/$TOOL.rb" >&2; exit 1; }
     echo ":: taking the source tree from the shipped tarball ${SHIPPED_URL}"
-    curl -fsSL "$SHIPPED_URL" -o "${WORK}/shipped.tar.xz"
+    curl -fsSL --retry 4 "$SHIPPED_URL" -o "${WORK}/shipped.tar.xz"
     echo "${SHIPPED_SHA}  ${WORK}/shipped.tar.xz" | sha256sum -c --quiet - || {
         echo "the shipped tarball is not the one Formula/$TOOL.rb names (sha256): replaced?" >&2; exit 1; }
     tar xJf "${WORK}/shipped.tar.xz" -C "${WORK}"
@@ -138,7 +138,7 @@ if [ -z "$FROM_UPSTREAM" ] && [ "${SHIPPED_URL##*/}" = "$TARBALL" ]; then
     ORIGIN="the tarball ${SHIPPED_URL}"
 else
     echo ":: fetching ${UPSTREAM_REPO} @ ${TAG}"
-    curl -fsSL "https://github.com/${UPSTREAM_REPO}/archive/refs/tags/${TAG}.tar.gz" \
+    curl -fsSL --retry 4 "https://github.com/${UPSTREAM_REPO}/archive/refs/tags/${TAG}.tar.gz" \
         -o "${WORK}/upstream.tar.gz"
     UPSTREAM_SHA=$(sha256sum "${WORK}/upstream.tar.gz" | cut -d' ' -f1)
 
@@ -185,11 +185,11 @@ mkdir -p "${WORK}/${SRCDIR}/vendor"
 for pin in "${PINS[@]}"; do
     spec=${pin%=*}; sha=${pin##*=}
     name=${spec%%==*}; ver=${spec##*==}
-    url=$(curl -fsSL "https://pypi.org/pypi/${name}/${ver}/json" \
+    url=$(curl -fsSL --retry 4 "https://pypi.org/pypi/${name}/${ver}/json" \
         | jq -r '.urls[] | select(.packagetype == "sdist") | .url')
     [ -n "$url" ] || { echo "no sdist on PyPI for ${name} ${ver}" >&2; exit 1; }
     out="${WORK}/${SRCDIR}/vendor/${url##*/}"
-    curl -fsSL "$url" -o "$out"
+    curl -fsSL --retry 4 "$url" -o "$out"
     echo "${sha}  ${out}" | sha256sum -c --quiet - || {
         echo "sha256 mismatch for ${name} ${ver} -- PyPI served different bytes than pinned" >&2; exit 1; }
     echo ":: vendored ${url##*/}"

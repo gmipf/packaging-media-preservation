@@ -170,7 +170,7 @@ TARBALL="${TOOL}-${VERSION}-vendored.tar.xz"
 }
 
 echo ":: fetching ${UPSTREAM_REPO} @ ${TAG}"
-curl -fsSL "https://github.com/${UPSTREAM_REPO}/archive/refs/tags/${TAG}.tar.gz" \
+curl -fsSL --retry 4 "https://github.com/${UPSTREAM_REPO}/archive/refs/tags/${TAG}.tar.gz" \
     -o "${WORK}/upstream.tar.gz"
 
 # Record what we started from, so anyone can verify this tarball is upstream's

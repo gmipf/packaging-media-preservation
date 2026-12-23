@@ -38,7 +38,7 @@ marker=$dir/.upstream-archived.${project#*/}
 
 case $kind in
   github) fetch() { gh api "repos/$project"; } ;;
-  codeberg) fetch() { curl -fsSL "https://codeberg.org/api/v1/repos/$project"; } ;;
+  codeberg) fetch() { curl -fsSL --retry 4 "https://codeberg.org/api/v1/repos/$project"; } ;;
   *) echo "::error::upstream-archived.sh: unknown kind '$kind' (github or codeberg)"; exit 1 ;;
 esac
 

@@ -247,7 +247,7 @@ jobs:
             | awk '/^Source[0-9]*:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
           [ "${#src_urls[@]}" -gt 0 ] || { echo "::error::no URL Source found in the spec -- did the Source0 line change?"; exit 1; }
           for u in "${src_urls[@]}"; do
-            curl -fsSL "$u" -o "$T/SOURCES/$(basename "$u")" \
+            curl -fsSL --retry 4 "$u" -o "$T/SOURCES/$(basename "$u")" \
               || { echo "::error::could not fetch $u -- is the release asset published?"; exit 1; }
           done
           cp fedora/redumper-gui/redumper-gui.desktop fedora/redumper-gui/redumper-gui.1 "$T/SOURCES/" 2>/dev/null || true

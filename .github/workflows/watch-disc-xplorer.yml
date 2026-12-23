@@ -215,7 +215,7 @@ jobs:
               echo "::error::upstream pins ${name} for ${plat}, but ${PIN_SPEC} fetches none of that name (${pin_urls[*]})"
               exit 1
             fi
-            curl -fsSL "$url" -o "$T/$name" || { echo "::error::could not fetch $url"; exit 1; }
+            curl -fsSL --retry 4 "$url" -o "$T/$name" || { echo "::error::could not fetch $url"; exit 1; }
             got=$(sha256sum "$T/$name" | cut -d' ' -f1)
             if [ "$got" != "$want" ]; then
               echo "::error::$url has sha256 $got, but disc-xplorer ${TAG} pins $want -- the zip redumper-dx would ship is not the build upstream tested"
@@ -255,7 +255,7 @@ jobs:
             | awk '/^Source[0-9]*:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
           [ "${#src_urls[@]}" -gt 0 ] || { echo "::error::no URL Source found in the spec -- did the Source0 line change?"; exit 1; }
           for u in "${src_urls[@]}"; do
-            curl -fsSL "$u" -o "$T/SOURCES/$(basename "$u")" \
+            curl -fsSL --retry 4 "$u" -o "$T/SOURCES/$(basename "$u")" \
               || { echo "::error::could not fetch $u -- is the release asset published?"; exit 1; }
           done
           # Every local Source and Patch the spec names, so a missing file

@@ -172,7 +172,7 @@ jobs:
           mapfile -t src_urls < <(rpmspec -P fedora/ps3dec/ps3dec.spec \
             | awk '/^Source0:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
           [ "${#src_urls[@]}" -eq 1 ] || { echo "::error::no URL Source0 in the spec -- did the Source0 line change?"; exit 1; }
-          curl -fsSL "${src_urls[0]}" -o "$T/src.tar.xz" \
+          curl -fsSL --retry 4 "${src_urls[0]}" -o "$T/src.tar.xz" \
             || { echo "::error::could not fetch ${src_urls[0]} -- is the release asset published?"; exit 1; }
           tar -xf "$T/src.tar.xz" -C "$T"
           # RUSTUP_TOOLCHAIN: upstream's rust-toolchain.toml pins one release,

@@ -249,9 +249,11 @@ f="$FIX/$(printf '%s' "$2" | tr -c 'A-Za-z0-9' '_')"
 if [ "${3:-}" = --jq ]; then jq -r "$4" <"$f"; else cat "$f"; fi
 """
 CURL = """#!/bin/sh
-# curl -fsSL <url>, answered from $FIX
-f="$FIX/$(printf '%s' "$2" | tr -c 'A-Za-z0-9' '_')"
-[ -f "$f" ] || { echo "stub curl: no answer for $2" >&2; exit 22; }
+# curl -fsSL --retry 4 <url>, answered from $FIX. The retry is part of the
+# form: without it one failed name lookup is a failure mail.
+[ "$1 $2 $3" = "-fsSL --retry 4" ] || { echo "stub curl: unexpected arguments: $*" >&2; exit 9; }
+f="$FIX/$(printf '%s' "$4" | tr -c 'A-Za-z0-9' '_')"
+[ -f "$f" ] || { echo "stub curl: no answer for $4" >&2; exit 22; }
 cat "$f"
 """
 GIT = """#!/bin/sh

@@ -121,7 +121,7 @@ jobs:
           # download named in a form the watcher does not read is red too. A
           # version lower than ours is refused by bump-pin.sh.
           NIX_URL="https://raw.githubusercontent.com/SabreTools/MPF/$(cat fedora/mpf/.rolling-sha)/publish-nix.sh"
-          NIX=$(curl -fsSL "$NIX_URL") \
+          NIX=$(curl -fsSL --retry 4 "$NIX_URL") \
             || { echo "::error::could not read $NIX_URL -- no pin compared"; exit 1; }
 
           command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null

@@ -52,7 +52,7 @@ EXEMPT = {
 STUB = """#!/bin/sh
 case "$(basename "$0")" in
   gh) want="api repos/$STUB_PROJECT" ;;
-  curl) want="-fsSL https://codeberg.org/api/v1/repos/$STUB_PROJECT" ;;
+  curl) want="-fsSL --retry 4 https://codeberg.org/api/v1/repos/$STUB_PROJECT" ;;
 esac
 if [ "$*" != "$want" ]; then
   echo "stub $(basename "$0"): unexpected arguments: $*" >&2
