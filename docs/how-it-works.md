@@ -49,8 +49,9 @@ Back to the [README](../README.md). Drive permissions have their own page:
   byte.
 - **Greaseweazle** (`greaseweazle`, command `gw`) is built from source at
   release tags: its C routines, and the pinned bitarray, crcmod and pyserial it
-  needs, compiled for the distribution's Python into the package's own
-  directory, since most targets lack bitarray 3. The source tarball leaves out
+  needs (kept at PyPI's newest releases of the same major version), compiled for
+  the distribution's Python into the package's own directory, since most targets
+  lack bitarray 3. The source tarball leaves out
   upstream's Teledisk decompressor for advanced compression, which is not
   freely licensed. Each build converts IBM PC, Amiga and Commodore 64 test
   images to flux and back and compares them byte for byte; on macOS too.
@@ -255,6 +256,17 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   builds it offline with the recipes' patch and runs the manpage generator
   and the selftest on the result before it commits. A release whose
   `install_requires` differ from those the pins were chosen for stops it.
+  The three vendored packages move without a release too: every hour
+  `scripts/vendor-pins.py` moves the pins in `fedora/greaseweazle/vendor-pins`
+  to the newest releases of the same major version that have a source archive,
+  run on every Python the package is built with, need nothing further and are at
+  least a day old. When the pins differ from what the recipes' tarball was built
+  from (`.vendored`), the watcher publishes a tarball of the same release under a
+  name of its own (the specs' `%global vendorrev -2`, `-3`, ...), counts the
+  Fedora Release, the Debian revision and the formula's revision up, and builds
+  and tests it like a release. Anything newer it leaves behind (a new major
+  version, no source archive, a higher Python floor, a new requirement) keeps
+  the run red until a person moves the pin.
   The formula's PyPI resources move every hour, release or not (see macOS
   below).
 - **disc-xplorer** follows Disc Xplorer's releases (`v<major>.<minor>.<patch>`).
@@ -576,7 +588,7 @@ The workflows in `.github/workflows/`:
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
 | `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |
-| `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies, keeps the formula's PyPI resources current |
+| `watch-greaseweazle.yml` | hourly watcher for Greaseweazle releases; vendors its dependencies and keeps them current, and the formula's PyPI resources |
 | `watch-redumper-gui.yml` | hourly watcher for Redumper-GUI releases and its redumper pin |
 | `watch-disc-xplorer.yml` | hourly watcher for Disc Xplorer releases and its redumper pin; vendors its crates |
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |

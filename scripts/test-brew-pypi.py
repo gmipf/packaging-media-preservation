@@ -14,6 +14,7 @@ import importlib.util
 import io
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -277,7 +278,7 @@ check("main: nothing out of reach -> exit 0", (rc, err), (0, ""))
 workflow = (ROOT / ".github/workflows/watch-greaseweazle.yml").read_text(encoding="utf-8")
 check("watcher: brew-pypi's failure does not stop the commit, and ends the job red",
       ("        id: pypi\n        continue-on-error: true\n" in workflow,
-       "        if: steps.pypi.outcome == 'failure'\n" in workflow), (True, True))
+       "        if: always() && steps.pypi.outcome == 'failure'\n" in workflow), (True, True))
 
 # --- the formula's form ---------------------------------------------------------------------
 committed = (ROOT / "Formula/greaseweazle.rb").read_text(encoding="utf-8")
@@ -363,9 +364,17 @@ check("revision: nothing moved -> the formula as it is", p.revise(gw, gw), gw)
 base2 = p.revise(gw.replace("  license ", "  revision 2\n  license ", 1), gw.replace("  license ", "  revision 2\n  license ", 1))
 check("revision: counted up from HEAD's", rev(p.revise(moved, base2)), 3)
 check("revision: HEAD's kept when nothing moved", rev(p.revise(gw, base2)), 2)
-newurl = moved.replace("greaseweazle-vendored-", "greaseweazle-vendored-9").replace("revision 2\n", "")
-check("revision: a new release (another url) -> none", rev(p.revise(newurl.replace(
+TARBALL = re.search(r'greaseweazle-vendored-([0-9.]+)/greaseweazle-\1-vendored', gw)
+assert TARBALL, "fixtures did not apply"
+newrel = moved.replace(TARBALL[0], "greaseweazle-vendored-9.9/greaseweazle-9.9-vendored")
+check("revision: a new release (another file) -> none", rev(p.revise(newrel.replace(
     "  license ", "  revision 2\n  license ", 1), base2)), 0)
+# brew-sync.py moved the url to another tarball of the same release, and counted up.
+redo = gw.replace(TARBALL[0], f"greaseweazle-vendored-{TARBALL[1]}-2/greaseweazle-{TARBALL[1]}-vendored")
+redo = redo.replace("  license ", "  revision 3\n  license ", 1)
+check("revision: the same release from another tarball keeps brew-sync's count", rev(p.revise(redo, base2)), 3)
+check("revision: ... also when the resources move in the same run",
+      rev(p.revise(p.rewrite(redo, chosen, "3.99"), base2)), 3)
 check("revision: a new formula (nothing committed) -> left as it is", p.revise(moved, None), moved)
 check("changes: one line per move", p.changes(gw, p.revise(p.rewrite(gw, dict(
     {b[2]: {"url": b[3], "sha256": b[4]} for b in bl}, urllib3=fake_pick("urllib3", "9.0")), "3.15"), gw)),

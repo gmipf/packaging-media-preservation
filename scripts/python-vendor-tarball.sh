@@ -14,7 +14,9 @@
 #
 # Rather than a different answer per target, every target gets the same one:
 # this tarball carries pinned sdists of bitarray, crcmod and pyserial, and each
-# lane compiles them natively into the package's private directory. Only Python
+# lane compiles them natively into the package's private directory. The pins are
+# fedora/<tool>/vendor-pins; watch-greaseweazle.yml keeps them at PyPI's newest
+# releases (scripts/vendor-pins.py). Only Python
 # itself and requests (TLS, so it should take the distribution's security
 # updates) come from the system. COPR and OBS then build from byte-identical
 # sources, as with the Rust tools.
@@ -28,6 +30,10 @@
 # freely licensed sources, so it must not reach our source archives either. The
 # recipes patch the build to match, as Debian does: Teledisk images that use
 # "advanced compression" cannot be read; every other TD0 image still can.
+#
+# The tarball of one upstream release can exist more than once, with other pins:
+# then the Fedora spec's `%global vendorrev -N` names the release asset. It is
+# read from the spec when the spec's Version is the version built here.
 #
 # Usage:
 #   scripts/python-vendor-tarball.sh greaseweazle 1.23
@@ -44,9 +50,10 @@ PUBLISH=${3:-}
 #            the excluded code if upstream moves or copies it. The program's
 #            name, not the author's: tools/clean.py credits Dunfield's ImageDisk
 #            for an idea, which is no copied code.
-#   PINS     name==version=sha256 of each PyPI sdist we vendor
+#   (the pins, name==version=sha256 of each PyPI sdist we vendor, are in
+#    fedora/<tool>/vendor-pins)
 #   REQUIRES upstream's install_requires in setup.py, sorted, exactly as the
-#            PINS (and the recipes' requests) were chosen for. A release that
+#            pins (and the recipes' requests) were chosen for. A release that
 #            adds a dependency or raises a floor (bitarray>=4) stops here:
 #            built with the old pins it would still pass, and break only
 #            where the new code needs what the old version lacks.
@@ -55,14 +62,25 @@ case "$TOOL" in
         UPSTREAM_REPO="keirf/greaseweazle"; TAG="v${VERSION}"
         EXCLUDE=(src/greaseweazle/optimised/td0_lzss.c)
         BANNED="TD02IMD"
-        PINS=(
-            "bitarray==3.12.5=b0383158d7cbbf5268b5a1eec299c86333e8b0bb0e71cc9be808a75702942f61"
-            "crcmod==1.7=dc7051a0db5f2bd48665a990d3ec1cc305a466a77358ca4492826f41f283601e"
-            "pyserial==3.5=3c77e014170dfffbd816e6ffc205e9842efb10be9f58ec16d3e8675b4925cddb"
-        )
         REQUIRES="bitarray>=3 crcmod pyserial requests" ;;
     *) echo "unknown tool: $TOOL" >&2; exit 1 ;;
 esac
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+mapfile -t PINS < "$ROOT/fedora/$TOOL/vendor-pins"
+[ "${#PINS[@]}" -gt 0 ] || { echo "no pins in fedora/$TOOL/vendor-pins" >&2; exit 1; }
+for pin in "${PINS[@]}"; do
+    [[ $pin =~ ^[a-z0-9-]+==[0-9]+(\.[0-9]+)*(\.post[0-9]+)?=[0-9a-f]{64}$ ]] \
+        || { echo "fedora/$TOOL/vendor-pins: not a name==version=sha256 line: '$pin'" >&2; exit 1; }
+done
+
+# Another tarball of a release the recipes already name, or the first one of a
+# new release (see the header).
+SPEC="$ROOT/fedora/$TOOL/$TOOL.spec"
+SUFFIX=
+if [ "$(sed -n 's/^Version:[[:space:]]*//p' "$SPEC")" = "$VERSION" ]; then
+    SUFFIX=$(sed -n 's/^%global vendorrev \(-[0-9]*\)$/\1/p' "$SPEC")
+fi
 
 PKG_REPO="gmipf/packaging-media-preservation"
 WORK=$(mktemp -d)
@@ -96,7 +114,7 @@ PY
 ) || { echo "could not read install_requires from ${TAG}'s setup.py (see above)" >&2; exit 1; }
 [ "$got" = "$REQUIRES" ] || {
     echo "${TAG} requires '${got}', the pins here were chosen for '${REQUIRES}':" >&2
-    echo "check PINS (and the recipes' requests dependency) against it, then update REQUIRES" >&2
+    echo "check fedora/$TOOL/vendor-pins (and the recipes' requests dependency) against it, then update REQUIRES" >&2
     exit 1; }
 echo ":: install_requires unchanged: ${got}"
 
@@ -153,7 +171,7 @@ cat <<EOF
 EOF
 
 if [ "$PUBLISH" = "--publish" ]; then
-    RELTAG="${TOOL}-vendored-${VERSION}"
+    RELTAG="${TOOL}-vendored-${VERSION}${SUFFIX}"
     RAW="https://github.com/${PKG_REPO}/releases/download/${RELTAG}/${TARBALL}"
     echo ":: publishing ${TARBALL} as a release asset on ${PKG_REPO} (tag ${RELTAG})"
     if gh release view "$RELTAG" --repo "$PKG_REPO" >/dev/null 2>&1; then

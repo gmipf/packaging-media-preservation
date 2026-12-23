@@ -206,6 +206,19 @@ assert "revision" not in gw_plain and gw_rev != gw_plain, "fixtures did not appl
 check("greaseweazle: a new release drops brew-pypi.py's revision", revision(b.rewrite(GW, gw_rev, gw_next, fetch=fake)),
       0)
 check("greaseweazle: the same release keeps it", b.rewrite(GW, gw_rev, gw_spec, fetch=fake) == gw_rev, True)
+# The same release with other vendored dependencies (vendor-pins.py): the url
+# moves, the file's name does not, and installs have to take it.
+gw_redo = gw_spec.replace("%global vendorrev %{nil}", "%global vendorrev -2")
+assert gw_redo != gw_spec, "fixtures did not apply"
+check("greaseweazle: other dependencies -> the other tarball's url", [d.split(" -- spec says ")[1].split("/download/")[1]
+      for d in b.drift(GW, gw_rb, gw_redo)], [f"greaseweazle-vendored-{GWV}-2/greaseweazle-{GWV}-vendored.tar.xz"])
+redone = b.rewrite(GW, gw_rev, gw_redo, fetch=fake)
+check("greaseweazle: ... and the revision counts up", revision(redone), 3)
+check("greaseweazle: ... from none, to 1", revision(b.rewrite(GW, gw_plain, gw_redo, fetch=fake)), 1)
+check("greaseweazle: ... and back in step", b.drift(GW, redone, gw_redo), [])
+check("greaseweazle: a new release after it drops the revision and the suffix",
+      (revision(b.rewrite(GW, redone, gw_next, fetch=fake)),
+       "vendored-9.99/greaseweazle-9.99-" in b.rewrite(GW, redone, gw_next, fetch=fake)), (0, True))
 
 # --- casks: one url template, a version line, one checksum per architecture ---------
 G = b.CASKS["redumper-gui"]

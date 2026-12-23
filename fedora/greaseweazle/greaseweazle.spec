@@ -2,6 +2,9 @@
 # is stripped at install and no debuginfo package is made, as for ps3dec. With
 # no debuginfo, the /usr/lib/.build-id links point at nothing.
 %global debug_package %{nil}
+# The same upstream release with other vendored dependencies is another tarball:
+# -2, -3, ... (scripts/vendor-pins.py); empty for a release's first one.
+%global vendorrev %{nil}
 %global _build_id_links none
 
 # EL8's default python3 is 3.6, which greaseweazle (3.8 or newer) does not run
@@ -36,7 +39,7 @@ URL:            https://github.com/keirf/greaseweazle
 #
 # The source tarball comes FIRST: the Debian lane takes the first remote Source
 # as its .orig tarball (scripts/obs/gen-deb.sh).
-Source0:        https://github.com/gmipf/packaging-media-preservation/releases/download/%{name}-vendored-%{version}/%{name}-%{version}-vendored.tar.xz
+Source0:        https://github.com/gmipf/packaging-media-preservation/releases/download/%{name}-vendored-%{version}%{vendorrev}/%{name}-%{version}-vendored.tar.xz
 # Installs the private directory, writes gw and gw(1), and runs the selftest.
 # One file for every lane: the openSUSE spec reads it through its URL, the
 # Debian lane carries a byte-identical copy in debian/.

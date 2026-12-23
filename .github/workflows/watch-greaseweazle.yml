@@ -19,6 +19,13 @@ name: watch-greaseweazle
 # and back byte for byte stops this run instead of going red on every build
 # farm.
 #
+# The three vendored sdists move without a release too: vendor-pins.py asks
+# PyPI every hour, and newer ones mean a tarball of the same release under a
+# name of its own (`%global vendorrev -2`), with the Fedora Release, the Debian
+# revision and the formula's revision counted up, built and published the same
+# way. What it does not take on its own (a new major version, no sdist, a new
+# Python floor or requirement) turns the run red.
+#
 # The macOS formula moves in that commit too: brew-sync.py points it at the new
 # tarball. Its PyPI resources (requests and what it needs) are in no spec:
 # brew-pypi.py moves them to PyPI's newest releases every hour, release or not,
@@ -77,15 +84,48 @@ jobs:
           echo "tag=$TAG"         >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      # ---- everything below runs ONLY on a real new release ----
+      # ---- the dependencies vendored into the tarball, every hour ----
+
+      # continue-on-error: what it did move is still packaged; the last step but
+      # one turns the run red for what it left behind.
+      # full-automation-exception: greaseweazle/dependency-major — a new major version of bitarray, crcmod or pyserial, or a release vendor-pins.py cannot take (no sdist, a higher Python floor, a new requirement), is left to a person: greaseweazle only asks for bitarray>=3 and the selftest never reaches pyserial. The run stays red until the pin in fedora/greaseweazle/vendor-pins moves; the watcher then builds it like any other
+      - name: Look for newer vendored dependencies
+        id: pins
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 scripts/vendor-pins.py update greaseweazle
+
+      # The pins differ from what the recipes' tarball was built from: moved
+      # just now, or edited by hand since.
+      - name: Does the recipes' tarball lack the pins?
+        id: deps
+        run: |
+          set -euo pipefail
+          if ! cmp -s fedora/greaseweazle/vendor-pins fedora/greaseweazle/.vendored; then
+            echo "stale=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Same upstream release, so no version moves: the recipes name a tarball
+      # of their own and count Release and revision up. Before the publishing
+      # step, which reads the tarball's name from the spec.
+      - name: Point the recipes at a tarball with the new dependencies
+        if: steps.deps.outputs.stale && !steps.check.outputs.tag
+        run: |
+          set -euo pipefail
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          python3 scripts/vendor-pins.py rebuild greaseweazle
+
+      # ---- everything below runs ONLY on a new release or new dependencies ----
 
       - name: Vendor the dependencies and publish the tarball
-        if: steps.check.outputs.tag
+        if: steps.check.outputs.tag || steps.deps.outputs.stale
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -euo pipefail
+          VERSION=${VERSION:-$(sed -n 's/^Version:[[:space:]]*//p' fedora/greaseweazle/greaseweazle.spec)}
           bash scripts/python-vendor-tarball.sh greaseweazle "$VERSION" --publish
           rm -f "greaseweazle-${VERSION}-vendored.tar.xz"
 
@@ -111,6 +151,8 @@ jobs:
           } > "$CL"
           sed -i "/^%changelog/r $CL" "$SPEC"; rm -f "$CL"
           printf '%s\n' "$TAG" > fedora/greaseweazle/.upstream-tag
+          # A new release's tarball has no suffix, and holds the pins as they are.
+          python3 scripts/vendor-pins.py release greaseweazle
 
           # ---- opensuse (verified rewrites) and debian ----
           bash scripts/opensuse-bump.sh greaseweazle "$VERSION" "$TAG" "$MSG" Version="$VERSION"
@@ -135,12 +177,23 @@ jobs:
           # Downloads the tarball just published for its sha256.
           python3 scripts/brew-sync.py --write greaseweazle
 
-      - name: Build the new release offline and run the selftest
-        if: steps.check.outputs.tag
+      # The .dsc and the formula name the new tarball; the .dsc for the Debian
+      # revision rebuild counted up.
+      - name: Name the new tarball in the Debian lane and the formula
+        if: steps.deps.outputs.stale && !steps.check.outputs.tag
+        run: |
+          set -euo pipefail
+          bash scripts/obs/gen-deb.sh greaseweazle
+          # Downloads the tarball just published for its sha256.
+          python3 scripts/brew-sync.py --write greaseweazle
+
+      - name: Build the tarball offline and run the selftest
+        if: steps.check.outputs.tag || steps.deps.outputs.stale
         env:
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -euo pipefail
+          VERSION=${VERSION:-$(sed -n 's/^Version:[[:space:]]*//p' fedora/greaseweazle/greaseweazle.spec)}
           # What every lane builds with: the distribution's Python, pip,
           # setuptools and wheel, and requests (the manpage runs the help of
           # every action, and gw info imports requests as it loads).
@@ -189,19 +242,20 @@ jobs:
         id: commit
         env:
           TAG: ${{ steps.check.outputs.tag }}
+          STALE: ${{ steps.deps.outputs.stale }}
         run: |
           set -euo pipefail
           # What brew-pypi.py moved, one line each, for the commit message.
           moved=$(sed -n 's|^Formula/greaseweazle\.rb: ||p' "$RUNNER_TEMP/pypi.log" 2>/dev/null \
                   | grep -v '^PyPI resources already the newest' || true)
-          if [ -n "$TAG" ]; then
+          if [ -n "$TAG$STALE" ]; then
             git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle Formula/greaseweazle.rb
             if git diff --cached --quiet; then
-              echo "::error::Greaseweazle moved to ${TAG}, but the rewrite changed no file."
+              echo "::error::Greaseweazle's recipes were to move (${TAG:-vendored dependencies}), but the rewrite changed no file."
               exit 1
             fi
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            subject="chore: greaseweazle ${TAG}"
+            subject="chore: greaseweazle ${TAG:-vendored dependencies}"
           else
             git add Formula/greaseweazle.rb
             if git diff --cached --quiet; then
@@ -226,7 +280,7 @@ jobs:
           done
           [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
           # A formula change alone builds nothing on Linux.
-          [ -n "$TAG" ] || exit 0
+          [ -n "$TAG$STALE" ] || exit 0
 
           # Trigger branch = main's tree + a landing README, force-pushed: fires
           # ONLY the greaseweazle COPR job (.packit.yaml, ^build-greaseweazle$).
@@ -245,8 +299,14 @@ jobs:
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
 
+      - name: Fail on a vendored dependency vendor-pins.py left behind
+        if: steps.pins.outcome == 'failure'
+        run: |
+          echo "::error::vendor-pins.py failed (see its step): a newer release of a vendored dependency is not packaged, or PyPI could not be asked"
+          exit 1
+
       - name: Fail on a PyPI bump brew-pypi.py stopped
-        if: steps.pypi.outcome == 'failure'
+        if: always() && steps.pypi.outcome == 'failure'
         run: |
           echo "::error::brew-pypi.py failed (see its step): the formula's PyPI resources did not move this hour, or a newer release of one of them is out of its reach"
           exit 1

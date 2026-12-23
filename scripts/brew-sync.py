@@ -179,12 +179,13 @@ FORMULAE = {
     # Its PyPI resources are no spec's: brew-pypi.py writes them ("pypi").
     "greaseweazle": {
         "spec": "fedora/greaseweazle/greaseweazle.spec",
-        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$"},
+        # R: -2, -3, ... for another tarball of the same release (vendor-pins.py).
+        "fields": {"V": r"^Version:\s*([0-9.]+)\s*$", "R": r"^%global\s+vendorrev\s+(?:%\{nil\}|(-\d+))\s*$"},
         "version": None,  # the url gives it
         "slots": [
             (r"https://github\.com/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-[0-9.]+"
-             r"/greaseweazle-[0-9.]+-vendored\.tar\.xz",
-             GH + "/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-{V}/greaseweazle-{V}-vendored.tar.xz"),
+             r"(?:-[0-9]+)?/greaseweazle-[0-9.]+-vendored\.tar\.xz",
+             GH + "/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-{V}{R}/greaseweazle-{V}-vendored.tar.xz"),
         ],
         "pypi": True,
     },
@@ -384,8 +385,13 @@ def rewrite(cfg, formula_text, spec_text, fetch=sha256_of):
         lines[vi] = f'{VERSION_LINE.match(lines[vi]).group(1)}version "{want_version}"'
         lines = revise(lines, version_moved, url_moved)
     elif url_moved:
-        # The url gives the version: a new url is a new version.
-        lines = revise(lines, True, True)
+        # The url gives the version, in the file's name: a new name is a new
+        # version, the same name from another place a new source of it
+        # (greaseweazle's tarball with other dependencies).
+        def names(urls):
+            return [u.rsplit("/", 1)[1] for u in urls]
+        old = [URL_LINE.match(formula_text.split("\n")[ui]).group(2) for ui, _ in slots.values()]
+        lines = revise(lines, names(old) != names(want_urls), True)
     new = "\n".join(lines)
     left = drift(cfg, new, spec_text)
     if left:

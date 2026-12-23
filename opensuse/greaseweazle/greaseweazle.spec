@@ -2,6 +2,9 @@
 # is stripped at install and no debuginfo package is made, as for ps3dec. With
 # no debuginfo, the /usr/lib/.build-id links point at nothing.
 %global debug_package %{nil}
+# The same upstream release with other vendored dependencies is another tarball:
+# -2, -3, ... (scripts/vendor-pins.py); empty for a release's first one.
+%global vendorrev %{nil}
 %global _build_id_links none
 
 Name:           greaseweazle
@@ -25,7 +28,7 @@ URL:            https://github.com/keirf/greaseweazle
 #
 # The source tarball comes FIRST: the Debian lane takes the first remote Source
 # as its .orig tarball (scripts/obs/gen-deb.sh).
-Source0:        https://github.com/gmipf/packaging-media-preservation/releases/download/%{name}-vendored-%{version}/%{name}-%{version}-vendored.tar.xz
+Source0:        https://github.com/gmipf/packaging-media-preservation/releases/download/%{name}-vendored-%{version}%{vendorrev}/%{name}-%{version}-vendored.tar.xz
 # The build helper and the patch are the Fedora lane's files, fetched through
 # their URLs: download_files reads every Source: and Patch: URL, so nothing has
 # to be listed in _service, which only an `osc commit` can change. One copy

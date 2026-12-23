@@ -42,8 +42,9 @@ to, as soon as certifi no longer builds for the old one.
 
 Existing installs take a change only when the version or the `revision`
 grows. --write compares with the formula as committed (git HEAD): resources
-or Python changed under the same url -> HEAD's revision + 1; another url (a
-new release, written by brew-sync.py) -> no revision line.
+or Python changed under the same url, or the url changed but not the file's
+name (another tarball of the same release, written by brew-sync.py) -> HEAD's
+revision + 1; another file name (a new release) -> no revision line.
 """
 import datetime
 import http.client
@@ -435,9 +436,12 @@ def revise(text, base):
     if base is None:
         return text
     base_rev = int((REVISION.findall(base) or ["0"])[0])
-    if TOP_URL.findall(text) != TOP_URL.findall(base):
+
+    def names(t):
+        return [u.rsplit("/", 1)[-1] for u in TOP_URL.findall(t)]
+    if names(text) != names(base):
         want = 0
-    elif owned(text) != owned(base):
+    elif TOP_URL.findall(text) != TOP_URL.findall(base) or owned(text) != owned(base):
         want = base_rev + 1
     else:
         want = base_rev
