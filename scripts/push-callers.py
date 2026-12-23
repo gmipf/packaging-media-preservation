@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""push-callers.py -- does every workflow that pushes to main check what it pushed?
+"""push-callers.py -- does every workflow that pushes to main do it safely?
 
 A push made with a workflow's own token starts no workflow, so check-repo.yml's
 push trigger never sees a commit a watcher pushes. Until 2026-12-16 such a commit
@@ -11,9 +11,24 @@ workflow that pushes to main calls check-repo.yml after its push, and its run
 turns red with it. A new watcher that left the call out would push unchecked
 commits again, and nothing would say so; this says so.
 
+It also asks that a pushing job cannot meet another run of itself, and works on
+main and nothing else (2026-12-23: two overlapping runs of one watcher both
+bumped from the same commit, and the second ended red on a rebase conflict
+although everything had shipped; a manual run on a wip branch pushed that
+branch's commits to main, green):
+
+  - a concurrency group on the job or the whole workflow, with
+    cancel-in-progress false (cancelling a run between its push and the trigger
+    push loses that build). On the job, so that the jobs after it (homebrew.yml,
+    where the runner gate may wait long and cancel the run) do not hold the
+    group, and a re-run of those jobs never waits for it;
+  - its checkout says `ref: main`: the commit a run was queued on is stale once
+    another run has pushed, and on a branch it is the branch's commit.
+
   push-callers.py [<repo root>]
-      0 every workflow that pushes to main calls check-repo.yml as below
-      1 one does not, or the workflows cannot be read
+      0 every workflow that pushes to main calls check-repo.yml as below and is
+        serialised on main as above
+      1 one is not, or the workflows cannot be read
 
 As below: a job `uses: ./.github/workflows/check-repo.yml` `with: ref: main` (a
 called workflow checks out its caller's sha, the commit before the push), that
@@ -73,6 +88,24 @@ def call_faults(jid, job, pushers):
     return [f"job {jid} {f}" for f in faults]
 
 
+def race_faults(wf, jid):
+    """What lets a second run, or a run on a branch, spoil this job's push."""
+    job = jobs(wf)[jid]
+    faults = []
+    group = job.get("concurrency") or wf.get("concurrency")
+    if not group:
+        faults.append(f"job {jid} has no concurrency group: a second run meets the first one's push")
+    elif isinstance(group, dict) and group.get("cancel-in-progress", False) is not False:
+        faults.append(f"job {jid}: cancel-in-progress must stay false, or a run is cancelled between "
+                      "its push and its trigger push")
+    checkouts = [s for s in job.get("steps") or []
+                 if str((s or {}).get("uses", "")).startswith("actions/checkout@")
+                 and "repository" not in (s.get("with") or {})]
+    if not checkouts or any((s.get("with") or {}).get("ref") != "main" for s in checkouts):
+        faults.append(f"job {jid} does not check out `ref: main`: it pushes a stale commit, or a branch's")
+    return faults
+
+
 def problems(files):
     """-> (findings, number of workflows that push to main) for {file name: workflow}."""
     if CALLEE not in files:
@@ -90,6 +123,7 @@ def problems(files):
         if not pushers:
             continue
         pushing += 1
+        probs += [f"{name}: {f}" for jid in pushers for f in race_faults(wf, jid)]
         calls = {jid: job for jid, job in jobs(wf).items() if job.get("uses") == USES}
         if not calls:
             probs.append(f"{name}: pushes to main ({', '.join(pushers)}) and never calls {CALLEE}: "
@@ -118,7 +152,7 @@ def main(argv):
     if probs:
         print("\n".join(probs), file=sys.stderr)
         return 1
-    print(f"pushes to main: all {pushing} workflows that push call {CALLEE} on main")
+    print(f"pushes to main: all {pushing} workflows that push are serialised on main and call {CALLEE}")
     return 0
 
 

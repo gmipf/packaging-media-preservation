@@ -26,11 +26,20 @@ permissions:
 
 jobs:
   watch:
+    # One run of this job at a time, on main as it is now (push-callers.py): a
+    # second run would push against the first one's push, and a run started on
+    # a branch would push that branch's commits to main. On the job, not the
+    # workflow: the jobs after it must not hold the group.
+    concurrency:
+      group: watch-dic-releases
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.sync.outputs.changed }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
 
       - name: Sync discimagecreator and its helpers with their upstream master commits
         id: sync

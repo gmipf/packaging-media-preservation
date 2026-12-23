@@ -68,6 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: main
           persist-credentials: false
 
       # continue-on-error: a release this step will not take (a new tag form, a
@@ -163,6 +164,13 @@ jobs:
     # A failed watch job publishes nothing (the values below are empty then),
     # but the formula's PyPI resources still move.
     if: ${{ !cancelled() }}
+    # One run of this job at a time, on main as it is now (push-callers.py): a
+    # second run would push against the first one's push, and a run started on
+    # a branch would push that branch's commits to main. On the job, not the
+    # workflow: the jobs after it must not hold the group.
+    concurrency:
+      group: watch-greaseweazle
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -175,6 +183,8 @@ jobs:
       brew: ${{ steps.commit.outputs.brew }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
 
       - name: Take the pins the watch job tested
         if: env.ADOPT

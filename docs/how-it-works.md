@@ -322,6 +322,14 @@ before. So `scripts/upstream-version.py` turns the run red when
 `scripts/test-upstream-version.py` runs these cases through the watchers' own
 steps.
 
+One run of a watcher at a time, on `main` as it is now: a concurrency group on
+its `watch` job and `ref: main` on its checkout. A second run waits and then
+sees what the first one pushed, instead of pushing against it; a manual run
+started on a branch cannot take that branch's commits to `main`. The group is on
+the job, so a `homebrew.yml` run that is waiting for a macOS runner (or that the
+runner gate cancels) does not hold it. `scripts/push-callers.py` checks this for
+every workflow that pushes to `main`.
+
 Before anything else, every watcher asks each repository it follows whether it
 is archived (`scripts/upstream-archived.sh`, GitHub and Codeberg). An archived
 project never releases or commits again, so a watcher that asked only for the
