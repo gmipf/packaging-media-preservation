@@ -41,7 +41,7 @@ SHIPPED = p.macro((ROOT / p.FEDORA).read_text(), "psver")
 NET = p.macro((ROOT / p.FEDORA).read_text(), "psnet")
 NEW = "%d.%d.%d" % (p.vkey(SHIPPED)[0], p.vkey(SHIPPED)[1] + 1, 0)
 NOW = datetime(2026, 12, 14, 20, 0, tzinfo=timezone.utc)
-FILES = (p.FEDORA, p.OPENSUSE, p.HELPER, p.DEB_HELPER, p.CHANGELOG) + p.MARKERS
+FILES = (p.FEDORA, p.OPENSUSE, p.HELPER, p.DEB_HELPER, p.CHANGELOG, p.NEED) + p.MARKERS
 
 
 def sha(b):
@@ -199,10 +199,10 @@ def run_take(gh, version=NEW, net=NET, needs=None, mutate=None):
         after = snapshot(root)
         changed = {rel for rel in FILES if before[rel] != after[rel]}
         pins = p.read_pins((root / p.HELPER).read_text())
-        written = changed == {p.HELPER, p.DEB_HELPER} and (root / p.HELPER).read_bytes() == \
+        written = changed - {p.NEED} == {p.HELPER, p.DEB_HELPER} and (root / p.HELPER).read_bytes() == \
             (root / p.DEB_HELPER).read_bytes() and pins == {
                 p.asset(version, net, rid): sha(body(version, net, rid)) for rid in p.LINUX}
-        return rc, written, changed <= {p.HELPER, p.DEB_HELPER}, err
+        return rc, written, changed <= {p.HELPER, p.DEB_HELPER, p.NEED}, err
 
 
 g = FakeGitHub(release(NEW))
@@ -257,6 +257,66 @@ check("take: GRIND_GLIBC missing -> refused",
       run_take(FakeGitHub(release(NEW)),
                mutate=lambda r: [edit(r, rel, "GRIND_GLIBC=", "GRIND_LIBC=") for rel in (p.HELPER, p.DEB_HELPER)])[:2],
       (p.REFUSED, False))
+
+
+# ------------------------------------------------------------- need and guard
+
+def after_take(needs, pre=None):
+    """(take's rc, NEED's content, guard's rc now, guard's rc on the next hour's run)"""
+    with scratch() as root:
+        if pre:
+            pre(root)
+        with tempfile.TemporaryDirectory() as out:
+            rc = quiet(p.take, FakeGitHub(release(NEW)), root, NEW, NET, pathlib.Path(out),
+                       need_of=lambda path, member: needs)[0]
+        first = quiet(p.guard, root)[0]
+        quiet(p.current, FakeGitHub(release(NEW)), root)
+        return rc, (root / p.NEED).read_text(), first, quiet(p.guard, root)[0]
+
+
+check("need: taken as measured, guard fits", after_take(34), (0, "34\n", 0, 0))
+check("need: lower than the guard -> packaged, the need kept, red now and on the next run",
+      after_take(33), (p.OBSOLETE, "33\n", p.REFUSED, p.REFUSED))
+check("need: higher than the guard -> refused, the old need stays, guard fits it",
+      after_take(35), (p.REFUSED, (ROOT / p.NEED).read_text(), 0, 0))
+
+
+def guard_after(mutate):
+    with scratch() as root:
+        mutate(root)
+        return quiet(p.guard, root)[0]
+
+
+def set_guard(value):
+    return lambda r: [edit(r, rel, "GRIND_GLIBC=34", f"GRIND_GLIBC={value}") for rel in (p.HELPER, p.DEB_HELPER)]
+
+
+check("guard: as committed -> 0", guard_after(lambda r: None), 0)
+check("guard: floor above the need -> 1", guard_after(set_guard(40)), p.REFUSED)
+check("guard: floor below the need -> 1", guard_after(set_guard(28)), p.REFUSED)
+check("guard: the need file gone -> 1", guard_after(lambda r: (r / p.NEED).unlink()), p.REFUSED)
+check("guard: the need file no number -> 1", guard_after(lambda r: (r / p.NEED).write_text("2.34\n")), p.REFUSED)
+check("guard: no GRIND_GLIBC line -> 1",
+      guard_after(lambda r: [edit(r, rel, "GRIND_GLIBC=", "GRIND_LIBC=") for rel in (p.HELPER, p.DEB_HELPER)]),
+      p.REFUSED)
+check("guard: neither readable -> 1, not equal by being both nothing",
+      guard_after(lambda r: [(r / p.NEED).unlink()] + [edit(r, rel, "GRIND_GLIBC=", "GRIND_LIBC=")
+                                                        for rel in (p.HELPER, p.DEB_HELPER)]), p.REFUSED)
+check("check: the floor below the need -> 1", problems_after(set_guard(28)), 1)
+check("check: the floor above the need is the watcher's to report -> 0", problems_after(set_guard(40)), 0)
+check("check: the need file gone -> 1", problems_after(lambda r: (r / p.NEED).unlink()), 1)
+check("main: guard runs offline on the committed tree", quiet(p.main, ["guard"])[0], 0)
+
+# The watcher's side: guard runs on every run, and the bump commits the need.
+workflow = (ROOT / ".github/workflows/watch-protectionscan.yml").read_text()
+steps = re.split(r"(?m)^      - ", workflow)
+guard_steps = [s for s in steps if "protectionscan-pins.py guard" in s]
+check("watcher: one step runs guard, and without a condition",
+      (len(guard_steps), any(re.search(r"(?m)^        if:", s) for s in guard_steps)), (1, False))
+sync = [s for s in steps if "protectionscan-pins.py take" in s]
+check("watcher: the bump commits the measured need",
+      (len(sync), bool(sync) and re.search(rf"git add[^\n]*(?:\\\n[^\n]*)*{re.escape(p.NEED)}", sync[0]) is not None),
+      (1, True))
 
 
 # The real measurement, on zips without a bundle: never a pass.

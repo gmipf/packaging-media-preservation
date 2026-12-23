@@ -10,13 +10,20 @@ asset can still be replaced under its name. So the two Linux zips are pinned by
 sha256 in PINS of protectionscan-build.sh (fedora/ and its byte-identical Debian
 copy), which every lane runs before it unpacks anything, and the bundled
 libGrindCore's glibc need is measured against GRIND_GLIBC there, the floor of
-the wrapper's EL8 guard.
+the wrapper's EL8 guard. What `take` measured is kept in NEED, next to the
+helper: `take` runs only when upstream releases, so a guard that no longer
+fits has to be read from the tree on every run to stay red until someone moves
+it.
 
   protectionscan-pins.py check
       offline: PINS names exactly the linux-x64 and linux-arm64 zips of psver
       and psnet in the Fedora spec, the openSUSE spec carries the same two
       macros, the Debian copy of the helper is identical, the three
-      .upstream-tag files and the Debian changelog name psver. 0 ok · 1 not.
+      .upstream-tag files and the Debian changelog name psver, and GRIND_GLIBC
+      is not below the need in NEED. 0 ok · 1 not.
+  protectionscan-pins.py guard
+      offline: is GRIND_GLIBC still the need in NEED? 0 yes · 1 no, or one of
+      them is unreadable. watch-protectionscan.yml runs it every hour.
   protectionscan-pins.py latest
       print "<version> <net>" of upstream's latest release: a tag of the form
       <major>.<minor>.<patch>, not older than psver, with all four zips under
@@ -26,7 +33,7 @@ the wrapper's EL8 guard.
       download both Linux zips of release <version> into <dir>, check each
       against the sha256 digest GitHub lists, measure the glibc the libGrindCore
       in each binary needs against GRIND_GLIBC, then write PINS into both copies
-      of the helper. 0 written · 3 written, but GRIND_GLIBC asks for more glibc
+      of the helper and the need into NEED. 0 written · 3 written, but GRIND_GLIBC asks for more glibc
       than the binaries need (a session lowers or removes the guard) · 1
       refused, nothing written · 2 usage.
   protectionscan-pins.py current
@@ -48,6 +55,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "SabreTools/BinaryObjectScanner"
 HELPER = "fedora/protectionscan/protectionscan-build.sh"
 DEB_HELPER = "ubuntu/protectionscan/debian/protectionscan-build.sh"
+NEED = "fedora/protectionscan/.grind-need"
 FEDORA = "fedora/protectionscan/protectionscan.spec"
 OPENSUSE = "opensuse/protectionscan/protectionscan.spec"
 CHANGELOG = "ubuntu/protectionscan/debian/changelog"
@@ -122,6 +130,15 @@ def guard_glibc(root):
     return int(found[0]) if len(found) == 1 else None
 
 
+def measured_need(root):
+    """The glibc 2.<n> need `take` measured for the shipped release, or None."""
+    try:
+        text = (root / NEED).read_text().strip()
+    except OSError:
+        return None
+    return int(text) if re.fullmatch(r"[0-9]+", text) else None
+
+
 def check(root):
     probs = []
     fedora = (root / FEDORA).read_text()
@@ -141,8 +158,14 @@ def check(root):
         probs.append(f"{HELPER}: no single PINS='...' block of '<sha256>  <zip>' lines")
     elif set(pins) != want:
         probs.append(f"{HELPER}: PINS names {sorted(pins)}, the spec ships {sorted(want)}")
-    if guard_glibc(root) is None:
+    guard_at, need = guard_glibc(root), measured_need(root)
+    if guard_at is None:
         probs.append(f"{HELPER}: no single GRIND_GLIBC=<n> line")
+    if need is None:
+        probs.append(f"{NEED}: missing or no number")
+    elif guard_at is not None and need > guard_at:
+        probs.append(f"{HELPER}: GRIND_GLIBC={guard_at} is below the {need} {NEED} measured: the guard "
+                     f"misses systems that lose archive results")
     for m in MARKERS:
         got = (root / m).read_text().strip() if (root / m).exists() else "(missing)"
         if got != ver:
@@ -298,6 +321,7 @@ def take(gh, root, version, net, outdir, need_of=grind_need):
         return REFUSED
 
     write_pins(root, {name: want[name][1] for name in names})
+    (root / NEED).write_text(f"{top}\n")
     print(f"Pinned the two Linux zips of ProtectionScan {version} ({net}); libGrindCore needs "
           f"glibc 2.{top}.")
     if top < guard:
@@ -307,6 +331,22 @@ def take(gh, root, version, net, outdir, need_of=grind_need):
               f"copies of {HELPER} (or removes the PS-GLIBC-GUARD block once the need is 2.28 or less) "
               f"and updates the texts that name 2.{guard}. Measured: {shown}.")
         return OBSOLETE
+    return 0
+
+
+def guard(root):
+    at, need = guard_glibc(root), measured_need(root)
+    if at is None or need is None:
+        error(f"Cannot tell whether the wrapper's glibc guard still fits: GRIND_GLIBC in {HELPER} is "
+              f"{at}, the measured need in {NEED} is {need}.")
+        return REFUSED
+    if at != need:
+        error(f"The wrapper's guard asks for glibc 2.{at} (GRIND_GLIBC in {HELPER}), but the libGrindCore in "
+              f"the ProtectionScan release we ship needs 2.{need} ({NEED}). A session moves GRIND_GLIBC to "
+              f"{need} in both copies of the helper (or removes the PS-GLIBC-GUARD block once the need is "
+              f"2.28 or less) and updates the texts that name 2.{at}.")
+        return REFUSED
+    print(f"The glibc guard (2.{at}) is what ProtectionScan's libGrindCore needs.")
     return 0
 
 
@@ -350,6 +390,8 @@ def main(argv):
         if not probs:
             print("protectionscan pins: the helper pins the zips both specs ship, all lanes at one version")
         return REFUSED if probs else 0
+    if argv == ["guard"]:
+        return guard(ROOT)
     if argv == ["latest"]:
         return latest(GitHub(), ROOT)
     if argv[:1] == ["take"] and len(argv) == 4 and VERSION_RE.fullmatch(argv[1]) \

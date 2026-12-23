@@ -79,14 +79,13 @@ jobs:
           # the glibc of the bundled libGrindCore measured against GRIND_GLIBC,
           # then pinned in both copies of protectionscan-build.sh.
           # 0 pinned · 3 pinned, but the guard asks for more glibc than this
-          # release needs (red at the end of the job) · anything else: refused,
+          # release needs (the guard step below is red) · anything else: refused,
           # nothing written, protectionscan stays at $LOCAL.
           command -v readelf >/dev/null || sudo apt-get install -y -qq binutils >/dev/null
           rc=0
           python3 scripts/protectionscan-pins.py take "$VER" "$NET" "$RUNNER_TEMP/ps-zips" || rc=$?
           case $rc in
-            0)  ;;
-            3)  echo "grind_obsolete=1" >> "$GITHUB_OUTPUT" ;;
+            0|3) ;;    # 3: the guard step below turns red, every run until fixed
             *)  exit 1 ;;
           esac
 
@@ -138,6 +137,7 @@ jobs:
           python3 scripts/protectionscan-pins.py check
           git add "$SPEC" "$MARKER" fedora/protectionscan/protectionscan-build.sh \
                   "$UB/debian/protectionscan-build.sh" "$UB/.upstream-tag" "$UB/debian/changelog" \
+                  fedora/protectionscan/.grind-need \
                   opensuse/protectionscan/protectionscan.spec opensuse/protectionscan/.upstream-tag
           if git diff --cached --quiet; then
             echo "::error::BinaryObjectScanner moved from ${LOCAL} to ${VER}, but the rewrite changed no file."
@@ -182,16 +182,14 @@ jobs:
       # scans only with -na, because the libGrindCore ProtectionScan bundles for
       # archives needs that glibc (EL8: archives skipped without an error,
       # measured 2026-12-14). The sync step measures the need in every release
-      # it takes: a HIGHER need is refused there (the guard would miss systems
-      # that lose archive results); a LOWER one is packaged, since the guard
-      # only refuses more than it must, and turns red here, so the guard does
-      # not outlive its reason.
+      # it takes and keeps it in fedora/protectionscan/.grind-need: a HIGHER
+      # need is refused there (the guard would miss systems that lose archive
+      # results); a LOWER one is packaged, since the guard only refuses more
+      # than it must. This step compares the two on every run, not only on the
+      # run that took the release, so it stays red until the guard is moved.
       # full-automation-exception: protectionscan/glibc-guard — raising or lowering GRIND_GLIBC in fedora/protectionscan/protectionscan-build.sh (or removing the guard) is done by a session, because the texts that name the glibc floor (both specs' description, docs/how-it-works.md, the COPR instructions) change with it and must be published; the watcher only measures that it is due (user decision 2026-12-14: guard as in mpf)
       - name: Is the wrapper's glibc guard still what ProtectionScan needs?
-        if: steps.sync.outputs.grind_obsolete == '1'
-        run: |
-          echo "::error::The libGrindCore in the ProtectionScan release just packaged needs less glibc than GRIND_GLIBC in fedora/protectionscan/protectionscan-build.sh assumes (numbers in the sync step above). A session lowers it in both copies of the helper, or removes the PS-GLIBC-GUARD block if ProtectionScan now runs on glibc 2.28, and updates the texts that name the floor."
-          exit 1
+        run: python3 scripts/protectionscan-pins.py guard
 
   # Tell OBS to re-pull the recipe from main and rebuild what changed.
   obs:

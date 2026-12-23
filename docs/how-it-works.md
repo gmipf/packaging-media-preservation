@@ -231,8 +231,10 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   builds only and is not followed) and reads the .NET version from the zip
   names. It pins both Linux zips by the sha256 GitHub lists and measures the
   glibc the bundled archive library needs against the wrapper's 2.34 floor: a
-  higher need is not taken, a lower one is packaged and turns the watcher red,
-  so the guard does not outlive its reason. Other zips under a release we
+  higher need is not taken, a lower one is packaged and turns the watcher red.
+  The measured need is kept in `fedora/protectionscan/.grind-need` and compared
+  with the floor on every run, so it stays red until the guard is moved and
+  does not outlive its reason. Other zips under a release we
   already ship turn it red instead of being pinned under the same version.
 - **ciderpress2** follows CiderPress II's releases (`v<major>.<minor>.<patch>`).
   `watch-ciderpress2.yml` polls hourly and takes a release once both zips we
