@@ -65,6 +65,11 @@ became constant (URLs on main only) it cannot differ from git whatever the spec
 says, and on 2026-07-24 OBS built an old mpf revision, green, for hours while a
 check of the _service file said "in sync".
 
+3. The _service OBS runs, against opensuse/<pkg>/_service on main: it reaches
+   OBS only through `osc commit` by a person, so a forgotten one leaves OBS
+   fetching what the old one names, green (only status.sh compared until
+   2026-12-23). ERROR once main's has had its content for GRACE.
+
 The reference is origin/main, never a working tree: OBS fetches the recipe from
 main itself. A clone that is as old as a stale OBS agrees with it and reports
 "ok" for exactly the lost trigger this is for (status.sh, 2026-07-25).
@@ -276,6 +281,25 @@ def show(commit, path):
     return git("show", blob)
 
 
+def obs_text(path):
+    """The _service at PUBLIC+path as text; raises unless it is one."""
+    with urllib.request.urlopen(PUBLIC + path, timeout=60) as r:
+        body = r.read().decode()
+    if "<services" not in body:
+        raise ValueError(f"{path}: not a _service document")
+    return body
+
+
+def judge_service(obs_has, main_has, age):
+    """-> (state, detail); age: seconds since main last changed the file."""
+    h = GRACE // 3600
+    if obs_has.rstrip("\n") == main_has.rstrip("\n"):
+        return "ok", "_service as on main"
+    if age < GRACE:
+        return "wait", f"OBS runs another _service; main changed it less than {h} h ago"
+    return "ERROR", f"OBS runs another _service than main has had for more than {h} h: `osc commit` it"
+
+
 def spec_version(commit, pkg, tmp):
     """Version of opensuse/<pkg>/<pkg>.spec at commit, None if it has no such spec."""
     blob = f"{commit}:opensuse/{pkg}/{pkg}.spec"
@@ -340,6 +364,21 @@ def main():
             except Exception as e:
                 state, detail = "ERROR", f"could not measure: {type(e).__name__}: {e}"
             report(state, pkg, detail)
+
+    same = 0
+    for pkg in packages:
+        path = f"opensuse/{pkg}/_service"
+        try:
+            age = now - int(git("log", "-1", "--format=%ct", REF, "--", path))
+            state, detail = judge_service(obs_text(f"/source/{PROJECT}/{pkg}/_service"), show(REF, path), age)
+        except Exception as e:
+            state, detail = "ERROR", f"_service: could not measure: {type(e).__name__}: {e}"
+        if state == "ok":
+            same += 1
+        else:
+            report(state, pkg, detail)
+    if same:
+        print(f"{'ok':<9} {'_service':<17} {same} of {len(packages)} as on main")
 
     print("summary   " + " · ".join(f"{v}x {k}" for k, v in sorted(tally.items())))
     sys.exit(1 if tally.get("ERROR") else 0)

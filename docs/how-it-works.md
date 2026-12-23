@@ -99,6 +99,8 @@ job, for both architectures of its spec and for Fedora and EPEL. mpf is the exce
 version `main` moved past more than a day ago, or when a package is switched off
 in a repository whose recipe should build it (every Debian/Ubuntu repository
 needs a per-package enable; only a `rust-targets.tsv` `out` cell excuses one).
+It also compares each package's `_service` on OBS with `main`'s, since only an
+`osc commit` by a person carries it there.
 
 "Hourly" is the schedule, not a promise: GitHub starts scheduled workflows
 late when it is busy, or drops them. Here they ran about 6 hours apart in

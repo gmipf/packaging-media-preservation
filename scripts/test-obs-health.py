@@ -244,5 +244,26 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         h.PUBLIC = saved
 
+# --- the _service OBS runs (2026-12-23) -----------------------------------------
+S = "<services><service name='download_url'/></services>"
+OLD, DAY = "<services/>", 24 * 3600
+for label, (on_obs, main_has, age), expect in (
+        ("equal", (S, S, 999 * DAY), "ok"),
+        ("equal but for the final newline", (S, S + "\n", 999 * DAY), "ok"),
+        ("changed on main 2 h ago", (OLD, S, 2 * 3600), "wait"),
+        ("never committed to OBS", (OLD, S, 3 * DAY), "ERROR")):
+    check(f"_service: {label}", h.judge_service(on_obs, main_has, age)[0], expect)
+with tempfile.TemporaryDirectory() as tmp:
+    pathlib.Path(tmp, "html").write_text("<html>maintenance</html>\n")
+    saved, h.PUBLIC = h.PUBLIC, "file://" + tmp
+    try:
+        try:
+            got = h.obs_text("/html")
+        except Exception as e:
+            got = type(e).__name__
+        check("_service: an answer that is none", got, "ValueError")
+    finally:
+        h.PUBLIC = saved
+
 print(f"{'FAILED' if failures else 'passed'}: {failures} of the cases above disagree")
 sys.exit(1 if failures else 0)
