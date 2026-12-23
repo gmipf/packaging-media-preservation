@@ -288,7 +288,7 @@ for pkg in disc-xplorer redumper-dx; do
     if [ -z "$MISS" ]; then dx_ok "Rezept ${pkg} in allen drei Lanes"; else dx_bad "Rezept ${pkg} FEHLT in:${MISS}"; fi
 done
 
-hr "Workflow-Laeufe (letzte 80)"
+hr "Workflow-Laeufe (je Workflow die letzten 30)"
 # Same trap as the OBS block below, but pointing the OTHER way, which is why this
 # one is the dangerous one: when `gh` fails, RUNS is empty, every jq filter below
 # yields nothing, RED comes out empty -- and empty RED prints "keine offenen
@@ -301,25 +301,27 @@ hr "Workflow-Laeufe (letzte 80)"
 # prints nothing, so nothing anywhere goes wrong loudly.
 #
 # So verify an ANSWER arrived -- a JSON array -- before believing what it implies.
-# An empty array is a real measurement ("no runs"); no array is no measurement.
-# 80, not 40: since 2026-12-02 every completed homebrew or Brew-watcher run
-# starts a rerun-unacquired run, which is listed as `skipped` when it has
-# nothing to do (measured: 46880906687) -- half the window would be those.
-if ! RUNS=$(gh run list -R "$GH_REPO" --limit 80 \
-            --json workflowName,conclusion,createdAt,databaseId,attempt 2>/dev/null) \
-   || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$RUNS"; then
-    echo "  gh nicht erreichbar — Workflow-Zustand UNGEPRUEFT (keine Entwarnung)"
-    RUNS=""
-fi
-if [ -n "$RUNS" ]; then
-# Only workflows that still exist on main. A workflow whose file is gone can
-# never run again, so its last red run would stand here forever and train the
-# reader to skip this list (2026-10-13: a throwaway probe from the day before).
-# Those are named below as history, not hidden.
-LIVE=$(sed -n 's/^name:[[:space:]]*//p' "$REPO"/.github/workflows/*.yml | jq -R . | jq -s .)
-GONE=$(jq -r --argjson live "$LIVE" '[.[].workflowName | select(. as $n | $live | index($n) | not)]
-             | unique | join(", ")' <<<"$RUNS")
-RUNS=$(jq --argjson live "$LIVE" '[.[] | select(.workflowName as $n | $live | index($n))]' <<<"$RUNS")
+# No array is no measurement, and no run at all is none either.
+#
+# Asked per workflow since 2026-12-23: `gh run list --limit 80` for the whole
+# repository reached back about 17 hours, so a red or cancelled weekly run fell
+# out of it and the all-clear covered it. 30 runs, because rerun-unacquired is
+# mostly `skipped` runs.
+RUNS='[]'
+NOANSWER="" NORUN=""
+for f in "$REPO"/.github/workflows/*.yml; do
+    wf=$(basename "$f")
+    if ! r=$(gh run list -R "$GH_REPO" --workflow "$wf" --limit 30 \
+             --json workflowName,conclusion,createdAt,databaseId,attempt 2>/dev/null) \
+       || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$r"; then
+        NOANSWER="$NOANSWER $wf"
+        continue
+    fi
+    if [ "$(jq 'map(select(.conclusion == "success" or .conclusion == "failure")) | length' <<<"$r")" = 0 ]; then
+        NORUN="$NORUN $wf"
+    fi
+    RUNS=$(jq -n --argjson a "$RUNS" --argjson b "$r" '$a + $b')
+done
 RED=$(jq -r '[.[] | select(.conclusion == "success" or .conclusion == "failure")]
              | group_by(.workflowName)
              | map(sort_by(.createdAt) | last)
@@ -335,9 +337,11 @@ HEALED=$(jq -r '[group_by(.workflowName)[]
 if [ -n "$RED" ]; then
     printf '\033[31m%s\033[0m\n' "$RED"
     echo "  -> Grund lesen: gh run view -R $GH_REPO <id> --log-failed"
-else
+elif [ -z "$NOANSWER$NORUN" ]; then
     echo "  keine offenen (letzter Lauf jedes Workflows ist gruen)"
 fi
+[ -z "$NOANSWER" ] || printf '  \033[33mUNKLAR\033[0m gh nicht befragbar, keine Entwarnung:%s\n' "$NOANSWER"
+[ -z "$NORUN" ] || printf '  \033[33mUNKLAR\033[0m kein abgeschlossener Lauf unter den letzten 30:%s\n' "$NORUN"
 if [ "${HEALED:-0}" -gt 0 ]; then
     echo "  (${HEALED} rote Laeufe im Fenster, seither von einem gruenen Lauf abgeloest)"
 fi
@@ -355,8 +359,6 @@ if [ -n "$CANC" ]; then
     printf '\033[33m%s\033[0m\n' "$CANC"
     echo "  -> nicht neu gestartet: gh workflow run rerun-unacquired.yml -R $GH_REPO -f run_id=<run> -f attempt=<attempt>"
     echo "     (attempt 3 bleibt so: ungetestet, der Wochenlauf von homebrew.yml testet alle Formeln neu)"
-fi
-[ -z "$GONE" ] || echo "  (nur Historie, Datei nicht mehr auf main: ${GONE})"
 fi
 
 hr "Zeitplaene — feuert jeder geplante Workflow noch?"
