@@ -54,8 +54,11 @@ jobs:
           # (state "uploaded"). The names come from two spec macros, mpfnet and
           # mpfcfg; debian/rules and the .packit.yaml archive line match the
           # form, so these two lines are the only copy of the names.
-          ASSETS=$(gh api repos/SabreTools/MPF/releases/tags/rolling \
-                     --jq '.assets[] | select(.state == "uploaded") | .name')
+          read_assets() {
+            gh api repos/SabreTools/MPF/releases/tags/rolling \
+              --jq '.assets[] | select(.state == "uploaded") | .name'
+          }
+          ASSETS=$(read_assets)
           spec_net=$(sed -nE 's/^%global mpfnet[[:space:]]+//p' "$SPEC")
           spec_cfg=$(sed -nE 's/^%global mpfcfg[[:space:]]+//p' "$SPEC")
           [ -n "$spec_net" ] && [ -n "$spec_cfg" ] \
@@ -69,8 +72,23 @@ jobs:
               done
             done
           }
+          # A set can be missing zips only because MPF is uploading them: it moves
+          # the rolling tag first and uploads after it, in the run for that commit.
+          # While that run goes, this step ends green and a later one looks again.
+          # Once it is over the list is read once more (it may have ended after
+          # the read above) and whatever is missing then is a fault.
+          wait_for_upload() {
+            local rc=0
+            python3 scripts/mpf-pins.py building "$UPSTREAM_SHA_FULL" || rc=$?
+            case $rc in
+              75) exit 0 ;;
+              0)  ASSETS=$(read_assets) ;;
+              *)  exit 1 ;;
+            esac
+          }
 
           if [ "$UPSTREAM_SHA_FULL" = "$LOCAL_SHA" ]; then
+            has_set "$spec_net" "$spec_cfg" || wait_for_upload
             if ! has_set "$spec_net" "$spec_cfg"; then
               echo "::error::The rolling release no longer carries all six MPF.{Check,CLI,Avalonia}_${spec_net}_linux-{x64,arm64}_${spec_cfg}.zip our recipes download, although its tag did not move (${LOCAL_SHA:0:8}). Every rebuild of mpf fails on the download until upstream moves the tag again; this watcher then picks the new set. Assets seen: $(tr '\n' ' ' <<<"$ASSETS")"
               exit 1
@@ -97,7 +115,7 @@ jobs:
           # until MPF master is done ("fest bis Freigabe"). Releasing = deleting
           # the file. Red while held, so a forgotten hold cannot go quiet.
           # full-automation-exception: mpf/hold — while fedora/mpf/.hold exists no MPF build is packaged; releasing it is the user's call once MPF master is done (user, 2026-10-13: "fest bis Freigabe", after MPF 377de1d0 broke every dump while more repairs were in progress). Idle since the release that evening at c97cda44: no .hold exists, the step is kept for the next time
-          if [ -s fedora/mpf/.hold ]; then
+          if [ -e fedora/mpf/.hold ]; then
             echo "::error::mpf is held at ${LOCAL_SHA:0:8} on purpose and was NOT moved to ${UPSTREAM_SHA_FULL:0:8}: $(head -1 fedora/mpf/.hold) Released by a human: delete fedora/mpf/.hold once MPF master is done."
             exit 1
           fi
@@ -107,11 +125,11 @@ jobs:
 
           # All three csproj files (MPF.Check, MPF.CLI, MPF.Avalonia) carry
           # the same <VersionPrefix>. Reading just one is enough.
-          UPSTREAM_VERSION=$(curl -fsSL "https://raw.githubusercontent.com/SabreTools/MPF/${UPSTREAM_SHA_FULL}/MPF.Check/MPF.Check.csproj" \
-                             | grep -oP '(?<=<VersionPrefix>)[^<]+' | head -1)
-
+          CSPROJ_URL="https://raw.githubusercontent.com/SabreTools/MPF/${UPSTREAM_SHA_FULL}/MPF.Check/MPF.Check.csproj"
+          CSPROJ=$(curl -fsSL "$CSPROJ_URL") || { echo "::error::Could not read $CSPROJ_URL"; exit 1; }
+          UPSTREAM_VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' <<<"$CSPROJ" | head -1) || true
           if [ -z "$UPSTREAM_VERSION" ]; then
-            echo "Failed to extract VersionPrefix from csproj"
+            echo "::error::no <VersionPrefix> in MPF.Check/MPF.Check.csproj at ${UPSTREAM_SHA} -- upstream layout changed"
             exit 1
           fi
 
@@ -145,11 +163,18 @@ jobs:
           # is the only source of all three (user decision 2026-11-17). No
           # complete set: red, and the version does NOT move -- a version whose
           # zips do not exist only turns every farm red later.
-          BEST=$(sed -nE 's/^MPF\.(Check|CLI|Avalonia)_(net[0-9]+\.[0-9]+)_linux-(x64|arm64)_(debug|release)\.zip$/\2 \4/p' <<<"$ASSETS" \
-                 | sort -u \
-                 | while read -r n c; do if has_set "$n" "$c"; then printf '%s %s\n' "$n" "$c"; fi; done \
-                 | awk '{split(substr($1,4),v,"."); printf "%05d %05d %d %s %s\n", v[1], v[2], ($2=="release"), $1, $2}' \
-                 | sort -r | awk 'NR==1 {print $4, $5}')
+          best_set() {
+            sed -nE 's/^MPF\.(Check|CLI|Avalonia)_(net[0-9]+\.[0-9]+)_linux-(x64|arm64)_(debug|release)\.zip$/\2 \4/p' <<<"$ASSETS" \
+              | sort -u \
+              | while read -r n c; do if has_set "$n" "$c"; then printf '%s %s\n' "$n" "$c"; fi; done \
+              | awk '{split(substr($1,4),v,"."); printf "%05d %05d %d %s %s\n", v[1], v[2], ($2=="release"), $1, $2}' \
+              | sort -r | awk 'NR==1 {print $4, $5}'
+          }
+          BEST=$(best_set)
+          if [ -z "$BEST" ]; then
+            wait_for_upload
+            BEST=$(best_set)
+          fi
           if [ -z "$BEST" ]; then
             echo "::error::MPF's rolling release (${UPSTREAM_SHA}) has no complete Linux set: no <net>/<config> with all six MPF.{Check,CLI,Avalonia}_<net>_linux-{x64,arm64}_<config>.zip uploaded. Not packaged; mpf stays at ${LOCAL_SHA:0:8} and moves by itself once upstream publishes one. Assets seen: $(tr '\n' ' ' <<<"$ASSETS")"
             exit 1

@@ -369,6 +369,38 @@ check("fetchable: pins inconsistent -> cannot tell",
       run_fetchable(pinned_github(), mutate=edit(p.OPENSUSE, cli_arm, "0" * 64)), p.REFUSED)
 
 
+# --- building: is MPF still uploading this commit's zips? -----------------------------
+def run_building(**changes):
+    g = FakeGitHub()
+    if "run_list" in changes:
+        g.run_list = changes.pop("run_list")
+    elif changes:
+        g.run_list[0].update(changes)
+    with contextlib.redirect_stdout(io.StringIO()):
+        return p.building(g, SHA, now=NOW)
+
+
+going = {"status": "in_progress", "conclusion": None, "run_started_at": "2026-11-17T20:30:00Z"}
+check("building: run going -> wait", run_building(**going), p.WAIT)
+check("building: run queued -> wait", run_building(**dict(going, status="queued")), p.WAIT)
+check("building: run done -> no", run_building(), 0)
+check("building: run failed -> no, nothing more is coming", run_building(conclusion="failure"), 0)
+check("building: run going for 9 h -> no, it is stuck",
+      run_building(**dict(going, run_started_at="2026-11-17T12:00:00Z")), 0)
+check("building: no run for the commit -> no", run_building(run_list=[]), 0)
+check("building: only a run of another branch is going -> no", run_building(**dict(going, head_branch="wip")), 0)
+
+
+class NoRuns(FakeGitHub):
+    def runs(self, sha_):
+        raise OSError("HTTP Error 503: Service Unavailable")
+
+
+with contextlib.redirect_stdout(io.StringIO()):
+    rc = p.building(NoRuns(), SHA, now=NOW)
+check("building: GitHub unreadable -> cannot tell, red", rc, p.REFUSED)
+
+
 # --- mirror: this repository's copy of the macOS zips ---------------------------------
 class FakeMirror:
     """Releases in memory; GitHub's digest is the sha256 of what was uploaded.

@@ -322,8 +322,99 @@ def consumer_pins_one_at_a_time():
     check("pins: the trigger note survives a red step", str(note["if"]).startswith("always()"), True)
 
 
+# ------------------------------------------------------------------ MPF rolling
+
+MPF_WF = "watch-mpf-rolling.yml"
+OLD, NEW = "a" * 40, "b" * 40
+ZIPS = [f"MPF.{t}_net11.0_linux-{r}_debug.zip" for t in ("Check", "CLI", "Avalonia") for r in ("x64", "arm64")]
+
+MPF_PINS = '''#!/usr/bin/env python3
+# Stand-in for mpf-pins.py: answers each command with STUB_<COMMAND>.
+import os, pathlib, sys
+with open(pathlib.Path(os.environ["STUB"]) / "calls.log", "a") as f:
+    f.write(f"mpf-pins {sys.argv[1]}\\n")
+sys.exit(int(os.environ.get("STUB_" + sys.argv[1].upper(), "75" if sys.argv[1] == "take" else "0")))
+'''
+
+
+def release(names):
+    return {"published_at": "2026-12-23T10:00:00Z",
+            "assets": [{"name": n, "state": "uploaded"} for n in names]}
+
+
+def mpf(tag, assets, again=None, env=None, hold=None, csproj="<VersionPrefix>3.12.0</VersionPrefix>\n"):
+    """Run the MPF sync step: the rolling tag names `tag`, the release lists `assets` (and `again`
+    from the second read on)."""
+    files = {
+        "scripts/mpf-pins.py": MPF_PINS,
+        "scripts/upstream-archived.sh": ARCHIVED,
+        "fedora/mpf/mpf.spec": "%global mpfnet         net11.0\n%global mpfcfg         debug\n",
+        "fedora/mpf/.rolling-sha": OLD + "\n",
+        "README.md": "readme\n",
+    }
+    if hold is not None:
+        files["fedora/mpf/.hold"] = hold
+    answers = {"gh/repos_SabreTools_MPF_git_refs_tags_rolling.json": {"object": {"sha": tag}},
+               "gh/repos_SabreTools_MPF_releases_tags_rolling.json": release(assets),
+               "ctx.cs": "class X { int F() { return 0; } }\n"}
+    curl = [("BaseExecutionContext.cs", "ctx.cs")]
+    if csproj is not None:
+        answers["csproj"] = csproj
+        curl.append(("MPF.Check/MPF.Check.csproj", "csproj"))
+    if again is not None:
+        answers["gh/repos_SabreTools_MPF_releases_tags_rolling.2.json"] = release(again)
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Sandbox(tmp, files, answers, curl)
+        s.write(s.t / "bin" / "readelf", "#!/bin/sh\n", 0o755)
+        rc = s.run(step_of(MPF_WF), **(env or {}))
+        return {"rc": rc, "log": s.log, "calls": s.calls(), "main": s.subjects()}
+
+
+def called(r, command):
+    return f"mpf-pins {command}\n" in r["calls"]
+
+
+def mpf_upload_window():
+    part = ZIPS[:4]
+    for sha, label, says in ((NEW, "new commit", "has no complete Linux set"),
+                             (OLD, "same commit", "no longer carries all six")):
+        r = mpf(sha, part, env={"STUB_BUILDING": "75"})
+        check(f"mpf {label}: set incomplete, MPF still uploading -> green, nothing taken",
+              (r["rc"], called(r, "take"), r["main"]), (0, False, "seed"))
+        r = mpf(sha, part)
+        check(f"mpf {label}: set incomplete, MPF's run over -> red", r["rc"], 1)
+        has(f"mpf {label}: ... saying so", r["log"], says)
+        r = mpf(sha, part, env={"STUB_BUILDING": "1"})
+        check(f"mpf {label}: set incomplete, MPF's runs unreadable -> red", r["rc"], 1)
+    r = mpf(NEW, part, again=ZIPS)
+    check("mpf new commit: the run ended after the first read -> the list is read again, taken",
+          (r["rc"], called(r, "take")), (0, True))
+    r = mpf(OLD, part, again=ZIPS)
+    check("mpf same commit: the run ended after the first read -> read again, the pins compared",
+          (r["rc"], called(r, "current"), called(r, "take")), (0, True, False))
+    r = mpf(NEW, ZIPS)
+    check("mpf: complete set -> MPF's runs are not asked", (r["rc"], called(r, "building")), (0, False))
+
+
+def mpf_hold_and_messages():
+    r = mpf(NEW, ZIPS, hold="held: MPF master is broken\n")
+    check("mpf hold: with a reason -> red, nothing taken", (r["rc"], called(r, "take")), (1, False))
+    r = mpf(NEW, ZIPS, hold="")
+    check("mpf hold: an empty .hold file holds too", (r["rc"], called(r, "take")), (1, False))
+    has("mpf hold: ... and says it is held", r["log"], "::error::mpf is held")
+
+    r = mpf(NEW, ZIPS, csproj="<Version>3.12.0</Version>\n")
+    check("mpf: no <VersionPrefix> -> red", r["rc"], 1)
+    has("mpf: ... with an ::error:: that says so", r["log"], "::error::no <VersionPrefix>")
+    r = mpf(NEW, ZIPS, csproj=None)
+    check("mpf: csproj unreadable -> red", r["rc"], 1)
+    has("mpf: ... with an ::error:: that says so", r["log"], "::error::Could not read")
+
+
 consumer_pins_reading()
 consumer_pins_one_at_a_time()
+mpf_upload_window()
+mpf_hold_and_messages()
 
 if failures:
     print(f"{failures} check(s) failed")

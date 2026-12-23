@@ -29,6 +29,11 @@ fails the build instead of shipping under the wrong version.
       coming or under way) or a zip is other, missing or listed without a
       digest; watch-mpf-rolling has something to take or to report · 1 cannot
       tell (GitHub unreadable, the recipes inconsistent).
+  mpf-pins.py building <sha>
+      is MPF's "Build and Test" run for commit <sha> still going, so that the
+      rolling release may hold only part of its zips (watch-mpf-rolling.yml asks
+      this when a set is incomplete)?
+      75 yes · 0 no · 1 cannot tell.
   mpf-pins.py take <sha> <net> <cfg> <dir>
       take the zips of MPF commit <sha>, the six Linux ones and the six macOS
       ones of mpf-cli, mpf-check and the GUI: only once MPF's "Build and Test" run for
@@ -67,6 +72,7 @@ name this repository's copies, and scripts/brew-sync.py writes their sha256
 there.
 """
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -380,21 +386,34 @@ def _digest(a):
     return d[7:] if d.startswith("sha256:") and HEX.fullmatch(d[7:]) else None
 
 
+def mpf_run(gh, sha):
+    """MPF's newest push run of its Build and Test workflow on master for this commit, or None."""
+    runs = [r for r in gh.runs(sha) if r.get("head_branch") == "master" and r.get("event") == "push"]
+    return max(runs, key=lambda r: (r["created_at"], r["id"])) if runs else None
+
+
+def run_started(run):
+    return run.get("run_started_at") or run["created_at"]
+
+
+def stuck(run, now):
+    return (now - _when(run_started(run))).total_seconds() > STUCK_SECONDS
+
+
 # ---------------------------------------------------------------- commands
 
 def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
     now = now or datetime.now(timezone.utc)
     short = sha[:8]
-    runs = [r for r in gh.runs(sha) if r.get("head_branch") == "master" and r.get("event") == "push"]
-    if not runs:
+    run = mpf_run(gh, sha)
+    if run is None:
         error(f"MPF has no '{WORKFLOW}' push run on master for {short}, the commit its rolling tag "
               f"names: nothing proves that the zips there were built from it. Not taken.")
         return REFUSED
-    run = max(runs, key=lambda r: (r["created_at"], r["id"]))
     url = run.get("html_url", "")
-    started = run.get("run_started_at") or run["created_at"]
+    started = run_started(run)
     if run["status"] != "completed":
-        if (now - _when(started)).total_seconds() > STUCK_SECONDS:
+        if stuck(run, now):
             error(f"MPF's Build and Test run for {short} has been '{run['status']}' since {started} "
                   f"({url}): it never finished uploading. Not taken.")
             return REFUSED
@@ -486,6 +505,24 @@ def take(gh, root, sha, net, cfg, outdir, now=None, need_of=grind_need):
               f"packaged anyway. A session should {todo}, run scripts/mpf-wrapper-sync.py write, and "
               f"update the texts that name 2.{guard}. Measured: {shown}.")
         return OBSOLETE
+    return 0
+
+
+def building(gh, sha, now=None):
+    """Is MPF still building this commit, so that its zips may be half uploaded?
+    75 yes · 0 no (the run is over, stuck, or there is none) · 1 cannot tell."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        run = mpf_run(gh, sha)
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as e:
+        error(f"MPF's runs for {sha[:8]} could not be read ({e}): whether its zips are still uploading "
+              f"cannot be told.")
+        return REFUSED
+    if run and run["status"] != "completed" and not stuck(run, now):
+        print(f"MPF's Build and Test run for {sha[:8]} is still '{run['status']}' ({run.get('html_url', '')}); "
+              f"its zips are not all uploaded yet. A later run looks again.")
+        return WAIT
+    print(f"No run of MPF for {sha[:8]} is still going.")
     return 0
 
 
@@ -707,6 +744,8 @@ def main(argv):
         return current(GitHub(), ROOT, argv[1], argv[2])
     if argv == ["fetchable"]:
         return fetchable(GitHub(), ROOT)
+    if argv[:1] == ["building"] and len(argv) == 2 and re.fullmatch(r"[0-9a-f]{40}", argv[1]):
+        return building(GitHub(), argv[1])
     if argv[:1] == ["take"] and len(argv) == 5 and re.fullmatch(r"[0-9a-f]{40}", argv[1]):
         return take(GitHub(), ROOT, argv[1], argv[2], argv[3], pathlib.Path(argv[4]))
     if argv[:1] == ["mirror"] and len(argv) == 2:

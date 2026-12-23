@@ -177,8 +177,10 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   names are two spec macros (`mpfnet`, `mpfcfg`); on every run the
   watcher checks that all six zips (three tools, x64 and arm64) exist,
   and on a new SHA it picks the complete set with the highest .NET,
-  preferring a release build over a debug one. No complete set: the
-  watcher fails and the version stays where it is.
+  preferring a release build over a debug one. No complete set: while
+  MPF's run for that commit is still going, the watcher ends green and
+  looks again later; once the run is over, it fails and the version stays
+  where it is.
   MPF moves the tag before it uploads the zips, so for some minutes the
   tag names a commit whose zips are not there yet, and every later
   rebuild downloads whatever is there then. The watcher therefore takes
