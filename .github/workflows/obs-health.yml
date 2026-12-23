@@ -21,6 +21,8 @@ on:
       - 'scripts/test-obs-health.py'
       - 'scripts/rust-targets.tsv'
       - 'scripts/rust_targets.py'
+      - 'scripts/schedule-health.py'
+      - 'scripts/test-schedule-health.py'
       - '.github/workflows/obs-health.yml'
 
 permissions:
@@ -50,3 +52,26 @@ jobs:
 
       - name: OBS builds and publishes what main says
         run: python3 scripts/obs-health.py
+
+  # The other schedules: nothing else in CI notices one that stops firing
+  # (scripts/schedule-health.py). The same job is in copr-reconcile.yml, so that
+  # switching one of the two off does not silence the check.
+  schedules:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To read the workflows' state and their runs.
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Decision tests
+        run: python3 scripts/test-schedule-health.py
+
+      - name: Every schedule still fires
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/schedule-health.py

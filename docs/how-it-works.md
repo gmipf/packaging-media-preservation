@@ -98,10 +98,11 @@ version `main` moved past more than a day ago.
 late when it is busy, or drops them. Here they ran about 6 hours apart in
 October 2026; since late November GitHub throttles schedules everywhere, and in
 December the watchers ran 12 to 14 hours apart, at most 26.5. A new upstream
-release now arrives within about a day. `scripts/schedule-health.py`, which
-`scripts/status.sh` runs, names a workflow whose schedule stopped firing
-altogether: red at once when GitHub reports it disabled, and once its last
-scheduled run is older than its planned interval plus three days.
+release now arrives within about a day. `scripts/schedule-health.py`, run every
+six hours by both `obs-health` and `copr-reconcile` (so switching one off does
+not silence it) and by `scripts/status.sh`, names a workflow whose schedule
+stopped firing altogether: red at once when GitHub reports it disabled, and once
+its last scheduled run is older than its planned interval plus three days.
 
 A commit a watcher pushes starts no workflow (the push uses the workflow's own
 token), so each watcher calls `check-repo.yml` on `main` after its push and
@@ -655,8 +656,8 @@ The workflows in `.github/workflows/`:
 | `watch-consumer-pins.yml` | follows the builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`) |
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet, and EPEL majors COPR builds that `rust-targets.tsv` has no row for |
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
-| `copr-reconcile.yml` | re-pushes a COPR trigger that got lost (every six hours) |
-| `obs-health.yml` | red when an OBS build fails or OBS falls behind `main` (every six hours) |
+| `copr-reconcile.yml` | re-pushes a COPR trigger that got lost, and is red when a schedule stopped firing (every six hours) |
+| `obs-health.yml` | red when an OBS build fails or OBS falls behind `main`, and when a schedule stopped firing (every six hours) |
 | `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel); red when a cask has missed an upstream release for 72 hours or more |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |

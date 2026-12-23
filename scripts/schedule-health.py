@@ -42,13 +42,16 @@ What it judges, per workflow with a cron on origin/main
 together, computed from the cron fields, so `11 3,9,15,21 * * *` is 6 h and a
 weekly cron is 168 h.
 
-Why status.sh and not CI
-------------------------
-The one failure that hits every schedule at once -- GitHub disabling them after
-60 days without activity -- also stops every scheduled check, and without
-activity there is no push to run one either. A person running status.sh is the
-only reader that still exists then. The decision tests run in CI on every push
-(check-repo.yml).
+Who runs it
+-----------
+CI: a `schedules` job in obs-health.yml and copr-reconcile.yml, both every 6 h,
+so the schedules watch each other and switching one of the two off leaves the
+other. scripts/status.sh prints the same report. Until 2026-12-23 only status.sh
+ran it, so a workflow disabled or never firing turned nothing red. The one
+failure that hits every schedule at once -- GitHub disabling them after 60 days
+without activity -- also stops these two, and without activity there is no push
+to run anything either: a person running status.sh is the only reader that still
+exists then. The decision tests run in CI on every push (check-repo.yml).
 """
 import datetime
 import itertools

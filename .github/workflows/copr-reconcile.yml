@@ -29,6 +29,8 @@ on:
     paths:
       - 'scripts/copr-reconcile.py'
       - 'scripts/test-copr-reconcile.py'
+      - 'scripts/schedule-health.py'
+      - 'scripts/test-schedule-health.py'
       - 'scripts/push-retry.sh'
       - '.github/workflows/copr-reconcile.yml'
 
@@ -74,3 +76,26 @@ jobs:
           else
             python3 scripts/copr-reconcile.py --heal
           fi
+
+  # The other schedules: nothing else in CI notices one that stops firing
+  # (scripts/schedule-health.py). The same job is in obs-health.yml, so that
+  # switching one of the two off does not silence the check.
+  schedules:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To read the workflows' state and their runs.
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Decision tests
+        run: python3 scripts/test-schedule-health.py
+
+      - name: Every schedule still fires
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/schedule-health.py
