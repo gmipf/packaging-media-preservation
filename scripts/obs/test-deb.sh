@@ -114,7 +114,9 @@ for tool in "$@"; do
     cp "$REPO/ubuntu/$tool/debian/changelog" "$d/pkg/debian.changelog"
 
     # 3. debtransform (its helpers live next to it and are not in PATH)
-    PATH="/usr/lib/build:$PATH" /usr/lib/build/debtransform \
+    # --release as OBS passes it: the .dsc asks for it in the version
+    # (DEBTRANSFORM-RELEASE), so the replay builds a suffixed version too
+    PATH="/usr/lib/build:$PATH" /usr/lib/build/debtransform --release 1.1 \
         "$d/pkg" "$d/pkg/$tool.dsc" "$d/out" > "$d/debtransform.log" 2>&1 || {
             echo "   DEBTRANSFORM FAILED"; tail -5 "$d/debtransform.log" | sed 's/^/     /'
             rc=1; continue; }

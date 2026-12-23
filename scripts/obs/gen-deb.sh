@@ -41,6 +41,21 @@
 # that PPA went away. Which it since has. Every lane stands on its own.
 #
 #
+# EVERY OBS BUILD GETS ITS OWN .deb VERSION (DEBTRANSFORM-RELEASE: 1)
+#
+# OBS rebuilds a package when something it builds against changes, without any
+# change of ours. Without this header the new .deb keeps the old file name with
+# other content; a mirror then serves one build while the index describes the
+# other, and apt stops on "unexpected size" and installs nothing (measured
+# 2026-12-23, discimagecreator on three Ubuntu series). With it debtransform
+# appends OBS's release, so 1.0-1 becomes 1.0-1+<check-in>.<build>: a new file
+# name per build, and newer for dpkg than what was published before.
+# The suffix is counted per architecture. An `Architecture: all` package that
+# depends on an architecture-specific one with `=` can therefore end up naming
+# a version the other architecture does not have; this script refuses to
+# generate that (and so does --check, which lint.sh runs).
+#
+#
 # THE SOURCE LIST IS READ OUT OF THE SPEC, NOT WRITTEN DOWN TWICE
 #
 # OBS already downloads those very files: `download_files` reads the generated
@@ -120,6 +135,7 @@ gen_one() {   # gen_one <tool> [<output dir>, default opensuse/<tool>]
 
     # ---- <tool>.dsc ----
     python3 - "$recipe/debian/control" "$obsdir/$tool.dsc" "$fullver" "$main" "$others" <<'PY'
+import re
 import sys
 control, out, fullver, main, others = sys.argv[1:6]
 
@@ -143,6 +159,15 @@ if cur:
 
 src, bins = stanzas[0], stanzas[1:]
 
+indep = {b['Package'] for b in bins if b.get('Architecture', '').split() == ['all']}
+for b in bins:
+    if b['Package'] not in indep:
+        continue
+    for name, rel in re.findall(r'([a-z0-9][a-z0-9+.-]*)\s*\(\s*(=)\s*\$\{(?:source|binary):Version\}', b.get('Depends', '')):
+        if name not in indep:
+            sys.exit(f"{b['Package']}: Architecture: all with '= ${{...:Version}}' on {name}: "
+                     "the OBS build suffix differs between architectures, make it arch-specific")
+
 archs = []
 for b in bins:
     for a in b.get('Architecture', '').split():
@@ -159,6 +184,8 @@ fields = [
     ('Homepage',               src.get('Homepage', '')),
     ('Standards-Version',      src.get('Standards-Version', '')),
     ('Build-Depends',          src.get('Build-Depends', '')),
+    # one file name per OBS build, see the header of this script
+    ('DEBTRANSFORM-RELEASE',   '1'),
     # UPPERCASE, and that is load-bearing. debtransform reads these headers
     # case-insensitively, but obs-build greps the .dsc for a literal
     # '^DEBTRANSFORM-FILES:' to decide whether to pass --include-binaries to

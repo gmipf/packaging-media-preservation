@@ -19,11 +19,14 @@ Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
 Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
 
 Package: mpf
-Architecture: all
+# Not "all": OBS appends its build counter to the version, per architecture
+# (DEBTRANSFORM-RELEASE, scripts/obs/gen-deb.sh), so one "all" package could
+# name a version of the three that another architecture never built.
+Architecture: amd64 arm64
 Depends: ${misc:Depends},
-         mpf-check (= ${source:Version}),
-         mpf-cli (= ${source:Version}),
-         mpf-gui (= ${source:Version})
+         mpf-check (= ${binary:Version}),
+         mpf-cli (= ${binary:Version}),
+         mpf-gui (= ${binary:Version})
 Description: Media Preservation Frontend suite (metapackage)
  Media Preservation Frontend (MPF) is a suite of tools that drives the
  optical-media dumping workflow used by the Redump preservation project:
