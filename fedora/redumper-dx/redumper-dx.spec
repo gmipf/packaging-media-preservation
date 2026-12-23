@@ -20,7 +20,7 @@
 # app, from the upstream.json of the release it packages. An in-place version
 # bump is what `dnf upgrade` carries across installed machines; a build number
 # in the NAME would strand them on the old pin. Same shape as redumper-rgui.
-%global rdbuild 784
+%global rdbuild 785
 
 Name:           redumper-dx
 Version:        %{rdbuild}
@@ -104,6 +104,9 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-dx
 %{bash_completions_dir}/redumper-dx
 
 %changelog
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 785-1
+- Automated: consumer moved its bundled redumper build b785; the pin follows. Release reset to 1.
+
 * Tue Dec 22 2026 gmipf <gmipf64@gmail.com> - 784-1
 - Automated: consumer moved its bundled redumper build b784; the pin follows. Release reset to 1.
 
