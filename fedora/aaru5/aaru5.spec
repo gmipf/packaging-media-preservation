@@ -17,7 +17,7 @@
 
 Name:           aaru5
 Version:        %{aaruver}
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        Aaru 5.x stable data-preservation CLI (MPF-compatible)
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
@@ -227,6 +227,11 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru5
 
 %changelog
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 5.4.2-12
+- aaru5(1): running it beside aaru 6 is not harmless. After an aaru 6 run
+  aaru5's settings file is gone and it asks its first-run questions again;
+  without a terminal it fails.
+
 * Thu Nov 19 2026 gmipf <gmipf64@gmail.com> - 5.4.2-11
 - Require libicu and the OpenSSL libraries. The binary loads both at run
   time, where no dependency generator sees them: without ICU it does not

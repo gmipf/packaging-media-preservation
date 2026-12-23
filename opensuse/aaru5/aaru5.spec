@@ -235,6 +235,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru5
 
 %changelog
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 5.4.2-0
+- aaru5(1) no longer calls running it beside aaru 6 harmless: aaru 6 removes aaru5's settings file, and aaru5 then asks its first-run questions again (without a terminal it fails).
+
 * Thu Nov 19 2026 gmipf <gmipf64@gmail.com> - 5.4.2-0
 - Require libicu and the OpenSSL libraries. The binary loads both at run time, where no dependency generator sees them: without ICU it does not start, without OpenSSL it aborts at the first checksum.
 

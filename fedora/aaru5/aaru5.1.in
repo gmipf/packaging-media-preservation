@@ -114,19 +114,23 @@ once interactively (or opt out) to silence it.
 Aaru derives its config and data paths from the application name, not the
 launcher name, so
 .B aaru5
-reads
+uses
 .I ~/.config/Aaru.xml
 and
 .I ~/.local/share/Aaru/
 \(em the same locations a standalone
 .BR aaru (1)
-(v6) install uses. The settings files differ by extension (v6 uses
-.IR Aaru.json ),
-but the database directory is shared; if you run both as the same user
-and hit a schema mismatch, point one of them at a private
-.B HOME
-or
-.B XDG_DATA_HOME .
+(v6) install uses. Running both as the same user is not harmless: after a run
+of
+.B aaru
+(v6),
+.I ~/.config/Aaru.xml
+is gone, so
+.B aaru5
+asks its first\-run questions again, and without a terminal it stops with an
+error instead. The database directory is shared too. To keep the two apart,
+run one of them with a private
+.BR HOME .
 .PP
 Upstream provides no manpage. The prose sections of this page are written by
 the packager; the COMMAND REFERENCE section is not \(em it is generated at
