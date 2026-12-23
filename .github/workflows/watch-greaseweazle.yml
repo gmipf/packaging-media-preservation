@@ -56,6 +56,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      base: ${{ steps.base.outputs.sha }}
       tag: ${{ steps.check.outputs.tag }}
       version: ${{ steps.check.outputs.version }}
       check: ${{ steps.check.outcome }}
@@ -70,6 +71,11 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+
+      # publish compares main with this before it takes anything from this job.
+      - name: Note the commit this job reads
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # continue-on-error: a release this step will not take (a new tag form, a
       # withdrawn release, a renamed upstream) still lets the dependencies move
@@ -151,8 +157,6 @@ jobs:
         id: build
         if: steps.check.outputs.tag || steps.record.outputs.differ
         env:
-          # brew-sync.py reads the digest of each download from GitHub.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.check.outputs.tag }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
@@ -176,10 +180,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      TAG: ${{ needs.watch.result == 'success' && needs.watch.outputs.tag || '' }}
-      VERSION: ${{ needs.watch.result == 'success' && needs.watch.outputs.version || '' }}
-      ADOPT: ${{ needs.watch.result == 'success' && needs.watch.outputs.adopt || '' }}
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
       brew: ${{ steps.commit.outputs.brew }}
@@ -187,6 +187,31 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
+
+      # watch holds no group, so it may have read an older main than this: if the
+      # recipes moved since (another run, a person), what it found would land a
+      # second time. Such a run leaves release and pins to the next one. TAG, VERSION
+      # and ADOPT stay unset then, and when watch failed.
+      - name: Take what the watch job found
+        if: needs.watch.result == 'success'
+        env:
+          BASE: ${{ needs.watch.outputs.base }}
+          FOUND_TAG: ${{ needs.watch.outputs.tag }}
+          FOUND_VERSION: ${{ needs.watch.outputs.version }}
+          FOUND_ADOPT: ${{ needs.watch.outputs.adopt }}
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin "$BASE"
+          rc=0
+          git diff --quiet "$BASE" HEAD -- fedora/greaseweazle opensuse/greaseweazle \
+            ubuntu/greaseweazle Formula/greaseweazle.rb || rc=$?
+          # 1 = they differ; anything above is a diff that did not happen.
+          [ "$rc" -le 1 ] || exit "$rc"
+          if [ "$rc" = 1 ]; then
+            echo "::warning::the greaseweazle recipes moved since the watch job read them: release and pins are left to the next run"
+          else
+            printf 'TAG=%s\nVERSION=%s\nADOPT=%s\n' "$FOUND_TAG" "$FOUND_VERSION" "$FOUND_ADOPT" >> "$GITHUB_ENV"
+          fi
 
       - name: Take the pins the watch job tested
         if: env.ADOPT

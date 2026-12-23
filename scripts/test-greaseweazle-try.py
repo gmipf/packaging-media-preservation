@@ -160,9 +160,56 @@ check("that sum is assemble's, taken before the build",
       "${{ steps.build.outputs.use == 'old' && steps.assemble.outputs.old || steps.assemble.outputs.new }}")
 check("assemble comes before the build", names("watch", "vendor-pins.py update", "greaseweazle-try.sh assemble",
                                                "greaseweazle-try.sh build"), True)
+take = step("publish", "git diff --quiet")
 check("a failed watch job publishes nothing",
-      all("needs.watch.result == 'success' &&" in str(jobs["publish"]["env"][k]) for k in ("TAG", "VERSION", "ADOPT")),
-      True)
+      (take.get("if"), [k for k in ("TAG", "VERSION", "ADOPT") if k in (jobs["publish"].get("env") or {})]),
+      ("needs.watch.result == 'success'", []))
+check("what the watch job found is taken before anything uses it", names("publish", "git diff --quiet",
+                                                                      "printf '%s\\n' \"$PINS\""), True)
+check("the watch job says which commit it read", jobs["watch"]["outputs"].get("base"), "${{ steps.base.outputs.sha }}")
+
+
+def taken(moved=(), base=None):
+    """(rc, the lines the step wrote to $GITHUB_ENV) in a shallow clone of a main that moved `moved` since `base`."""
+    with tempfile.TemporaryDirectory() as td:
+        td = pathlib.Path(td)
+        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@t"}
+
+        def git(*args, cwd):
+            return subprocess.run(["git", *args], cwd=cwd, env=os.environ | who, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(paths, text):
+            for p in paths:
+                f = td / "origin" / p
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text)
+            git("add", "-A", cwd=td / "origin")
+            git("commit", "-qm", text, cwd=td / "origin")
+
+        git("init", "-q", "-b", "main", str(td / "origin"), cwd=td)
+        git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=td / "origin")
+        commit(["fedora/greaseweazle/a", "opensuse/greaseweazle/a", "ubuntu/greaseweazle/a",
+                "Formula/greaseweazle.rb", "README.md"], "one")
+        read = git("rev-parse", "HEAD", cwd=td / "origin")
+        if moved:
+            commit(moved, "two")
+        git("clone", "-q", "--depth=1", f"file://{td / 'origin'}", "work", cwd=td)
+        (td / "env").write_text("")
+        got = subprocess.run(["bash", "-c", take.get("run", "exit 99")], cwd=td / "work", capture_output=True,
+                             env=os.environ | {"BASE": base or read, "GITHUB_ENV": str(td / "env"),
+                                               "FOUND_TAG": "v9.9", "FOUND_VERSION": "9.9", "FOUND_ADOPT": "1"})
+        return got.returncode, (td / "env").read_text()
+
+
+FOUND = (0, "TAG=v9.9\nVERSION=9.9\nADOPT=1\n")
+check("main unmoved: what watch found is taken", taken(), FOUND)
+check("main moved elsewhere: taken", taken(["README.md", "fedora/redumper/a"]), FOUND)
+for path in ("fedora/greaseweazle/a", "opensuse/greaseweazle/a", "ubuntu/greaseweazle/a", "Formula/greaseweazle.rb"):
+    check(f"{path} moved: left to the next run", taken([path]), (0, ""))
+rc, wrote = taken(base="0" * 40)
+check("a commit that cannot be read fails the step", (rc != 0, wrote), (True, ""))
 check("pins, rebuild, advance, publish, name, resources, commit -- in this order",
       names("publish", "printf '%s\\n' \"$PINS\"", "vendor-pins.py rebuild", "gen.py write", "--publish",
             "bash scripts/obs/gen-deb.sh", "brew-pypi.py --write", "git commit -m"), True)

@@ -102,19 +102,19 @@ check("callee: takes no ref", broken("check-repo.yml", no_input),
 
 # --- one run at a time, on main -------------------------------------------------
 def checkout(wf):
-    return next(s for s in wf["jobs"]["watch"]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
+    return next(s for s in wf["jobs"][P]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
 
 
 def no_group(wf):
-    del wf["jobs"]["watch"]["concurrency"]
+    del wf["jobs"][P]["concurrency"]
 
 
 def cancelling(wf):
-    wf["jobs"]["watch"]["concurrency"]["cancel-in-progress"] = True
+    wf["jobs"][P]["concurrency"]["cancel-in-progress"] = True
 
 
 def cancelling_expr(wf):
-    wf["jobs"]["watch"]["concurrency"]["cancel-in-progress"] = "${{ github.event_name == 'schedule' }}"
+    wf["jobs"][P]["concurrency"]["cancel-in-progress"] = "${{ github.event_name == 'schedule' }}"
 
 
 def no_ref(wf):
@@ -126,12 +126,12 @@ def branch_ref(wf):
 
 
 def no_checkout(wf):
-    wf["jobs"]["watch"]["steps"].remove(checkout(wf))
+    wf["jobs"][P]["steps"].remove(checkout(wf))
 
 
-NO_GROUP = f"{W}: job watch has no concurrency group: a second run meets the first one's push"
-CANCEL = f"{W}: job watch: cancel-in-progress must stay false, or a run is cancelled between its push and its trigger push"
-NOT_MAIN = f"{W}: job watch does not check out `ref: main`: it pushes a stale commit, or a branch's"
+NO_GROUP = f"{W}: job {P} has no concurrency group: a second run meets the first one's push"
+CANCEL = f"{W}: job {P}: cancel-in-progress must stay false, or a run is cancelled between its push and its trigger push"
+NOT_MAIN = f"{W}: job {P} does not check out `ref: main`: it pushes a stale commit, or a branch's"
 check("serial: no group", broken(W, no_group), [NO_GROUP])
 check("serial: cancels a run that is going", broken(W, cancelling), [CANCEL])
 check("serial: cancels on a condition", broken(W, cancelling_expr), [CANCEL])
@@ -141,7 +141,7 @@ check("main: no checkout", broken(W, no_checkout), [NOT_MAIN])
 
 # A group on the whole workflow counts too (watch-mpf-rolling does that).
 whole = copy.deepcopy(real)
-whole[W]["concurrency"] = whole[W]["jobs"]["watch"].pop("concurrency")
+whole[W]["concurrency"] = whole[W]["jobs"][P].pop("concurrency")
 check("serial: a group on the workflow", s.problems(whole)[0], [])
 
 # A probe on a wip branch may push without the call; any other new file may not.
