@@ -35,8 +35,9 @@ called workflow checks out its caller's sha, the commit before the push), that
 `needs` every job that pushes, and whose `if:` starts with always() (the commit is
 on main even when a later step of the pushing job failed). check-repo.yml must take
 that input. Throwaway probes (*-probe.yml, on wip branches) are exempt. It reads
-the `run:` blocks: a push to main inside a script a step calls would go unseen (none
-does today; the watchers push inline, copr-reconcile.py pushes trigger branches).
+the `run:` blocks, git push and push-retry.sh: a push to main inside another
+script a step calls would go unseen (none does today; the watchers push inline,
+copr-reconcile.py pushes trigger branches).
 """
 import pathlib
 import re
@@ -45,9 +46,10 @@ import sys
 
 CALLEE = "check-repo.yml"
 USES = f"./.github/workflows/{CALLEE}"
-# `git push origin HEAD:main`, `git push origin main`, `...:refs/heads/main`;
-# not `trigger-tmp:build-mpf`, not a `main` after a comment sign.
-PUSH_MAIN = re.compile(r"\bgit\s+push\b[^\n#]*?[\s:/]main(?![\w.-])")
+# `git push origin HEAD:main`, `git push origin main`, `...:refs/heads/main`,
+# also through scripts/push-retry.sh, after `git -C/-c ...`, or over a line
+# continuation; not `trigger-tmp:build-mpf`, not a `main` after a comment sign.
+PUSH_MAIN = re.compile(r"(?:\bgit(?:\s+-[cC]\s+\S+)*\s+push|\bpush-retry\.sh)\b[^\n#]*?[\s:/]main(?![\w.-])")
 
 
 def load(path):
@@ -72,7 +74,8 @@ def jobs(wf):
 def pushing_jobs(wf):
     """The jobs with a step that runs a push to main."""
     return [jid for jid, job in jobs(wf).items()
-            if any(PUSH_MAIN.search(str((step or {}).get("run", ""))) for step in job.get("steps") or [])]
+            if any(PUSH_MAIN.search(str((step or {}).get("run", "")).replace("\\\n", " "))
+                   for step in job.get("steps") or [])]
 
 
 def call_faults(jid, job, pushers):
