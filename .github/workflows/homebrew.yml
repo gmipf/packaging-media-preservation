@@ -57,7 +57,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        include:
+          - runner: macos-15
+          # cask_lag: the one leg that also asks upstream about the casks. A
+          # property of the leg, not its label repeated in an `if:`, so a new
+          # label cannot switch the check off; Intel, which got a runner every
+          # time, while Apple Silicon can go without one for days.
+          - runner: macos-15-intel
+            cask_lag: true
     runs-on: ${{ matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -341,11 +348,12 @@ jobs:
       # which bumps it, fails red, or stops running and is named by
       # schedule-health.py. Red here only when the oldest release the cask
       # missed is 72 hours old or more (scripts/cask-lag.py says why that
-      # long), so a watcher that skips it without saying so still shows. Once:
-      # it asks GitHub's releases, not this Mac. Tried twice, a minute apart,
-      # like the audits: the answer comes from GitHub's servers.
+      # long), so a watcher that skips it without saying so still shows. Once,
+      # on the cask_lag leg: it asks GitHub's releases, not this Mac. Tried
+      # twice, a minute apart, like the audits: the answer comes from GitHub's
+      # servers.
       - name: Casks against upstream
-        if: matrix.runner == 'macos-15'
+        if: matrix.cask_lag
         run: |
           set -euo pipefail
           casks=()

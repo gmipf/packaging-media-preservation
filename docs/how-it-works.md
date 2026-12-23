@@ -371,7 +371,7 @@ commit as the other lanes (`scripts/brew-sync.py`, which takes every version
 from the Fedora spec and downloads each new source for its checksum: a download
 is tried again after a timeout or a 5xx, it must be as long as the server
 announced, and a release asset must have the sha256 GitHub lists), then run
-`homebrew.yml` on the result on macOS 26 (Apple Silicon) and macOS 15 (Intel):
+`homebrew.yml` on the result on macOS 15, Apple Silicon and Intel:
 every formula is installed from source, tested with `brew test` and audited;
 every cask is installed, audited, started and checked, and removed again
 (Redumper-GUI and Disc Xplorer: the redumper in their apps; MPF: the app itself for 15 seconds, and
@@ -385,7 +385,8 @@ servers, which time out now and then; one that fails twice stays red. The cask
 audits leave out one question, whether upstream has a newer version than the
 cask: every watcher runs `homebrew.yml`, so a release of one app's upstream
 would turn whichever watcher ran next red, hours before that app's own watcher
-had its turn. `scripts/cask-lag.py` asks it instead, with the release's age:
+had its turn. `scripts/cask-lag.py` asks it instead (once, on the Intel run,
+which gets a runner when Apple Silicon does not), with the release's age:
 it reads upstream's releases (neither draft nor pre-release, so a tag without a
 release counts for nothing) and takes the age of the oldest one the cask missed,
 not of the newest, which an upstream that releases daily never lets grow old. A

@@ -20,6 +20,8 @@ import sys
 import tempfile
 import urllib.error
 
+import yaml
+
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("casklag", os.environ.get("CASKLAG", HERE / "cask-lag.py"))
@@ -245,4 +247,14 @@ check("main: no cask -> exit 1", run_main([], never)[0], 1)
 
 if failures:
     print(f"{failures} case(s) disagree")
+# homebrew.yml runs it on exactly one leg, chosen by a matrix property and not
+# by a label repeated in the `if:` (2026-12-23: a matrix change alone would have
+# skipped the step, green).
+brew = yaml.safe_load((HERE.parent / ".github" / "workflows" / "homebrew.yml").read_text())["jobs"]["formulae"]
+steps = [s for s in brew["steps"] if "cask-lag.py" in str(s.get("run", ""))]
+check("homebrew.yml: one step runs cask-lag.py, on the leg that says cask_lag",
+      [s.get("if") for s in steps], ["matrix.cask_lag"])
+check("homebrew.yml: exactly one matrix leg says cask_lag",
+      sum(bool(leg.get("cask_lag")) for leg in brew["strategy"]["matrix"].get("include", [])), 1)
+
 sys.exit(1 if failures else 0)
