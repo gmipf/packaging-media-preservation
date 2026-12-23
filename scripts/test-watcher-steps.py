@@ -174,6 +174,8 @@ BUMP_PIN = r'''#!/bin/bash
 # the other lanes -- also before it fails.
 set -e
 pin=$1 new=$2
+# the real bump-pin.sh, for the pins the case names: it refuses a lower version
+if [[ " ${STUB_REAL_BUMP:-} " == *" $pin "* ]]; then exec bash scripts/bump-pin-real.sh "$@"; fi
 sed -i -E "s/^(%global [a-z]+ +).*/\1$new/" "fedora/$pin/$pin.spec"
 echo "$new" >"opensuse/$pin/marker"
 echo "$new" >"ubuntu/$pin/new-file"
@@ -218,6 +220,7 @@ def pins_tree():
         "README.md": "readme\n",
     }
     files["scripts/upstream-version.py"] = copy_of("scripts/upstream-version.py")
+    files["scripts/bump-pin-real.sh"] = copy_of("scripts/bump-pin.sh")
     for pin, macro, ver in (("redumper-mpf", "rdbuild", "783"), ("aaru5", "aaruver", "5.4.2"),
                             ("dreamdump", "ddver", "0.6.2")):
         files[f"fedora/{pin}/{pin}.spec"] = f"%global {macro}    {ver}\n"
@@ -272,7 +275,55 @@ def consumer_pins_reading():
         "::error::MPF's publish-nix.sh names no redumper release download for Linux")
 
 
+def consumer_pins_one_at_a_time():
+    both = ["build-dreamdump", "build-redumper-mpf"]
+    r = pins(nix(rd="784", dd="0.6.3"))
+    check("pins: two moved -> both pushed and triggered", (r["rc"], r["rd"], r["dd"], r["triggers"]),
+          (0, "784", "0.6.3", both))
+
+    def one_fails(label, shipped, env=None, moved=("784", "5.4.2", "0.6.2"), triggers=("build-redumper-mpf",),
+                  says=""):
+        r = pins(shipped, env=env)
+        check(f"pins: {label}: red, the other pin still shipped",
+              (r["rc"], (r["rd"], r["aa"], r["dd"]), r["triggers"], r["changed"]),
+              (1, moved, list(triggers), "true"))
+        has(f"pins: {label}: says which", r["log"], says)
+        check(f"pins: {label}: nothing left over", r["dirty"], "")
+
+    one_fails("aaru5 guard", nix(rd="784", aa="5.5.0"), says="MPF now bundles aaru5 5.5.0")
+    one_fails("aaru 6 guard", nix(rd="784", aa="6.0.0-beta.4"), says="MPF now bundles aaru5 6.0.0-beta.4")
+    one_fails("dreamdump guards fail", nix(rd="784", dd="0.6.3"), env={"STUB_PRECHECK_RC": "1"},
+              says="dreamdump 0.6.3 fails")
+    one_fails("Codeberg gives no answer", nix(rd="784", dd="0.6.3"), env={"STUB_ARCHIVED_RC": "1"},
+              says="dreamdump is not moved")
+    one_fails("redumper-mpf's formula fails", nix(rd="784", dd="0.6.3"), env={"STUB_BREW_RC": "1"},
+              moved=("783", "5.4.2", "0.6.3"), triggers=("build-dreamdump",), says="brew-sync.py")
+    one_fails("redumper's bump fails", nix(rd="784", dd="0.6.3"), env={"STUB_FAIL_BUMP": "redumper-mpf"},
+              moved=("783", "5.4.2", "0.6.3"), triggers=("build-dreamdump",), says="bump-pin.sh redumper-mpf 784")
+    one_fails("redumper unreadable", nix(rd="783a", dd="0.6.3"), moved=("783", "5.4.2", "0.6.3"),
+              triggers=("build-dreamdump",), says="b783a")
+
+    # bump-pin.sh refuses a lower version: that pin stays, the other one moves.
+    one_fails("redumper goes back", nix(rd="782", dd="0.6.3"), env={"STUB_REAL_BUMP": "redumper-mpf"},
+              moved=("783", "5.4.2", "0.6.3"), triggers=("build-dreamdump",), says="back from 783 to 782")
+    one_fails("dreamdump goes back", nix(rd="784", dd="0.6.1"), env={"STUB_REAL_BUMP": "dreamdump"},
+              says="back from 0.6.2 to 0.6.1")
+
+    r = pins(nix(aa="5.5.0"))
+    check("pins: only the guarded pin moved: red, nothing pushed, no jobs after it",
+          (r["rc"], r["main"], r["triggers"], r["changed"]), (1, "seed", [], None))
+
+    # A red watch job must not skip the checks of what it did push.
+    jobs = workflow(PINS_WF)["jobs"]
+    for name in ("obs", "brew", "check"):
+        check(f"pins: job {name} runs after a red watch job", str(jobs[name].get("if", "")).startswith("always()"),
+              True)
+    note = next(x for x in jobs["watch"]["steps"] if "COPR trigger" in x.get("name", ""))
+    check("pins: the trigger note survives a red step", str(note["if"]).startswith("always()"), True)
+
+
 consumer_pins_reading()
+consumer_pins_one_at_a_time()
 
 if failures:
     print(f"{failures} check(s) failed")

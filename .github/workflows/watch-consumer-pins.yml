@@ -4,7 +4,7 @@ name: watch-consumer-pins
 # redumper-rgui), so following a consumer's bundled build is a plain in-place
 # version bump -- no new package, no orphan. This watcher tracks the three that
 # MPF bundles, reading them out of MPF's own publish-nix.sh at the commit our mpf
-# packages ship (scripts/mpf-bundle.py), not at MPF's master:
+# packages ship (scripts/upstream-version.py bundle), not at MPF's master:
 #
 #   redumper-mpf  <- the redumper build MPF bundles
 #   aaru5         <- the stable Aaru release MPF bundles
@@ -79,9 +79,37 @@ jobs:
         run: |
           set -euo pipefail
 
+          # One pin's problem must not hold the others (until 2026-12-23 the aaru5
+          # stop threw away a redumper-mpf bump made a moment earlier, every hour):
+          # each pin is taken on its own. One that cannot be moved is named at
+          # once, its files are put back, the others are committed, pushed and
+          # triggered, and the run ends red after that.
+          FAILED=""
+          fail() {   # <pin> <message>
+            echo "::error::$2"
+            FAILED="${FAILED}$1 "
+          }
+          finish() { # every way out of this step
+            [ -z "$FAILED" ] && exit 0
+            echo "::error::not moved: ${FAILED% } (reasons above). Every pin that could be moved has been."
+            exit 1
+          }
+          # Nothing half done may be committed, and the rebase after a rejected
+          # push refuses a dirty tree.
+          put_back() {
+            local paths=("fedora/$1" "opensuse/$1" "ubuntu/$1")
+            [ ! -f "Formula/$1.rb" ] || paths+=("Formula/$1.rb")
+            git checkout -q HEAD -- "${paths[@]}"
+            git clean -qfd -- "${paths[@]}"
+          }
+
           # dreamdump is the one pin here with no watcher of its own (the others are
           # redumper and Aaru, asked by theirs); an archived upstream never moves again.
+          set +e
           bash scripts/upstream-archived.sh codeberg MoriGM/dreamdump fedora/dreamdump
+          archived=$?
+          set -e
+          [ "$archived" = 0 ] || fail dreamdump "dreamdump is not moved: whether upstream may still be followed is not settled (above)"
 
           # The consumer is the MPF we ship (fedora/mpf/.rolling-sha), not MPF's
           # master: master is ahead whenever mpf is held, refused or behind, and a
@@ -92,9 +120,6 @@ jobs:
           NIX_URL="https://raw.githubusercontent.com/SabreTools/MPF/$(cat fedora/mpf/.rolling-sha)/publish-nix.sh"
           NIX=$(curl -fsSL "$NIX_URL") \
             || { echo "::error::could not read $NIX_URL -- no pin compared"; exit 1; }
-          MPF_RD=$(python3 scripts/upstream-version.py bundle redumper <<<"$NIX")
-          MPF_AA=$(python3 scripts/upstream-version.py bundle aaru <<<"$NIX")
-          MPF_DD=$(python3 scripts/upstream-version.py bundle dreamdump <<<"$NIX")
 
           command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
           BUMPED=""
@@ -152,46 +177,54 @@ jobs:
           # So the drift is reported and a human decides -- and status.sh carries
           # this exception EXPLICITLY rather than counting it as a violation, so
           # the rule check stays meaningful.
-          for entry in "redumper-mpf rdbuild $MPF_RD fedora/redumper-mpf/redumper-mpf.spec auto" \
-                       "aaru5 aaruver $MPF_AA fedora/aaru5/aaru5.spec guard" \
-                       "dreamdump ddver $MPF_DD fedora/dreamdump/dreamdump.spec auto"; do
-            read -r name macro want spec policy <<<"$entry"
+          for entry in "redumper-mpf rdbuild redumper fedora/redumper-mpf/redumper-mpf.spec auto" \
+                       "aaru5 aaruver aaru fedora/aaru5/aaru5.spec guard" \
+                       "dreamdump ddver dreamdump fedora/dreamdump/dreamdump.spec auto"; do
+            read -r name macro dumper spec policy <<<"$entry"
+            [[ " $FAILED " != *" $name "* ]] || continue
+            want=$(python3 scripts/upstream-version.py bundle "$dumper" <<<"$NIX") \
+              || { fail "$name" "$name is not moved: what MPF bundles cannot be read (above)"; continue; }
             have=$(grep -oP "^%global[[:space:]]+${macro}[[:space:]]+\K\S+" "$spec") || true
-            [ -n "$have" ] || { echo "::error::$spec has no '%global $macro' line"; exit 1; }
+            [ -n "$have" ] || { fail "$name" "$spec has no '%global $macro' line"; continue; }
             if [ "$have" = "$want" ]; then
               echo "$name already at $want"
               continue
             fi
             if [ "$policy" = guard ]; then
-              echo "::error::MPF now bundles $name $want but we ship $have. This pin is deliberately NOT auto-bumped: the version is read from MPF's publish-nix.sh without a major-version constraint, so CHECK THE MAJOR FIRST. Same major -> scripts/bump-pin.sh $name $want. New major (5.x -> 6.x) -> this is NOT a bump: the package named aaru5 must not carry an Aaru 6, that is the aaru5 retirement, and it is decided by a human."
-              exit 1
+              fail "$name" "MPF now bundles $name $want but we ship $have. This pin is deliberately NOT auto-bumped: the version is read from MPF's publish-nix.sh without a major-version constraint, so CHECK THE MAJOR FIRST. Same major -> scripts/bump-pin.sh $name $want. New major (5.x -> 6.x) -> this is NOT a bump: the package named aaru5 must not carry an Aaru 6, that is the aaru5 retirement, and it is decided by a human."
+              continue
             fi
             echo "MPF moved its bundled $name: $have -> $want"
-            bash scripts/bump-pin.sh "$name" "$want"
-            if [ "$name" = dreamdump ]; then
-              bash scripts/dreamdump-precheck.sh \
-                || { echo "::error::dreamdump $want fails the build's own guards (see above) -- not bumped. Nothing was pushed."; exit 1; }
+            if ! bash scripts/bump-pin.sh "$name" "$want"; then
+              put_back "$name"
+              fail "$name" "bump-pin.sh $name $want failed (see above) -- $name stays at $have"
+              continue
             fi
+            if [ "$name" = dreamdump ] && ! bash scripts/dreamdump-precheck.sh; then
+              put_back "$name"
+              fail "$name" "dreamdump $want fails the build's own guards (see above) -- not bumped"
+              continue
+            fi
+            # macOS lane: Formula/redumper-mpf.rb names the same build. Downloads
+            # the new source tarball and both macOS zips for their sha256 -- before
+            # the commit, so a zip upstream lacks leaves this pin where it was.
+            if [ "$name" = redumper-mpf ] && ! python3 scripts/brew-sync.py --write redumper-mpf; then
+              put_back "$name"
+              fail "$name" "brew-sync.py could not point Formula/redumper-mpf.rb at b$want (see above) -- $name stays at $have"
+              continue
+            fi
+            git add "fedora/$name" "opensuse/$name" "ubuntu/$name"
+            [ "$name" != redumper-mpf ] || git add Formula/redumper-mpf.rb
             BUMPED="${BUMPED}${name} "
           done
 
           if [ -z "$BUMPED" ]; then
-            echo "neither pin moved -- nothing to do"
-            exit 0
+            echo "no pin moved -- nothing to push"
+            finish
           fi
-
-          for p in $BUMPED; do git add "fedora/$p" "opensuse/$p" "ubuntu/$p"; done
-          # macOS lane: Formula/redumper-mpf.rb names the same build. Downloads
-          # the new source tarball and both macOS zips for their sha256 -- before
-          # the commit, so a zip upstream lacks stops this run with nothing
-          # committed.
-          case " $BUMPED" in
-            *" redumper-mpf "*)
-              python3 scripts/brew-sync.py --write redumper-mpf
-              git add Formula/redumper-mpf.rb ;;
-          esac
           if git diff --cached --quiet; then
-            echo "bump produced no change -- exiting clean"; exit 0
+            echo "bump produced no change -- nothing to push"
+            finish
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
@@ -227,6 +260,7 @@ jobs:
             git reset -q --hard HEAD~1
           }
           for p in $BUMPED; do trigger "$p"; done
+          finish
 
       # The version is on main and OBS is refreshed regardless (the obs job runs
       # `always()`), but a COPR trigger branch could not be pushed even after
@@ -236,13 +270,14 @@ jobs:
       # Nothing here needs a person, so this run stays green: a red mail that
       # asks for nothing only teaches its reader to skip red mails.
       - name: Note a COPR trigger that copr-reconcile will catch up
-        if: steps.sync.outputs.trigger_failed == '1'
+        if: always() && steps.sync.outputs.trigger_failed == '1'
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
 
   obs:
     needs: watch
-    # always(): OBS must not be skipped because the COPR trigger failed.
+    # always(): OBS must not be skipped because the COPR trigger failed, or
+    # because another pin turned the watch job red.
     if: always() && needs.watch.outputs.changed == 'true'
     # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
     # called workflow gets no permission this job does not grant -- asking for
@@ -257,10 +292,11 @@ jobs:
   # a push with the workflow's own token starts no other workflow). It installs
   # every formula, mpf on top of the new redumper-mpf too. Runs whenever a pin
   # moved, also when only one without a formula did: one run too many costs less
-  # than a second output to keep right.
+  # than a second output to keep right. always(): a pin that could not be moved
+  # turns the watch job red after the others were pushed.
   brew:
     needs: watch
-    if: needs.watch.outputs.changed == 'true'
+    if: always() && needs.watch.outputs.changed == 'true'
     # homebrew.yml's runner-gate reads this run's jobs and cancels the run
     # when GitHub gave a macOS job no runner; a called workflow gets no
     # permission this job lacks.
