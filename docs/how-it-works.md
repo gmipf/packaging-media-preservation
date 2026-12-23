@@ -327,10 +327,14 @@ before. So `scripts/upstream-version.py` turns the run red when
 - MPF's `publish-nix.sh` names a download tag in a form the pin watcher does not
   read (`b783a`), instead of reading the number in front of it, or its Linux
   downloads of one dumper name different versions;
-- a DiscImageCreator or helper commit is not ahead of the pinned one.
+- a DiscImageCreator or helper commit is not ahead of the pinned one;
+- MPF's rolling build would not give a higher package version: a lower
+  `<VersionPrefix>`, or the same one with a publish time not after the shipped
+  one. A commit MPF publishes anew under a later time is taken, older or not:
+  it is what upstream ships now, and installed systems get it.
 
-`scripts/test-upstream-version.py` runs these cases through the watchers' own
-steps.
+`scripts/test-upstream-version.py` and `scripts/test-watcher-steps.py` run these
+cases through the watchers' own steps.
 
 One run of a watcher at a time, on `main` as it is now: a concurrency group on
 its `watch` job and `ref: main` on its checkout. A second run waits and then

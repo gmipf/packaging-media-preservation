@@ -388,25 +388,28 @@ sys.exit(int(os.environ.get("STUB_" + sys.argv[1].upper(), "75" if sys.argv[1] =
 '''
 
 
-def release(names):
-    return {"published_at": "2026-12-23T10:00:00Z",
+def release(names, published="2026-12-23T10:00:00Z"):
+    return {"published_at": published,
             "assets": [{"name": n, "state": "uploaded"} for n in names]}
 
 
-def mpf(tag, assets, again=None, env=None, hold=None, csproj="<VersionPrefix>3.12.0</VersionPrefix>\n"):
+def mpf(tag, assets, again=None, env=None, hold=None, csproj="<VersionPrefix>3.12.0</VersionPrefix>\n",
+        published="2026-12-23T10:00:00Z"):
     """Run the MPF sync step: the rolling tag names `tag`, the release lists `assets` (and `again`
     from the second read on)."""
     files = {
         "scripts/mpf-pins.py": MPF_PINS,
         "scripts/upstream-archived.sh": ARCHIVED,
-        "fedora/mpf/mpf.spec": "%global mpfnet         net11.0\n%global mpfcfg         debug\n",
+        "fedora/mpf/mpf.spec": "%global mpfver         3.9.0\n%global mpfsnap        20261221000000.aaaaaaaa\n"
+                               "%global mpfnet         net11.0\n%global mpfcfg         debug\n",
+        "scripts/upstream-version.py": copy_of("scripts/upstream-version.py"),
         "fedora/mpf/.rolling-sha": OLD + "\n",
         "README.md": "readme\n",
     }
     if hold is not None:
         files["fedora/mpf/.hold"] = hold
     answers = {"gh/repos_SabreTools_MPF_git_refs_tags_rolling.json": {"object": {"sha": tag}},
-               "gh/repos_SabreTools_MPF_releases_tags_rolling.json": release(assets),
+               "gh/repos_SabreTools_MPF_releases_tags_rolling.json": release(assets, published),
                "ctx.cs": "class X { int F() { return 0; } }\n"}
     curl = [("BaseExecutionContext.cs", "ctx.cs")]
     if csproj is not None:
@@ -519,8 +522,35 @@ def dic_timestamp_and_sha():
               (rc, s.subjects()), (0, f"chore: {DIC} master {TIP[:8]} @ 20261216085147"))
 
 
+def mpf_never_back():
+    """The shipped package is 3.9.0~20261221000000.aaaaaaaa: nothing lower is taken."""
+    def refused(label, says, **kw):
+        r = mpf(kw.pop("tag", NEW), ZIPS, **kw)
+        check(f"mpf never back: {label} -> red, nothing taken", (r["rc"], called(r, "take"), r["main"]),
+              (1, False, "seed"))
+        has(f"mpf never back: {label}: says why", r["log"], says)
+
+    same = "<VersionPrefix>3.9.0</VersionPrefix>\n"
+    refused("a lower <VersionPrefix>", "would go down", csproj="<VersionPrefix>3.8.3</VersionPrefix>\n")
+    refused("an earlier publish time", "would go down", csproj=same, published="2026-12-20T10:00:00Z")
+    refused("a new commit under the shipped publish time", "would go down", csproj=same,
+            published="2026-12-21T00:00:00Z")
+    refused("the shipped commit under an earlier time", "would go down", tag=OLD, env={"STUB_CURRENT": "10"},
+            csproj=same, published="2026-12-20T10:00:00Z")
+    refused("a version this cannot order", "cannot tell",
+            csproj="<VersionPrefix>3.12.0-beta</VersionPrefix>\n")
+    r = mpf(NEW, ZIPS)
+    check("mpf never back: 3.12.0 above 3.9.0 (numbers, not text) -> taken", (r["rc"], called(r, "take")), (0, True))
+    r = mpf(NEW, ZIPS, csproj="<VersionPrefix>3.9.0</VersionPrefix>\n")
+    check("mpf never back: same version, later time -> taken", (r["rc"], called(r, "take")), (0, True))
+    r = mpf(OLD, ZIPS, env={"STUB_CURRENT": "10"}, csproj=same, published="2026-12-21T00:00:00Z")
+    check("mpf never back: the shipped commit re-uploaded, same time -> left to the check after take",
+          (r["rc"], called(r, "take")), (0, True))
+
+
 consumer_pins_reading()
 consumer_pins_one_at_a_time()
+mpf_never_back()
 status_reads_the_same_way()
 mpf_upload_window()
 mpf_hold_and_messages()

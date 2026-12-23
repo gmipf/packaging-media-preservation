@@ -216,6 +216,29 @@ def part2():
                    .replace("Redumper_linux-arm64", "Redumper_win-arm64")), "for Linux")
 
 
+# ------------------------------------------------------------- 2b. snapshot
+
+def part2b():
+    shipped = ("3.9.0", "20261221000000")
+    for label, ver, ts, says in (
+        ("a later time", "3.9.0", "20261223100000", None),
+        ("a higher version by numbers, not text", "3.12.0", "20261223100000", None),
+        ("a higher version under an earlier time", "3.10.0", "20261220000000", None),
+        ("a lower version", "3.8.3", "20261223100000", "would go down"),
+        ("an earlier time", "3.9.0", "20261220000000", "would go down"),
+        ("the same", "3.9.0", "20261221000000", "would go down"),
+        ("a version with a suffix", "3.12.0-beta", "20261223100000", "cannot tell"),
+        ("no time", "3.12.0", "null", "cannot tell"),
+    ):
+        got = script(["snapshot", *shipped, ver, ts])
+        if says is None:
+            takes(f"snapshot: {label}", got, "")
+        else:
+            refuses(f"snapshot: {label}", got, says)
+    refuses("snapshot: no shipped time", script(["snapshot", "3.9.0", "", "3.12.0", "20261223100000"]),
+            "cannot tell")
+
+
 # ------------------------------------------------------------- 3. commit
 
 GH = """#!/bin/sh
@@ -519,7 +542,7 @@ def part5():
                   f"exit {rc}, pin {after}: {out.strip()[-300:]}")
 
 
-for part in (part1, part2, part3, part4_releases, part4_dic, part4_consumers, part5):
+for part in (part1, part2, part2b, part3, part4_releases, part4_dic, part4_consumers, part5):
     part()
 if failures:
     print(f"{failures} of {count} checks failed")

@@ -24,6 +24,10 @@ Two ways a watcher ships the wrong thing and stays green, both refused here
       stdin: MPF's publish-nix.sh. Prints the version its Linux downloads name.
       Refused: there is none, they name different ones, or a download (of any
       platform) is named in another form. Comments are not read.
+  upstream-version.py snapshot <shipped ver> <shipped ts> <new ver> <new ts>
+      For a rolling build versioned <ver>~<ts> (MPF). Refused unless the new
+      pair is higher: a higher version by its numbers, or the same one with a
+      later time (YYYYMMDDHHMMSS).
   upstream-version.py commit <owner/repo> <shipped sha> <new sha> [<shipped ts> <new ts>]
       Refused unless GitHub says <new sha> is ahead of <shipped sha>, and, with
       the two times (YYYYMMDDHHMMSS), unless the new one is later.
@@ -127,6 +131,17 @@ def bundle(name, script):
     return re.fullmatch(form, linux[0])[1]
 
 
+def snapshot(shipped_ver, shipped_ts, ver, ts):
+    for v, t in ((shipped_ver, shipped_ts), (ver, ts)):
+        if not (re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v) and TIME.fullmatch(t)):
+            raise Refused(f"cannot tell whether {ver}~{ts} is newer than {shipped_ver}~{shipped_ts}, which the "
+                          f"recipes ship: {v!r} and {t!r} are no dotted number and time. Not taken.")
+    numbers = lambda v: tuple(int(n) for n in v.split("."))  # noqa: E731
+    if (numbers(ver), ts) <= (numbers(shipped_ver), shipped_ts):
+        raise Refused(f"the package version would go down or stay: upstream names {ver}~{ts}, the recipes ship "
+                      f"{shipped_ver}~{shipped_ts}, and installed systems do not downgrade. Not taken.")
+
+
 def commit(repo, shipped, new, times):
     r = subprocess.run(["gh", "api", f"repos/{repo}/compare/{shipped}...{new}", "--jq", ".status"],
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
@@ -149,6 +164,8 @@ def main(argv):
             print(release(argv[1], json.load(sys.stdin), shipped))
         elif len(argv) == 2 and argv[0] == "bundle" and argv[1] in BUNDLES:
             print(bundle(argv[1], sys.stdin.read()))
+        elif len(argv) == 5 and argv[0] == "snapshot":
+            snapshot(*argv[1:])
         elif len(argv) in (4, 6) and argv[0] == "commit":
             commit(argv[1], argv[2], argv[3], argv[4:])
         else:

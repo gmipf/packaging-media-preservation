@@ -135,6 +135,18 @@ jobs:
 
           echo "Upstream: version=$UPSTREAM_VERSION sha=$UPSTREAM_SHA ts=$UPSTREAM_TS"
 
+          # Never back: the package is <VersionPrefix>~<publish time>.<commit>,
+          # and installed systems do not go to a lower one. A commit published
+          # anew under a later time is taken, older or not: it is what upstream
+          # ships now, and installed systems get it. The shipped commit under
+          # the shipped time is left to the check before the commit below, which
+          # says what to do then.
+          SHIPPED_VER=$(sed -nE 's/^%global mpfver[[:space:]]+//p' "$SPEC")
+          SHIPPED_TS=$(sed -nE 's/^%global mpfsnap[[:space:]]+([0-9]+)\..*/\1/p' "$SPEC")
+          if [ "$UPSTREAM_SHA_FULL" != "$LOCAL_SHA" ] || [ "$UPSTREAM_TS" != "$SHIPPED_TS" ]; then
+            python3 scripts/upstream-version.py snapshot "$SHIPPED_VER" "$SHIPPED_TS" "$UPSTREAM_VERSION" "$UPSTREAM_TS"
+          fi
+
           # A known-bad upstream build is not packaged (2026-10-13). MPF 377de1d0
           # ("Report exit codes from internal program execution") closes the
           # process and THEN reads its exit code, so every dump ends in
