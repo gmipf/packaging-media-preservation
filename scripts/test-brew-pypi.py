@@ -279,7 +279,7 @@ check("main: nothing out of reach -> exit 0", (rc, err), (0, ""))
 # The watcher commits what was written although the step failed, and ends red.
 workflow = (ROOT / ".github/workflows/watch-greaseweazle.yml").read_text(encoding="utf-8")
 check("watcher: brew-pypi's failure does not stop the commit, and ends the job red",
-      ("        id: pypi\n        continue-on-error: true\n" in workflow,
+      ("        id: pypi\n        if: ${{ !cancelled() }}\n        continue-on-error: true\n" in workflow,
        "        if: always() && steps.pypi.outcome == 'failure'\n" in workflow), (True, True))
 
 # --- the formula's form ---------------------------------------------------------------------

@@ -16,7 +16,8 @@
 # this tarball carries pinned sdists of bitarray, crcmod and pyserial, and each
 # lane compiles them natively into the package's private directory. The pins are
 # fedora/<tool>/vendor-pins; watch-greaseweazle.yml keeps them at PyPI's newest
-# releases (scripts/vendor-pins.py). Only Python
+# releases (scripts/vendor-pins.py), and copies them to .vendored once a tarball
+# with them has passed its test. Only Python
 # itself and requests (TLS, so it should take the distribution's security
 # updates) come from the system. COPR and OBS then build from byte-identical
 # sources, as with the Rust tools.
@@ -53,7 +54,8 @@
 #                        the one that was built and tested
 #     --from-upstream    take the source tree from upstream's tag even when the
 #                        formula names a tarball of this version
-#   VENDOR_PINS=<file>   the sdists to vendor (default fedora/<tool>/vendor-pins)
+#   VENDOR_PINS=<file>   the sdists to vendor (default fedora/<tool>/.vendored, the
+#                        ones the recipes' tarball is built from)
 set -euo pipefail
 
 usage="usage: python-vendor-tarball.sh <tool> <version> [--publish] [--tested <sha256>] [--from-upstream]"
@@ -78,7 +80,7 @@ done
 #            name, not the author's: tools/clean.py credits Dunfield's ImageDisk
 #            for an idea, which is no copied code.
 #   (the pins, name==version=sha256 of each PyPI sdist we vendor, are in
-#    fedora/<tool>/vendor-pins)
+#    fedora/<tool>/.vendored and vendor-pins)
 #   REQUIRES upstream's install_requires in setup.py, sorted, exactly as the
 #            pins (and the recipes' requests) were chosen for. A release that
 #            adds a dependency or raises a floor (bitarray>=4) stops here:
@@ -94,7 +96,7 @@ case "$TOOL" in
 esac
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PINFILE=${VENDOR_PINS:-$ROOT/fedora/$TOOL/vendor-pins}
+PINFILE=${VENDOR_PINS:-$ROOT/fedora/$TOOL/.vendored}
 mapfile -t PINS < "$PINFILE"
 [ "${#PINS[@]}" -gt 0 ] || { echo "no pins in $PINFILE" >&2; exit 1; }
 for pin in "${PINS[@]}"; do

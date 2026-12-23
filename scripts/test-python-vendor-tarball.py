@@ -144,7 +144,8 @@ class Tree:
         return "".join(self.pins[n, v] + "\n" for n, v in (("bitarray", bitarray), ("crcmod", "1.7"),
                                                           ("pyserial", "3.5")))
 
-    def pin(self, bitarray, rel="fedora/greaseweazle/vendor-pins"):
+    def pin(self, bitarray, rel="fedora/greaseweazle/.vendored"):
+        """The pins the script builds with by default: those of the recipes' tarball."""
         (self.t / rel).write_text(self.pin_lines(bitarray))
 
     def run(self, *args, **env):
@@ -251,6 +252,13 @@ with tempfile.TemporaryDirectory() as td:
     check("--from-upstream: upstream's tree again, and the same content",
           (rc, [u for u in t.log("curl") if "keirf" in u], content(t.t / "out/greaseweazle-1.23-vendored.tar.xz")),
           (0, [UPSTREAM], reused))
+
+    # vendor-pins holds what is to be tried next: not read unless asked for
+    t.pin("3.12.5", "fedora/greaseweazle/vendor-pins")
+    rc, out = t.run()
+    check("by default the pins of the recipes' tarball (.vendored), not the candidate",
+          (rc, sorted(n[len(VENDOR):] for n in t.members(t.t / "out/greaseweazle-1.23-vendored.tar.xz")
+                      if n.startswith(VENDOR))[0]), (0, "bitarray-3.13.0.tar.gz"))
 
     other = t.t / "other-pins"
     other.write_text(t.pin_lines("3.12.5"))

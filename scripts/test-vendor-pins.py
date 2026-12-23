@@ -2,7 +2,7 @@
 """Decision tests for vendor-pins.py -- run by lint.sh and in CI (check-repo.yml).
 
 The script's own functions, unmodified, on copies of the real recipes in a
-scratch directory; PyPI is replaced by fakes. Then the watcher's wiring. Exit 1 if any case disagrees.
+scratch directory; PyPI is replaced by fakes. Exit 1 if any case disagrees.
 VENDORPINS=<path> runs the cases against another copy of the script.
 """
 import contextlib
@@ -42,7 +42,7 @@ def outcome(fn, *args, **kw):
 
 
 NOW = datetime.datetime(2026, 12, 23, 12, 0, tzinfo=datetime.UTC)
-OLD, LATER, FRESH = "2026-11-01T08:00:00Z", "2026-12-18T08:00:00Z", "2026-12-23T08:00:00Z"
+OLD, LATER, FRESH = "2026-11-01T08:00:00Z", "2026-12-10T08:00:00Z", "2026-12-23T08:00:00Z"
 CFG = v.TOOLS["greaseweazle"]
 SHA = "cd" * 32
 
@@ -81,6 +81,9 @@ r = v.pin_status("bitarray", "1.0", "aa" * 32, {"files": [HAVE, sdist("bitarray-
                  ["3.9"], lambda n, ver: [], NOW)
 check("... with the sha256 PyPI lists for it", r[0], ("1.1", "ab" * 32))
 check("younger than the cooldown: waits, silently", status([HAVE, sdist("bitarray-1.1", FRESH)]), ("1.0", []))
+check("six days old: still waits", status([HAVE, sdist("bitarray-1.1", "2026-12-17T13:00:00Z")]), ("1.0", []))
+check("seven days old: taken", status([HAVE, sdist("bitarray-1.1", "2026-12-16T12:00:00Z")]), ("1.1", []))
+check("... and a new major waits as long", status([HAVE, sdist("bitarray-2.0", "2026-12-17T13:00:00Z")]), ("1.0", []))
 check("a pre-release: passed over", status([HAVE, sdist("bitarray-1.1rc1", LATER)]), ("1.0", []))
 check("a yanked one: passed over", status([HAVE, sdist("bitarray-1.1", LATER, yanked="x")]), ("1.0", []))
 check("another project's files are not ours", status([HAVE, sdist("bitarray_hardbyte-9.0", LATER)]), ("1.0", []))
@@ -197,15 +200,15 @@ with scratch() as root:
     before = (root / CFG["pins"]).read_bytes()
     r = v.update(CFG, root, index_with(), no_requires, NOW)
     check("update: nothing newer -> nothing written", (r, (root / CFG["pins"]).read_bytes() == before),
-          (([], []), True))
+          (([], [], []), True))
     r = v.update(CFG, root, index_with(bitarray=NEXT), no_requires, NOW)
     check("update: bitarray moves, its line alone",
           (r, pins_of(root)[0], pins_of(root)[1:] == PINS[1:], [p[0] for p in pins_of(root)] == NAMES),
-          (([f"bitarray {BIT} -> {NEXT}"], []), ("bitarray", NEXT, "ab" * 32), True, True))
+          (([f"bitarray {BIT} -> {NEXT}"], [], []), ("bitarray", NEXT, "ab" * 32), True, True))
     check("update: the marker of what was built stays", (root / CFG["built"]).read_bytes(), before)
 
 with scratch() as root:
-    moves, left = v.update(CFG, root, index_with(bitarray="99.0", crcmod="1.8"), no_requires, NOW)
+    moves, left, _ = v.update(CFG, root, index_with(bitarray="99.0", crcmod="1.8"), no_requires, NOW)
     check("update: a major left behind, the rest moved and written",
           (moves, len(left), pins_of(root)[0][1], pins_of(root)[1][1]), (["crcmod 1.7 -> 1.8"], 1, BIT, "1.8"))
 
@@ -233,6 +236,38 @@ def top_changelog(root):
 
 
 RELEASE = 1  # fixed_state
+# ---------------------------------------------------------------------- holds
+
+def held_update(holds, index=None):
+    """(moves, left, held, bitarray afterwards)"""
+    with scratch() as root:
+        (root / CFG["holds"]).write_text(holds)
+        r = outcome(v.update, CFG, root, index or index_with(bitarray=NEXT, crcmod="1.8"), no_requires, NOW)
+        return (*r, pins_of(root)[0][1]) if isinstance(r, tuple) else r
+
+
+moves, left, held, bit = held_update("# why\n\nbitarray 1.99 broke the build\n")
+check("hold: the held pin stays, the others move", (moves, left, bit), (["crcmod 1.7 -> 1.8"], [], BIT))
+check("hold: said every time, with the reason and what it holds back",
+      (len(held), f"bitarray is held at {BIT}, holding back {NEXT}: 1.99 broke the build" in "".join(held)), (1, True))
+moves, left, held, _ = held_update("bitarray because\n", index_with(bitarray="99.0"))
+check("hold: a new major under a hold is no error", (moves, left, "holding back 99.0" in "".join(held)), ([], [], True))
+moves, left, held, _ = held_update("bitarray because\n", index_with())
+check("hold: nothing to hold back: still said", (len(held), "holding back" in "".join(held)), (1, False))
+
+
+def gone(name):
+    files = index_with()(name)["files"]
+    return {"files": [dict(f, yanked="x") for f in files] if name == "bitarray" else files}
+
+
+moves, left, held, _ = held_update("bitarray because\n", gone)
+check("hold: a held release PyPI yanked is still an error", (len(left), "yanked or gone" in "".join(left)), (1, True))
+check("hold: on a name that is not pinned -> stop", held_update("bitarry typo\n"), "Stop")
+check("hold: without a reason -> stop", held_update("bitarray\n"), "Stop")
+check("hold: a name twice -> stop", held_update("bitarray a\nbitarray b\n"), "Stop")
+
+
 def rebuild_cases():
     with scratch() as root:
         check("rebuild: nothing new to build -> stop", outcome(v.rebuild, CFG, root, NOW), "Stop")
@@ -259,7 +294,18 @@ def rebuild_cases():
               (spec_parts((root / CFG["fedora"]).read_text())[:2], top_changelog(root).split()[1]),
               (("3", f"{RELEASE + 2}%{{?dist}}"), f"({VERSION}+vendored-3)"))
         check("check: the rebuilt recipes are in form", v.check(CFG, root), [])
+        # back by hand to an older release: the recipes move forward with it
+        v.write_pins(root / CFG["pins"], PINS)
+        msg = v.rebuild(CFG, root, NOW)
+        check("rebuild: an older pin put back by hand -> -4, the Debian revision 4",
+              (msg, spec_parts((root / CFG["fedora"]).read_text())[0], top_changelog(root).split()[1]),
+              (f"Vendored dependencies moved: bitarray {bumped(NEXT)} -> {BIT}.", "4", f"({VERSION}+vendored-4)"))
         v.update(CFG, root, index_with(crcmod="1.8"), no_requires, NOW)
+        shipped = (root / CFG["built"]).read_bytes()
+        v.release(CFG, root, keep=True)
+        check("release keep: no suffix, the shipped pins stay",
+              (spec_parts((root / CFG["fedora"]).read_text())[0], (root / CFG["built"]).read_bytes() == shipped,
+               (root / CFG["pins"]).read_bytes() != shipped), (None, True, True))
         v.release(CFG, root)
         check("release: a new release's tarball has no suffix, and is built from the pins",
               (spec_parts((root / CFG["fedora"]).read_text())[0], spec_parts((root / CFG["opensuse"]).read_text())[0],
@@ -303,6 +349,9 @@ def edit(rel, old, new):
 
 check("check: the recipes as committed", v.check(CFG, ROOT), [])
 check("check: a pin line of another form -> 1", probs_after(edit(CFG["pins"], "==", " == ")), 1)
+check("check: a hold on a name that is not pinned -> 1",
+      probs_after(lambda r: (r / CFG["holds"]).write_text("nope why\n")), 1)
+check("check: a hold in form -> 0", probs_after(lambda r: (r / CFG["holds"]).write_text("crcmod why\n")), 0)
 check("check: a name twice -> 1", probs_after(lambda r: (r / CFG["pins"]).write_text(
     (r / CFG["pins"]).read_text() * 2)), 1)
 check("check: no marker -> 1", probs_after(lambda r: (r / CFG["built"]).unlink()), 1)
@@ -317,44 +366,6 @@ check("the pins are upstream's requirements without requests",
       sorted(NAMES), sorted(re.split(r"[<>=]", r)[0] for r in requires if r != "requests"))
 
 
-# ------------------------------------------------------------- the watcher
-workflow = (ROOT / ".github/workflows/watch-greaseweazle.yml").read_text(encoding="utf-8")
-steps = {m[1]: m[0] for m in re.finditer(r"(?m)^      - name: (.+)\n(?:(?!^      - ).*\n?)*", workflow)}
-
-
-def step(part):
-    hits = [s for s in steps.values() if part in s]
-    return hits[0] if len(hits) == 1 else ""
-
-
-def condition(part):
-    m = re.search(r"(?m)^        if: (.*)$", step(part))
-    return m[1] if m else None
-
-
-order = [list(steps.values()).index(step(p)) for p in (
-    "vendor-pins.py update", "cmp -s fedora/greaseweazle/vendor-pins", "vendor-pins.py rebuild",
-    "--publish", "gen-deb.sh greaseweazle\n          # Downloads", "greaseweazle-build.sh", "git commit -m")
-    if step(p)]
-check("watcher: update, compare, rebuild, publish, name, build, commit -- in this order",
-      (len(order), order == sorted(order)), (7, True))
-check("watcher: PyPI trouble does not stop the run, and the pins are looked at every time",
-      ("continue-on-error: true" in step("vendor-pins.py update"), condition("vendor-pins.py update"),
-       condition("cmp -s")), (True, None, None))
-check("watcher: only the pins' own release rebuilds",
-      condition("vendor-pins.py rebuild"), "steps.deps.outputs.stale && !steps.check.outputs.tag")
-check("watcher: publish and build for a release or for new pins",
-      (condition("--publish"), condition("greaseweazle-build.sh")),
-      ("steps.check.outputs.tag || steps.deps.outputs.stale",) * 2)
-check("watcher: a new release resets the suffix", "vendor-pins.py release greaseweazle" in step("opensuse-bump.sh"),
-      True)
-check("watcher: the commit and the COPR trigger follow new pins too",
-      ('if [ -n "$TAG$STALE" ]; then' in step("git commit -m"), '[ -n "$TAG$STALE" ] || exit 0' in step("git commit -m")),
-      (True, True))
-check("watcher: what is left behind turns the run red", condition("::error::vendor-pins.py failed"),
-      "steps.pins.outcome == 'failure'")
-
-
 # ------------------------------------------------------------------- main
 def run_main(*args):
     err = io.StringIO()
@@ -366,6 +377,28 @@ def run_main(*args):
 check("main: check on the committed tree", run_main("check", "greaseweazle"), 0)
 check("main: an unknown tool -> usage", run_main("check", "gw"), 2)
 check("main: an unknown command -> usage", run_main("bump", "greaseweazle"), 2)
+check("main: keep belongs to release alone", (run_main("update", "greaseweazle", "keep"),
+                                              run_main("release", "greaseweazle", "drop")), (2, 2))
+with scratch() as root:
+    v.update(CFG, root, index_with(bitarray=NEXT), no_requires, NOW)
+    real_root, v.ROOT = v.ROOT, root
+    try:
+        rc = run_main("release", "greaseweazle", "keep")
+        check("main: release keep", (rc, pins_of(root, CFG["built"])[0][1]), (0, BIT))
+    finally:
+        v.ROOT = real_root
+with scratch() as root:
+    (root / CFG["holds"]).write_text("bitarray held for a reason\n")
+    real = v.ROOT, v.pypi.simple_index, v.pypi.release_requires
+    v.ROOT, v.pypi.simple_index, v.pypi.release_requires = root, index_with(bitarray=NEXT), no_requires
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            rc = outcome(v.main, ["vendor-pins.py", "update", "greaseweazle"])
+    finally:
+        v.ROOT, v.pypi.simple_index, v.pypi.release_requires = real
+    check("main: a hold is green, and a warning", (rc, "::warning::vendor-pins: bitarray is held" in out.getvalue()),
+          (0, True))
 for rc_want, newer in ((0, {}), (1, {"bitarray": "99.0"})):
     with scratch() as root:
         real = v.ROOT, v.pypi.simple_index, v.pypi.release_requires

@@ -253,26 +253,36 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   tarball and runs the manpage generator and the selftest on the result before
   it commits; the formula gets upstream's two macOS builds of the same tag.
 - **greaseweazle** follows Greaseweazle's releases (`v<major>.<minor>`, now
-  and then with a third number). `watch-greaseweazle.yml` polls hourly,
-  builds and publishes the source tarball (upstream's tag without the
-  Teledisk decompressor, plus the pinned bitarray, crcmod and pyserial), then
-  builds it offline with the recipes' patch and runs the manpage generator
-  and the selftest on the result before it commits. A release whose
-  `install_requires` differ from those the pins were chosen for stops it.
+  and then with a third number). `watch-greaseweazle.yml` polls hourly, in two
+  jobs. `watch` may only read: it packs the source tarball (upstream's tag
+  without the Teledisk decompressor, plus the pinned bitarray, crcmod and
+  pyserial), builds it offline with the recipes' patch and runs the manpage
+  generator and the selftest, which runs the code of greaseweazle and of those
+  sdists. `publish` may write and runs none of it: it packs the tarball again
+  from the pinned sha256 sums, publishes it only if its content is what `watch`
+  had summed before the build, and commits. A release whose `install_requires`
+  differ from those the pins were chosen for stops it.
   The three vendored packages move without a release too: every hour
   `scripts/vendor-pins.py` moves the pins in `fedora/greaseweazle/vendor-pins`
   to the newest releases of the same major version that have a source archive,
   run on every Python the package is built with, need nothing further and are at
-  least a day old. When the pins differ from what the recipes' tarball was built
-  from (`.vendored`), the watcher publishes a tarball of the same release under a
-  name of its own (the specs' `%global vendorrev -2`, `-3`, ...), counts the
-  Fedora Release, the Debian revision and the formula's revision up, and builds
-  and tests it like a release. Such a tarball takes the source tree from the one
-  already shipped, not from upstream again, so a moved tag cannot change a
-  version that is out. A published asset is never overwritten: the same name
-  with other content turns the run red. Anything newer it leaves behind (a new major
-  version, no source archive, a higher Python floor, a new requirement) keeps
-  the run red until a person moves the pin.
+  least seven days old (these sdists are compiled into our packages; most
+  malicious releases are gone within a week). When the pins differ from what the
+  recipes' tarball was built from (`.vendored`), the watcher publishes a tarball
+  of the same release under a name of its own (the specs'
+  `%global vendorrev -2`, `-3`, ...), counts the Fedora Release, the Debian
+  revision and the formula's revision up, and builds and tests it like a release.
+  Such a tarball takes the source tree from the one already shipped, not from
+  upstream again, so a moved tag cannot change a version that is out. A published
+  asset is never overwritten: the same name with other content turns the run red.
+  Red, too, and holding nothing else back: a newer release `vendor-pins.py`
+  leaves behind (a new major version, no source archive, a higher Python floor,
+  a new requirement); a new dependency that does not build or pass the selftest
+  (a new greaseweazle release then ships with the old ones); and a release check
+  that fails (the dependencies and PyPI resources still move). A pin is held by a
+  line `name reason` in `fedora/greaseweazle/vendor-holds`: the run stays green
+  and says each time what it holds back. To go back to an older release, put it
+  in `vendor-pins` and hold it; do not revert the watcher's commit.
   The formula's PyPI resources move every hour, release or not (see macOS
   below).
 - **disc-xplorer** follows Disc Xplorer's releases (`v<major>.<minor>.<patch>`).

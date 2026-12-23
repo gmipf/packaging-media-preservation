@@ -63,6 +63,7 @@ def broken(name, edit):
 
 
 W = "watch-greaseweazle.yml"
+P = s.pushing_jobs(real[W])[0]  # greaseweazle's build job only reads; another one pushes
 
 
 def drop_call(wf):
@@ -82,13 +83,13 @@ def no_needs(wf):
 
 
 check("call: left out", broken(W, drop_call),
-      [f"{W}: pushes to main (watch) and never calls check-repo.yml: its commits go unchecked"])
+      [f"{W}: pushes to main ({P}) and never calls check-repo.yml: its commits go unchecked"])
 check("call: no always()", broken(W, no_always),
       [f"{W}: calls check-repo.yml, but job check its if: does not start with always()"])
 check("call: the sha the watcher started from", broken(W, wrong_ref),
       [f"{W}: calls check-repo.yml, but job check passes ref '${{{{ github.sha }}}}', not 'main'"])
 check("call: does not wait for the push", broken(W, no_needs),
-      [f"{W}: calls check-repo.yml, but job check does not need watch"])
+      [f"{W}: calls check-repo.yml, but job check does not need {P}"])
 
 
 def no_input(wf):

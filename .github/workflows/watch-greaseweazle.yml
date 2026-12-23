@@ -10,21 +10,29 @@ name: watch-greaseweazle
 # release whose install_requires differ from those the pins were chosen for,
 # and one in which the excluded file moved.
 #
+# Two jobs, split by what they may do. `watch` can only read: it looks for the
+# release, asks PyPI for newer dependencies, packs the tarball and builds and
+# tests it -- which runs setup.py of greaseweazle and of the sdists, code nobody
+# here has read. `publish` can write and runs none of that code: it packs the
+# tarball again from the pinned sha256 sums and publishes it only if its content
+# is what `watch` had summed before any of it ran.
+#
 # Every lane moves in one commit: both specs, the Debian changelog, the bash
-# completion from the new tag's source, and the .dsc. Before that commit the
-# new tarball is built here, offline from what Source0 names, with the
-# recipes' patch, and greaseweazle-build.sh renders the manpage and runs the
-# selftest on the result: a release the patch no longer applies to, whose
-# help no longer parses, or that no longer converts the test images to flux
-# and back byte for byte stops this run instead of going red on every build
-# farm.
+# completion from the new tag's source, and the .dsc. Before anything is
+# published the tarball is built here, offline, with the recipes' patch, and
+# greaseweazle-build.sh renders the manpage and runs the selftest on the result:
+# a release the patch no longer applies to, whose help no longer parses, or that
+# no longer converts the test images to flux and back byte for byte stops this
+# run instead of going red on every build farm.
 #
 # The three vendored sdists move without a release too: vendor-pins.py asks
 # PyPI every hour, and newer ones mean a tarball of the same release under a
 # name of its own (`%global vendorrev -2`), with the Fedora Release, the Debian
-# revision and the formula's revision counted up, built and published the same
-# way. What it does not take on its own (a new major version, no sdist, a new
-# Python floor or requirement) turns the run red.
+# revision and the formula's revision counted up, built, tested and published
+# the same way. What it does not take on its own (a new major version, no sdist,
+# a new Python floor or requirement) turns the run red; so does a new dependency
+# that does not build, and then a new release still ships, with the old pins.
+# A check for a release that fails holds none of this back; the run is red.
 #
 # The macOS formula moves in that commit too: brew-sync.py points it at the new
 # tarball. Its PyPI resources (requests and what it needs) are in no spec:
@@ -38,19 +46,36 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # Read only. No token that can write exists here (the checkout keeps none),
+  # and nothing this job builds is published.
   watch:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
-      brew: ${{ steps.commit.outputs.brew }}
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      check: ${{ steps.check.outcome }}
+      left: ${{ steps.pins.outcome }}
+      pins: ${{ steps.record.outputs.pins }}
+      # The sum of the tarball that passed, taken before its code ran.
+      content: ${{ steps.build.outputs.use == 'old' && steps.assemble.outputs.old || steps.assemble.outputs.new }}
+      adopt: ${{ steps.build.outputs.adopt }}
+      broken: ${{ steps.build.outputs.broken }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
+      # continue-on-error: a release this step will not take (a new tag form, a
+      # withdrawn release, a renamed upstream) still lets the dependencies move
+      # below; the publish job ends red.
       - name: Look for a new upstream release
         id: check
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -77,11 +102,9 @@ jobs:
           echo "tag=$TAG"         >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      # ---- the dependencies vendored into the tarball, every hour ----
-
-      # continue-on-error: what it did move is still packaged; the last step but
-      # one turns the run red for what it left behind.
-      # full-automation-exception: greaseweazle/dependency-major — a new major version of bitarray, crcmod or pyserial, or a release vendor-pins.py cannot take (no sdist, a higher Python floor, a new requirement), is left to a person: greaseweazle only asks for bitarray>=3 and the selftest never reaches pyserial. The run stays red until the pin in fedora/greaseweazle/vendor-pins moves; the watcher then builds it like any other
+      # continue-on-error: what it did move is still packaged; the publish job
+      # ends red for what it left behind.
+      # full-automation-exception: greaseweazle/dependency-major — a new major version of bitarray, crcmod or pyserial, or a release vendor-pins.py cannot take (no sdist, a higher Python floor, a new requirement), is left to a person: greaseweazle only asks for bitarray>=3 and the selftest never reaches pyserial. The run stays red until the pin in fedora/greaseweazle/vendor-pins moves or is held (fedora/greaseweazle/vendor-holds); the watcher then builds it like any other
       - name: Look for newer vendored dependencies
         id: pins
         continue-on-error: true
@@ -91,42 +114,90 @@ jobs:
 
       # The pins differ from what the recipes' tarball was built from: moved
       # just now, or edited by hand since.
-      - name: Does the recipes' tarball lack the pins?
-        id: deps
+      - name: Record the pins
+        id: record
         run: |
           set -euo pipefail
-          if ! cmp -s fedora/greaseweazle/vendor-pins fedora/greaseweazle/.vendored; then
-            echo "stale=1" >> "$GITHUB_OUTPUT"
-          fi
+          { echo 'pins<<END_OF_PINS'; cat fedora/greaseweazle/vendor-pins; echo END_OF_PINS; } >> "$GITHUB_OUTPUT"
+          cmp -s fedora/greaseweazle/vendor-pins fedora/greaseweazle/.vendored || echo "differ=1" >> "$GITHUB_OUTPUT"
 
-      # Same upstream release, so no version moves: the recipes name a tarball
-      # of their own and count Release and revision up. Before the publishing
-      # step, which reads the tarball's name from the spec.
-      - name: Point the recipes at a tarball with the new dependencies
-        if: steps.deps.outputs.stale && !steps.check.outputs.tag
-        run: |
-          set -euo pipefail
-          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
-          python3 scripts/vendor-pins.py rebuild greaseweazle
+      # ---- runs ONLY for a new release or new dependencies ----
 
-      # ---- everything below runs ONLY on a new release or new dependencies ----
-
-      - name: Vendor the dependencies and publish the tarball
-        if: steps.check.outputs.tag || steps.deps.outputs.stale
+      # Packs the tarballs and sums them; runs none of their code.
+      - name: Assemble the tarball
+        id: assemble
+        if: steps.check.outputs.tag || steps.record.outputs.differ
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           set -euo pipefail
           VERSION=${VERSION:-$(sed -n 's/^Version:[[:space:]]*//p' fedora/greaseweazle/greaseweazle.spec)}
-          bash scripts/python-vendor-tarball.sh greaseweazle "$VERSION" --publish
-          rm -f "greaseweazle-${VERSION}-vendored.tar.xz"
+          bash scripts/greaseweazle-try.sh assemble "$VERSION" "$RUNNER_TEMP/try"
 
-      - name: Advance every lane
-        if: steps.check.outputs.tag
+      # What every lane builds with: the distribution's Python, pip, setuptools
+      # and wheel, and requests (the manpage runs the help of every action, and
+      # gw info imports requests as it loads).
+      - name: Install what every lane builds with
+        if: steps.check.outputs.tag || steps.record.outputs.differ
+        run: |
+          sudo apt-get install -y -qq python3-dev python3-pip python3-setuptools \
+            python3-wheel python3-requests >/dev/null
+
+      # Last in this job, and without a token: from here on the code of
+      # greaseweazle and of the sdists runs.
+      - name: Build the tarball offline and run the selftest
+        id: build
+        if: steps.check.outputs.tag || steps.record.outputs.differ
         env:
           TAG: ${{ steps.check.outputs.tag }}
           VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION=${VERSION:-$(sed -n 's/^Version:[[:space:]]*//p' fedora/greaseweazle/greaseweazle.spec)}
+          if [ -n "$TAG" ]; then release=1; else release=0; fi
+          bash scripts/greaseweazle-try.sh build "$VERSION" "$RUNNER_TEMP/try" "$release"
+
+  publish:
+    needs: watch
+    # A failed watch job publishes nothing (the values below are empty then),
+    # but the formula's PyPI resources still move.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.watch.result == 'success' && needs.watch.outputs.tag || '' }}
+      VERSION: ${{ needs.watch.result == 'success' && needs.watch.outputs.version || '' }}
+      ADOPT: ${{ needs.watch.result == 'success' && needs.watch.outputs.adopt || '' }}
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      brew: ${{ steps.commit.outputs.brew }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Take the pins the watch job tested
+        if: env.ADOPT
+        env:
+          PINS: ${{ needs.watch.outputs.pins }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$PINS" > fedora/greaseweazle/vendor-pins
+          python3 scripts/vendor-pins.py check greaseweazle
+
+      # Same upstream release, so no version moves: the recipes name a tarball
+      # of their own and count Release and revision up. Before the publishing
+      # step, which reads the tarball's name from the spec.
+      - name: Point the recipes at a tarball with the new dependencies
+        if: env.ADOPT && !env.TAG
+        run: |
+          set -euo pipefail
+          python3 scripts/vendor-pins.py rebuild greaseweazle
+
+      # Before publishing: a release whose command line the completion generator
+      # does not know stops here, with no asset left behind.
+      - name: Advance every lane
+        if: env.TAG
         run: |
           set -euo pipefail
           SPEC=fedora/greaseweazle/greaseweazle.spec
@@ -144,8 +215,13 @@ jobs:
           } > "$CL"
           sed -i "/^%changelog/r $CL" "$SPEC"; rm -f "$CL"
           printf '%s\n' "$TAG" > fedora/greaseweazle/.upstream-tag
-          # A new release's tarball has no suffix, and holds the pins as they are.
-          python3 scripts/vendor-pins.py release greaseweazle
+          # A new release's tarball has no suffix. It takes the new pins when
+          # they passed with it, else the ones shipped so far.
+          if [ -n "$ADOPT" ]; then
+            python3 scripts/vendor-pins.py release greaseweazle
+          else
+            python3 scripts/vendor-pins.py release greaseweazle keep
+          fi
 
           # ---- opensuse (verified rewrites) and debian ----
           bash scripts/opensuse-bump.sh greaseweazle "$VERSION" "$TAG" "$MSG" Version="$VERSION"
@@ -162,58 +238,37 @@ jobs:
           # generator does not know) fails this run instead of shipping a
           # wrong list.
           python3 scripts/completions/gen.py write greaseweazle
-          # The .dsc names the vendored tarball: regenerate it, or OBS keeps
-          # building the previous release, green and wrong.
-          bash scripts/obs/gen-deb.sh greaseweazle
 
-          # ---- macOS: the formula names the same tarball ----
-          # Downloads the tarball just published for its sha256.
-          python3 scripts/brew-sync.py --write greaseweazle
-
-      # The .dsc and the formula name the new tarball; the .dsc for the Debian
-      # revision rebuild counted up.
-      - name: Name the new tarball in the Debian lane and the formula
-        if: steps.deps.outputs.stale && !steps.check.outputs.tag
-        run: |
-          set -euo pipefail
-          bash scripts/obs/gen-deb.sh greaseweazle
-          # Downloads the tarball just published for its sha256.
-          python3 scripts/brew-sync.py --write greaseweazle
-
-      - name: Build the tarball offline and run the selftest
-        if: steps.check.outputs.tag || steps.deps.outputs.stale
+      # From the pins in .vendored, and only if its content is what was tested.
+      # A name already taken by other content is refused, never overwritten.
+      - name: Publish the tarball that was tested
+        id: publish
+        if: env.TAG || env.ADOPT
         env:
-          VERSION: ${{ steps.check.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONTENT: ${{ needs.watch.outputs.content }}
         run: |
           set -euo pipefail
           VERSION=${VERSION:-$(sed -n 's/^Version:[[:space:]]*//p' fedora/greaseweazle/greaseweazle.spec)}
-          # What every lane builds with: the distribution's Python, pip,
-          # setuptools and wheel, and requests (the manpage runs the help of
-          # every action, and gw info imports requests as it loads).
-          sudo apt-get install -y -qq python3-dev python3-pip python3-setuptools \
-            python3-wheel python3-requests >/dev/null
-          # From what Source0 now names -- the published asset, not a local
-          # copy -- the way every build farm will get it.
-          T=$(mktemp -d)
-          mapfile -t src_urls < <(rpmspec -P fedora/greaseweazle/greaseweazle.spec \
-            | awk '/^Source0:[[:space:]]*[a-z][a-z0-9+.-]*:\/\// { print $2 }')
-          [ "${#src_urls[@]}" -eq 1 ] || { echo "::error::no URL Source0 in the spec -- did the Source0 line change?"; exit 1; }
-          curl -fsSL "${src_urls[0]}" -o "$T/src.tar.xz" \
-            || { echo "::error::could not fetch ${src_urls[0]} -- is the release asset published?"; exit 1; }
-          tar -xf "$T/src.tar.xz" -C "$T"
-          helper="$PWD/fedora/greaseweazle/greaseweazle-build.sh"
-          patchfile="$PWD/fedora/greaseweazle/greaseweazle-no-td02imd.patch"
-          cd "$T/greaseweazle-${VERSION}"
-          patch -p1 --no-backup-if-mismatch < "$patchfile" \
-            || { echo "::error::greaseweazle ${VERSION}: the recipes' patch no longer applies (setup.py's source list changed?) -- see above"; exit 1; }
-          sh "$helper" install /usr/bin/python3 "$VERSION" _stage \
-            || { echo "::error::greaseweazle ${VERSION} does not build with the vendored dependencies -- see above"; exit 1; }
-          sh "$helper" manpage /usr/bin/python3 _stage "$VERSION" > "$T/gw.1" \
-            || { echo "::error::greaseweazle ${VERSION}: its help no longer has the shape greaseweazle-build.sh renders the manpage from -- see above"; exit 1; }
-          sh "$helper" selftest /usr/bin/python3 _stage \
-            || { echo "::error::greaseweazle ${VERSION} fails the selftest (test images to flux and back) -- see above"; exit 1; }
-          cd /
-          rm -rf "$T"
+          bash scripts/python-vendor-tarball.sh greaseweazle "$VERSION" --publish --tested "$CONTENT"
+          rm -f "greaseweazle-${VERSION}-vendored.tar.xz"
+
+      # The .dsc and the formula name the new tarball. The .dsc names the
+      # tarball: regenerate it, or OBS keeps building the previous one, green
+      # and wrong.
+      - name: Name the new tarball in the Debian lane and the formula
+        id: name
+        if: env.TAG || env.ADOPT
+        run: |
+          set -euo pipefail
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          bash scripts/obs/gen-deb.sh greaseweazle
+          # Downloads the tarball just published for its sha256.
+          python3 scripts/brew-sync.py --write greaseweazle
+
+      - name: Drop a half-done recipe change
+        if: failure()
+        run: git checkout -q -- .
 
       # ---- every hour, release or not ----
 
@@ -226,6 +281,7 @@ jobs:
       # everything else first.
       - name: Keep the formula's PyPI resources at their newest releases
         id: pypi
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -233,15 +289,17 @@ jobs:
 
       - name: Commit, push, trigger
         id: commit
+        if: ${{ !cancelled() }}
         env:
-          TAG: ${{ steps.check.outputs.tag }}
-          STALE: ${{ steps.deps.outputs.stale }}
+          NAMED: ${{ steps.name.outcome }}
         run: |
           set -euo pipefail
+          # The recipes move only when the tarball was published and named.
+          if [ "$NAMED" != success ]; then TAG='' ADOPT=''; fi
           # What brew-pypi.py moved, one line each, for the commit message.
           moved=$(sed -n 's|^Formula/greaseweazle\.rb: ||p' "$RUNNER_TEMP/pypi.log" 2>/dev/null \
                   | grep -v '^PyPI resources already the newest' || true)
-          if [ -n "$TAG$STALE" ]; then
+          if [ -n "$TAG$ADOPT" ]; then
             git add fedora/greaseweazle opensuse/greaseweazle ubuntu/greaseweazle Formula/greaseweazle.rb
             if git diff --cached --quiet; then
               echo "::error::Greaseweazle's recipes were to move (${TAG:-vendored dependencies}), but the rewrite changed no file."
@@ -273,7 +331,7 @@ jobs:
           done
           [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
           # A formula change alone builds nothing on Linux.
-          [ -n "$TAG$STALE" ] || exit 0
+          [ -n "$TAG$ADOPT" ] || exit 0
 
           # Trigger branch = main's tree + a landing README, force-pushed: fires
           # ONLY the greaseweazle COPR job (.packit.yaml, ^build-greaseweazle$).
@@ -288,14 +346,26 @@ jobs:
       # Late, not lost: copr-reconcile.yml re-pushes the trigger of a version COPR
       # never got within six hours, and goes red itself if that does not help.
       - name: Note a COPR trigger that copr-reconcile will catch up
-        if: steps.commit.outputs.trigger_failed == '1'
+        if: always() && steps.commit.outputs.trigger_failed == '1'
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
 
-      - name: Fail on a vendored dependency vendor-pins.py left behind
-        if: steps.pins.outcome == 'failure'
+      - name: Fail on a release check that failed
+        if: always() && needs.watch.outputs.check == 'failure'
         run: |
-          echo "::error::vendor-pins.py failed (see its step): a newer release of a vendored dependency is not packaged, or PyPI could not be asked"
+          echo "::error::The check for a new greaseweazle release failed (job watch); the dependencies were looked after all the same"
+          exit 1
+
+      - name: Fail on a vendored dependency vendor-pins.py left behind
+        if: always() && needs.watch.outputs.left == 'failure'
+        run: |
+          echo "::error::vendor-pins.py failed (job watch): a newer release of a vendored dependency is not packaged, or PyPI could not be asked"
+          exit 1
+
+      - name: Fail on a new dependency that did not pass
+        if: always() && needs.watch.outputs.broken
+        run: |
+          echo "::error::greaseweazle does not build or pass its selftest with the new vendored dependencies (job watch); the recipes keep the old ones. Hold the pin in fedora/greaseweazle/vendor-holds, or fix the build"
           exit 1
 
       - name: Fail on a PyPI bump brew-pypi.py stopped
@@ -306,9 +376,9 @@ jobs:
 
   # Tell OBS to re-pull the recipe from main and rebuild what changed.
   obs:
-    needs: watch
+    needs: publish
     # always(): OBS must not be skipped because the COPR trigger failed.
-    if: always() && needs.watch.outputs.changed == 'true'
+    if: always() && needs.publish.outputs.changed == 'true'
     # obs-trigger.yml can start watch-mpf-rolling (its job wake-mpf), and a
     # called workflow gets no permission this job does not grant.
     permissions:
@@ -320,10 +390,10 @@ jobs:
   # Build and test the changed formula on real Macs. A push made with the
   # workflow's own token starts no other workflow, so homebrew.yml would not
   # run on this commit by itself. always(): the commit is on main even when a
-  # later step of the watch job failed.
+  # later step of the publish job failed.
   brew:
-    needs: watch
-    if: always() && needs.watch.outputs.brew == 'true'
+    needs: publish
+    if: always() && needs.publish.outputs.brew == 'true'
     # homebrew.yml's runner-gate reads this run's jobs and cancels the run
     # when GitHub gave a macOS job no runner; a called workflow gets no
     # permission this job lacks.
@@ -337,11 +407,11 @@ jobs:
   # The repository checks on the commit just pushed (check-repo.yml): a push
   # made with the workflow's own token starts no workflow, and GitHub fires
   # check-repo's own schedule too rarely to stand in. always(): the commit is
-  # on main even when a later step of the watch job failed; if the push itself
+  # on main even when a later step of the publish job failed; if the push itself
   # failed, this checks main as it is.
   check:
-    needs: watch
-    if: always() && needs.watch.outputs.brew == 'true'
+    needs: publish
+    if: always() && needs.publish.outputs.brew == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/check-repo.yml

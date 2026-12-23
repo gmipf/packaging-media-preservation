@@ -9,8 +9,11 @@ Usage:
                                          PyPI could not be asked (nothing is)
   scripts/vendor-pins.py rebuild <tool>  same upstream release, other pins: the
                                          recipes move to a new tarball
-  scripts/vendor-pins.py release <tool>  a new upstream release is being
-                                         packaged: its tarball has no suffix
+  scripts/vendor-pins.py release <tool> [keep]
+                                         a new upstream release is being
+                                         packaged: its tarball has no suffix,
+                                         and takes the pins -- with keep, the
+                                         ones shipped so far (.vendored)
   scripts/vendor-pins.py check <tool>    offline form check
 
 Why this exists
@@ -22,9 +25,10 @@ reached no lane while every run was green. watch-greaseweazle.yml runs `update`
 every hour.
 
 Two files per tool, both lines of name==version=sha256:
-  fedora/<tool>/vendor-pins   what the next tarball is built from
+  fedora/<tool>/vendor-pins   what the next tarball is to be built from
   fedora/<tool>/.vendored     what the tarball the recipes name was built from
-When they differ the watcher builds and publishes a new tarball. For the same
+When they differ the watcher builds and tests a tarball with vendor-pins and,
+if it passes, publishes it (scripts/greaseweazle-try.sh). For the same
 upstream release that tarball is another file under another name (the specs'
 `%global vendorrev -2`, -3, ...), and the Fedora Release, the Debian revision
 and the formula's revision count up (rebuild), so installs take it. A change
@@ -32,11 +36,26 @@ made to vendor-pins by hand goes the same way.
 
 What `update` takes on its own: a newer release of the same major version that
 has a .tar.gz sdist, is not yanked, admits the oldest and the newest Python the
-package is built with, needs no further package, and was uploaded at least a day
-ago (brew-pypi.py's cooldown). Anything newer that is left behind is named and
-exit 1: a new major version (upstream greaseweazle only asks for bitarray>=3,
-and the selftest does not reach pyserial), no sdist, a Python floor, a new
-requirement, a version form; so is a pinned release PyPI has yanked.
+package is built with, needs no further package, and was uploaded at least
+COOLDOWN ago. Anything newer that is left behind is named and exit 1: a new
+major version (upstream greaseweazle only asks for bitarray>=3, and the selftest
+does not reach pyserial), no sdist, a Python floor, a new requirement, a version
+form; so is a pinned release PyPI has yanked.
+
+COOLDOWN is seven days, longer than brew-pypi.py's one: these sdists are
+compiled into packages of our own, on every distribution, and nothing between us
+and a user would hold a bad one back. Most malicious releases of the recent
+incidents were gone within a week (8 of 10 in W. Woodruff's survey, November
+2025), and the three libraries read local files and a USB adapter, so a week is
+little to wait for a fix. An urgent one is taken at once by editing
+vendor-pins: the watcher builds whatever differs from .vendored.
+
+A pin is held by a line `name reason` in fedora/<tool>/vendor-holds: `update`
+leaves it where it is, says so every run with what it holds back, and stays
+green. A held pin PyPI has yanked is still red. To go back to an older release,
+put it in vendor-pins and hold it; the recipes move forward to a new tarball
+with it (do not revert the watcher's commit: Release and revision must not go
+back).
 """
 import datetime
 import importlib.util
@@ -65,8 +84,12 @@ TOOLS = {
         "formula": "Formula/greaseweazle.rb",
         # EL9's python3; EL8 builds with python3.12.
         "oldest_python": "3.9",
+        "holds": "fedora/greaseweazle/vendor-holds",
     },
 }
+
+COOLDOWN = datetime.timedelta(days=7)  # see the header
+HOLD_LINE = re.compile(r"([a-z0-9][a-z0-9-]*)[ \t]+(\S.*)")
 
 PIN_LINE = re.compile(r"([a-z0-9][a-z0-9-]*)==(\d+(?:\.\d+)*(?:\.post\d+)?)=([0-9a-f]{64})")
 REV_LINE = re.compile(r"^%global vendorrev (?:%\{nil\}|-([2-9]|[1-9]\d+))$", re.M)
@@ -92,6 +115,24 @@ def read_pins(path):
 
 def write_pins(path, pins):
     path.write_text("".join(f"{n}=={v}={s}\n" for n, v, s in pins), encoding="utf-8")
+
+
+def read_holds(path, names):
+    """{name: reason} of the holds file; no file, no holds. A hold on a name that
+    is not pinned holds nothing, so it stops."""
+    if not path.exists():
+        return {}
+    holds = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        m = HOLD_LINE.fullmatch(line)
+        if not m or m[1] in holds:
+            raise Stop(f"{path}: not a `name reason` line, or a name twice: {line!r}")
+        if m[1] not in names:
+            raise Stop(f"{path}: {m[1]!r} is held, but not one of the pins {sorted(names)}")
+        holds[m[1]] = m[2].strip()
+    return holds
 
 
 def one(rx, text, what):
@@ -128,7 +169,7 @@ def uploaded(files):
 
 
 def young(files, now):
-    return now - datetime.datetime.fromisoformat(uploaded(files).replace("Z", "+00:00")) < pypi.COOLDOWN
+    return now - datetime.datetime.fromisoformat(uploaded(files).replace("Z", "+00:00")) < COOLDOWN
 
 
 def refusal(name, current, version, files, pythons, requires):
@@ -187,20 +228,31 @@ def pin_status(name, current, sha, j, pythons, requires, now):
 # ------------------------------------------------------------------- commands
 
 def update(cfg, root, index, requires, now):
-    """-> (lines for the moves, lines for what is left behind); writes the pins when all were judged."""
+    """-> (lines for the moves, lines for what is left behind, lines for the holds);
+    writes the pins when all were judged."""
     pins = read_pins(root / cfg["pins"])
+    holds = read_holds(root / cfg["holds"], {p[0] for p in pins})
     formula = one(pypi.PY_DEP, (root / cfg["formula"]).read_text(encoding="utf-8"), 'depends_on "python@3.x"')
     pythons = [cfg["oldest_python"], formula[1]]
-    new, moves, left = [], [], []
+    new, moves, left, held = [], [], [], []
     for name, version, sha in pins:
-        (v, s), rest = pin_status(name, version, sha, index(name), pythons, requires, now)
+        j = index(name)
+        (v, s), rest = pin_status(name, version, sha, j, pythons, requires, now)
+        if name in holds:
+            newer = [x for x, files in files_of(name, j).items()
+                     if pypi.FINAL.fullmatch(x) and pypi.vkey(x) > pypi.vkey(version) and not young(files, now)]
+            back = f", holding back {max(newer, key=pypi.vkey)}" if newer else ""
+            held.append(f"{name} is held at {version}{back}: {holds[name]} ({cfg['holds']})")
+            # a yanked release is no release to hold on to
+            left += [x for x in rest if "yanked or gone" in x]
+            v, s, rest = version, sha, []
         new.append((name, v, s))
         left += rest
         if v != version:
             moves.append(f"{name} {version} -> {v}")
     if moves:
         write_pins(root / cfg["pins"], new)
-    return moves, left
+    return moves, left, held
 
 
 def specs(cfg, root):
@@ -254,21 +306,26 @@ def rebuild(cfg, root, now):
     return msg
 
 
-def release(cfg, root):
-    read_pins(root / cfg["pins"])
+def release(cfg, root, keep=False):
+    """A new upstream release: no suffix. Its tarball takes the pins, or with
+    `keep` the ones shipped so far (the new ones did not build)."""
+    read_pins(root / cfg["built" if keep else "pins"])
     texts = {key: (root / cfg[key]).read_text(encoding="utf-8") for key in ("fedora", "opensuse")}
     for text in texts.values():
         one(REV_LINE, text, "%global vendorrev")
     for key, text in texts.items():
         (root / cfg[key]).write_text(REV_LINE.sub("%global vendorrev %{nil}", text), encoding="utf-8")
-    (root / cfg["built"]).write_bytes((root / cfg["pins"]).read_bytes())
+    if not keep:
+        (root / cfg["built"]).write_bytes((root / cfg["pins"]).read_bytes())
 
 
 def check(cfg, root):
     probs = []
     for key in ("pins", "built"):
         try:
-            read_pins(root / cfg[key])
+            pins = read_pins(root / cfg[key])
+            if key == "pins":
+                read_holds(root / cfg["holds"], {p[0] for p in pins})
         except (Stop, OSError) as e:
             probs.append(str(e))
     try:
@@ -282,25 +339,29 @@ def check(cfg, root):
 
 
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("update", "rebuild", "release", "check") or argv[2] not in TOOLS:
+    keep = argv[1:2] == ["release"] and argv[3:] == ["keep"]
+    if (len(argv) != (4 if keep else 3) or argv[1] not in ("update", "rebuild", "release", "check")
+            or argv[2] not in TOOLS):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     command, cfg = argv[1], TOOLS[argv[2]]
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         if command == "update":
-            moves, left = update(cfg, ROOT, pypi.simple_index, pypi.release_requires, now)
+            moves, left, held = update(cfg, ROOT, pypi.simple_index, pypi.release_requires, now)
             for line in moves:
                 print(line)
             if not moves:
                 print("vendored dependencies already the newest it can take")
+            for line in held:
+                print(f"::warning::vendor-pins: {line}")
             for line in left:
                 print(f"::error::vendor-pins: {line}", file=sys.stderr)
             return 1 if left else 0
         if command == "rebuild":
             print(rebuild(cfg, ROOT, now))
         elif command == "release":
-            release(cfg, ROOT)
+            release(cfg, ROOT, keep)
         else:
             probs = check(cfg, ROOT)
             for p in probs:
