@@ -22,7 +22,8 @@ What it compares
 Per copr_build job in .packit.yaml: the spec NEVRA on origin/main (rpmspec, the
 same evaluation Packit uses) against the builds COPR has for that package.
 
-  ok        COPR's latest successful build carries main's NEVRA
+  ok        COPR's latest successful build carries main's NEVRA, and main's
+            recipe is what the trigger branch built it from
   running   a build of the package is queued or running -- wait for it
   fresh     main moved less than GRACE ago -- the watcher's own push may still
             be on its way to Packit
@@ -35,6 +36,11 @@ same evaluation Packit uses) against the builds COPR has for that package.
             Not pushed; with --heal watch-mpf-rolling is started to take MPF's
             new build (its bump then pushes the trigger itself)
   ERROR     needs a look:
+            - COPR has main's NEVRA, but main's recipe is not the one on the
+              trigger branch and main has had it for GRACE: a change without a
+              Release bump is never built. Compared is what reaches the SRPM
+              (see recipe()): not comments, the changelog, a raised rust/cargo
+              floor or files the spec does not name (watchers' markers)
             - a build of main's NEVRA failed or was cancelled (a failed build
               can still have published some chroots, so a rebuild of the same
               NEVRA could swap packages under dnf's feet -- the same reason
@@ -72,6 +78,7 @@ import functools
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -154,6 +161,47 @@ def vr_cmp(a, b):
     return rpm.labelCompare(("0", av, ar), ("0", bv, br))
 
 
+def norm_spec(text):
+    """The spec as far as it decides what gets built. Dropped: comment lines
+    (not a #! line, which a heredoc may write into a script), blank lines, the
+    changelog, a macro the spec defines as empty and uses (%{name} -> nothing),
+    and the version floor on rust and cargo (msrv-sync.sh raises it; the floor
+    decides who can build, not what comes out)."""
+    text = text.split("\n%changelog")[0]
+    lines = [ln for ln in text.split("\n") if ln.strip()
+             and (not ln.lstrip().startswith("#") or ln.lstrip().startswith("#!"))]
+    text = "\n".join(lines)
+    for name in re.findall(r"^%global (\w+) %\{nil\}\s*$", text, re.M):
+        if f"%{{{name}}}" in text:
+            text = re.sub(rf"^%global {name} %\{{nil\}}\s*\n?", "", text, flags=re.M).replace(f"%{{{name}}}", "")
+    return re.sub(r"^(BuildRequires:\s*(?:rust|cargo))\s*>=\s*\S+", r"\1", text, flags=re.M)
+
+
+def recipe(ref, pkgdir, spec):
+    """{file: content} of what COPR builds from pkgdir at ref: the spec,
+    normalised, and every local Source/Patch it names (their object ids). A name
+    that holds a macro beyond %{name} cannot be resolved: then every file of
+    pkgdir counts."""
+    text = git("show", f"{ref}:{spec}")
+    out = {os.path.basename(spec): norm_spec(text)}
+    names = [v.strip() for v in re.findall(r"^(?:Source|Patch)\d*:(.*)$", norm_spec(text), re.M)]
+    local = [v.replace("%{name}", os.path.basename(pkgdir)) for v in names if "://" not in v and "%{url}" not in v]
+    if any("%" in v for v in local):
+        local = [p[len(pkgdir) + 1:] for p in git("ls-tree", "-r", "--name-only", ref, f"{pkgdir}/").split("\n")
+                 if p != spec]
+    for name in local:
+        r = subprocess.run(["git", "rev-parse", "--verify", "-q", f"{ref}:{pkgdir}/{name}"],
+                           capture_output=True, text=True)
+        out[name] = r.stdout.strip() or None
+    return out
+
+
+def unbuilt(branch, pkgdir, spec):
+    """Files of the recipe that differ between the trigger branch and main."""
+    built, main = recipe(f"origin/{branch}", pkgdir, spec), recipe(REF, pkgdir, spec)
+    return sorted(n for n in set(built) | set(main) if built.get(n) != main.get(n))
+
+
 def judge(pkg, branch, pkgdir, spec, tmp, now):
     """-> (state, detail, main's version-release). Never raises for an expected condition."""
     name, want = spec_nevra(spec, tmp)
@@ -167,7 +215,14 @@ def judge(pkg, branch, pkgdir, spec, tmp, now):
                   "&limit=50&order=id&order_type=DESC")["items"]
 
     if have == want:
-        return "ok", f"copr {have} (#{ok_build['id']})", want
+        drift = unbuilt(branch, pkgdir, spec)
+        if not drift:
+            return "ok", f"copr {have} (#{ok_build['id']})", want
+        said = (f"main's recipe differs ({', '.join(drift)}) from what {branch} built as {want} "
+                f"(#{ok_build['id']}): a change without a new version-release is never built")
+        if now - changed < GRACE:
+            return "fresh", f"{said}; main changed {(now - changed) // 60} min ago", want
+        return "ERROR", f"{said}; bump the Release (scripts/build-tool.sh)", want
     if have and vr_cmp(have, want) > 0:
         return "ERROR", f"COPR's latest success {have} (#{ok_build['id']}) is NEWER than main's {want}", want
 

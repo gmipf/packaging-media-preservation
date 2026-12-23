@@ -89,7 +89,9 @@ If a trigger gets lost on the way (a failed push, an outage on either side),
 COPR and re-pushes the trigger of any version COPR never received. If that
 re-push brings no build either, the run is red, and once a day it pushes
 again until COPR has the version (in November 2026 Packit answered no
-workflow push for two days). mpf is the exception: see its entry below. For OBS,
+workflow push for two days). It is also red when `main`'s recipe differs from
+what built the version COPR has (a change without a Release bump is never
+built). mpf is the exception: see its entry below. For OBS,
 `obs-trigger` asks for every recipe to be re-read once a day, and
 `obs-health` turns red when an OBS build fails, when OBS still publishes a
 version `main` moved past more than a day ago, or when a package is switched off

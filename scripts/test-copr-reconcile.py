@@ -41,7 +41,7 @@ ASKED = []  # one entry per mpf_fetchable() call of the last judge()
 
 
 def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * H, tip_age=10 * H,
-          tip_subject="trigger: pkg", same_tree=False):
+          tip_subject="trigger: pkg", same_tree=False, drift=()):
     """fetchable: what mpf-pins.py fetchable answers (exit, words); None = it must not be asked."""
     def fake_fetchable(tmp):
         ASKED.append(tmp)
@@ -64,18 +64,21 @@ def judge(*, pkg="pkg", fetchable=None, have=None, builds=(), changed=NOW - 5 * 
             return "TREE-MAIN" if a[1].startswith(rec.REF) or same_tree else "TREE-OLD"
         raise AssertionError(a)
 
-    saved = rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable
+    saved = rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt
     rec.copr, rec.git, rec.spec_nevra = fake_copr, fake_git, lambda s, t: (pkg, WANT)
     rec.mpf_fetchable = fake_fetchable
+    rec.unbuilt = lambda *a: list(drift)
     ASKED.clear()
     try:
         return rec.judge(pkg, f"build-{pkg}", f"fedora/{pkg}", f"fedora/{pkg}/{pkg}.spec", "/nonexistent", NOW)
     finally:
-        rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable = saved
+        rec.copr, rec.git, rec.spec_nevra, rec.mpf_fetchable, rec.unbuilt = saved
 
 
 CASES = [
     ("copr has main's NEVRA", dict(have=WANT), "ok"),
+    ("copr has main's NEVRA, but not main's recipe", dict(have=WANT, drift=["pkg.spec"]), "ERROR"),
+    ("... and main changed 10 min ago", dict(have=WANT, drift=["pkg.spec"], changed=NOW - 600), "fresh"),
     ("copr ahead of main (release)", dict(have="1.2-4"), "ERROR"),
     ("copr ahead of main (version)", dict(have="1.3-1"), "ERROR"),
     ("a build is running", dict(have="1.2-2", builds=[build(5, "running", None, NOW - 60)]), "running"),
@@ -221,6 +224,83 @@ def fetchable_checks(w):
     }
 
 
+SPEC = """\
+%global rev %{nil}
+%global debug_package %{nil}
+# a comment
+Name: pkg
+Version: 1
+BuildRequires:  rust >= 1.92
+BuildRequires:  gcc
+Source0: https://example.invalid/pkg-%{version}%{rev}.tar.gz
+Source1: build.sh
+Patch0: fix.patch
+%install
+./build.sh
+%changelog
+* old entry
+"""
+
+
+def recipe_checks(w):
+    """unbuilt() for real: the trigger branch against main in a throwaway repo."""
+    def sh(*a, cwd=None):
+        return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    work = w / "work"
+    sh("git", "init", "-q", "--bare", "-b", "main", str(w / "remote.git"))
+    sh("git", "clone", "-q", str(w / "remote.git"), str(work))
+
+    def g(*a):
+        return sh("git", "-c", "user.name=t", "-c", "user.email=t@t", *a, cwd=work)
+
+    pkg = work / "fedora/pkg"
+    pkg.mkdir(parents=True)
+    base = {"pkg.spec": SPEC, "build.sh": "cc\n", "fix.patch": "--- a\n", ".marker": "1\n"}
+
+    def commit(files, ref):
+        for name, text in files.items():
+            (pkg / name).write_text(text)
+        g("add", "-A")
+        g("commit", "-q", "--allow-empty", "-m", "x")
+        g("push", "-qf", "origin", f"HEAD:{ref}")
+
+    commit(base, "build-pkg")
+    commit(base, "main")
+
+    def differs(files):
+        commit({**base, **files}, "main")
+        g("fetch", "-q", "origin")
+        cwd = os.getcwd()
+        os.chdir(work)
+        try:
+            return rec.unbuilt("build-pkg", "fedora/pkg", "fedora/pkg/pkg.spec")
+        finally:
+            os.chdir(cwd)
+
+    def spec_with(old, new):
+        assert old in SPEC, old
+        return {"pkg.spec": SPEC.replace(old, new)}
+
+    return {
+        "same recipe": differs({}) == [],
+        "comment, blank line, changelog": differs(spec_with("# a comment", "# another\n\n#  more")) == []
+        and differs(spec_with("* old entry", "* new entry")) == [],
+        "a raised rust floor": differs(spec_with("rust >= 1.92", "rust >= 1.93")) == [],
+        "an empty macro that the spec uses": differs(
+            {"pkg.spec": SPEC.replace("%global rev %{nil}\n", "").replace("%{rev}", "")}) == [],
+        "a marker the spec does not name": differs({".marker": "2\n"}) == [],
+        "%install": differs(spec_with("./build.sh", "./build.sh --fast")) == ["pkg.spec"],
+        "another BuildRequires floor": differs(spec_with("BuildRequires:  gcc", "BuildRequires:  gcc >= 9")) == ["pkg.spec"],
+        "a new BuildRequires": differs(spec_with("BuildRequires:  gcc", "BuildRequires:  gcc\nBuildRequires: zlib")) == ["pkg.spec"],
+        "a Source file": differs({"build.sh": "cc -O2\n"}) == ["build.sh"],
+        "a Patch": differs({"fix.patch": "--- b\n"}) == ["fix.patch"],
+        "a #! line in a heredoc": differs(spec_with("./build.sh", "#!/bin/dash\n./build.sh")) == ["pkg.spec"],
+        "an unused empty macro (debug_package) stays": differs(
+            spec_with("%global debug_package %{nil}\n", "")) == ["pkg.spec"],
+    }
+
+
 def heal_checks(w):
     """heal() against a local bare remote: what lands on the trigger branch."""
     def sh(*a, cwd=None):
@@ -285,6 +365,11 @@ def main():
         total += 1
         fails += not ok
         print(f"{'PASS' if ok else 'FAIL'}  act(): {name}")
+    with tempfile.TemporaryDirectory() as w:
+        for name, ok in recipe_checks(pathlib.Path(w)).items():
+            total += 1
+            fails += not ok
+            print(f"{'PASS' if ok else 'FAIL'}  unbuilt(): {name}")
     with tempfile.TemporaryDirectory() as w:
         for name, ok in heal_checks(pathlib.Path(w)).items():
             total += 1
