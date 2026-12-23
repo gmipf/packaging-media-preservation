@@ -653,6 +653,9 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 
 %changelog
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261223151122.b4d8e0c4-0
+- mpf-gui.desktop: StartupWMClass=MPF, so GNOME shows MPF's icon for the running window instead of a gear.
+
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261223151122.b4d8e0c4-0
 - Automated rolling-snapshot sync to upstream MPF commit b4d8e0c4 (published 20261223151122 UTC).
 
 * Mon Dec 21 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261221024305.f650d773-0

@@ -2,7 +2,7 @@ Format: 3.0 (quilt)
 Source: mpf
 Binary: mpf, mpf-check, mpf-cli, mpf-gui
 Architecture: amd64 arm64
-Version: 3.12.0~20261223151122.b4d8e0c4-1
+Version: 3.12.0~20261223151122.b4d8e0c4-2
 Maintainer: gmipf <gmipf64@gmail.com>
 Homepage: https://github.com/SabreTools/MPF
 Standards-Version: 4.6.2

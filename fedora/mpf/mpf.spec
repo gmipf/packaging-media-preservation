@@ -37,7 +37,7 @@ Version:        %{mpfver}~%{mpfsnap}
 # lives in the changelog. (Stuck at 5 here from pre-fix manual bumps of
 # the 71dafe3d snapshot — already shipped as -5, so left as-is to avoid
 # a downgrade; the next snapshot resets it.)
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Media Preservation Frontend suite (mpf-check, mpf-cli, mpf-gui)
 
 License:        MIT
@@ -662,6 +662,10 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261223151122.b4d8e0c4-2
+- mpf-gui.desktop: StartupWMClass=MPF, so GNOME shows MPF's icon for the
+  running window instead of a gear.
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261223151122.b4d8e0c4-1
 - Automated rolling-snapshot sync to upstream MPF commit b4d8e0c4
   (rolling tag, published 20261223151122 UTC); Release reset to 1.

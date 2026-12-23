@@ -5,6 +5,9 @@ Exec=mpf-gui
 Terminal=false
 Type=Application
 Icon=mpf
+# The window's WM_CLASS is "MPF", the file is mpf-gui.desktop: without this
+# GNOME shows a gear for the running program.
+StartupWMClass=MPF
 Comment=Drive Redumper, Aaru and DiscImageCreator from a single desktop UI
 Categories=Utility;FileTools;Filesystem;
 Keywords=mpf;disc;dump;preservation;cd;dvd;blu-ray;submission;redump;
