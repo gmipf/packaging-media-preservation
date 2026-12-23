@@ -267,7 +267,10 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   from (`.vendored`), the watcher publishes a tarball of the same release under a
   name of its own (the specs' `%global vendorrev -2`, `-3`, ...), counts the
   Fedora Release, the Debian revision and the formula's revision up, and builds
-  and tests it like a release. Anything newer it leaves behind (a new major
+  and tests it like a release. Such a tarball takes the source tree from the one
+  already shipped, not from upstream again, so a moved tag cannot change a
+  version that is out. A published asset is never overwritten: the same name
+  with other content turns the run red. Anything newer it leaves behind (a new major
   version, no source archive, a higher Python floor, a new requirement) keeps
   the run red until a person moves the pin.
   The formula's PyPI resources move every hour, release or not (see macOS

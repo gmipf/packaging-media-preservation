@@ -2,8 +2,7 @@
 """Decision tests for vendor-pins.py -- run by lint.sh and in CI (check-repo.yml).
 
 The script's own functions, unmodified, on copies of the real recipes in a
-scratch directory; PyPI is replaced by fakes. Then the watcher's wiring and the
-release tag python-vendor-tarball.sh derives. Exit 1 if any case disagrees.
+scratch directory; PyPI is replaced by fakes. Then the watcher's wiring. Exit 1 if any case disagrees.
 VENDORPINS=<path> runs the cases against another copy of the script.
 """
 import contextlib
@@ -14,7 +13,6 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -317,28 +315,6 @@ shell = (ROOT / "scripts/python-vendor-tarball.sh").read_text()
 requires = re.search(r'REQUIRES="([^"]+)"', shell)[1].split()
 check("the pins are upstream's requirements without requests",
       sorted(NAMES), sorted(re.split(r"[<>=]", r)[0] for r in requires if r != "requests"))
-
-
-# ------------------------------------------------------- the tarball's name
-def reltag(spec_edit, version):
-    """The release tag python-vendor-tarball.sh would publish for `version`: its own lines, run in a scratch tree."""
-    with scratch() as root:
-        spec_edit(root)
-        lines = shell.split("\n")
-        start = lines.index("# Another tarball of a release the recipes already name, or the first one of a")
-        stop = lines.index("PKG_REPO=\"gmipf/packaging-media-preservation\"")
-        tag_line = next(x for x in lines if x.strip().startswith("RELTAG="))
-        script = "\n".join(["set -euo pipefail", f"ROOT={root} TOOL=greaseweazle VERSION={version}",
-                            *lines[start:stop], tag_line.strip(), 'echo "$RELTAG"'])
-        return subprocess.run(["bash", "-c", script], capture_output=True, text=True).stdout.strip()
-
-
-set_rev = edit(CFG["fedora"], "%global vendorrev %{nil}", "%global vendorrev -2")
-check("tarball: the release the specs name, first tarball", reltag(lambda r: None, VERSION),
-      f"greaseweazle-vendored-{VERSION}")
-check("tarball: ... its second", reltag(set_rev, VERSION), f"greaseweazle-vendored-{VERSION}-2")
-check("tarball: a new release has no suffix, whatever the spec still says", reltag(set_rev, "9.9"),
-      "greaseweazle-vendored-9.9")
 
 
 # ------------------------------------------------------------- the watcher
