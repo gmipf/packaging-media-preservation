@@ -101,6 +101,26 @@ for label, (interval, last, since, state), want in J:
     check(f"verdict: {label}", s.judge(NOW, interval, last, since, state)[0], want)
 
 
+# --- the weekly macOS run, and workflows without a cron -------------------------
+def weekly(conclusion, hours_ago):
+    iso = s.datetime.datetime.fromtimestamp(NOW - hours_ago * H, s.datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"id": 1, "conclusion": conclusion, "run_attempt": 1, "updated_at": iso}
+
+
+K = [
+    ("cancelled for 30 h: nothing re-ran it", weekly("cancelled", 30), True),
+    ("cancelled 2 h ago: rerun-unacquired is on it", weekly("cancelled", 2), False),
+    ("red: it mailed", weekly("failure", 300), False),
+    ("green long ago", weekly("success", 300), False),
+    ("still going", weekly(None, 30), False),
+    ("no run", None, False),
+]
+for label, run, want in K:
+    check(f"weekly run: {label}", bool(s.judge_stuck(NOW, run)), want)
+check("no cron, active", s.judge_unscheduled("active")[0], "ok")
+check("no cron, switched off", s.judge_unscheduled("disabled_manually")[0], "ERROR")
+
+
 # --- an answer is an answer, not just output --------------------------------
 with tempfile.TemporaryDirectory() as tmp:
     body = pathlib.Path(tmp, "body")

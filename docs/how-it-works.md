@@ -103,8 +103,10 @@ December the watchers ran 12 to 14 hours apart, at most 26.5. A new upstream
 release now arrives within about a day. `scripts/schedule-health.py`, run every
 six hours by both `obs-health` and `copr-reconcile` (so switching one off does
 not silence it) and by `scripts/status.sh`, names a workflow whose schedule
-stopped firing altogether: red at once when GitHub reports it disabled, and once
-its last scheduled run is older than its planned interval plus three days.
+stopped firing altogether: red at once when GitHub reports it disabled (with or
+without a schedule), once its last scheduled run is older than its planned
+interval plus three days, and when the weekly `homebrew` run has sat cancelled
+for a day.
 
 A commit a watcher pushes starts no workflow (the push uses the workflow's own
 token), so each watcher calls `check-repo.yml` on `main` after its push and

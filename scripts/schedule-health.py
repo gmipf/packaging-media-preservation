@@ -28,8 +28,11 @@ measured (25.5 h past the plan), because that delay doubled from November to
 December. The usual ways a schedule stops -- GitHub disabling it, a person
 disabling it -- are named at once from the workflow's state, not after SLACK.
 
-What it judges, per workflow with a cron on origin/main
--------------------------------------------------------
+What it judges, per workflow on origin/main
+-------------------------------------------
+Every one of them, cron or not: GitHub reports it as active (rerun-unacquired.yml
+has no cron, and switched off it stops re-running the macOS jobs that got no
+runner, with nothing else noticing). With a cron:
   ok      the last scheduled run is younger than interval + SLACK
   wait    no scheduled run under the current cron yet, and the cron took its
           current form less than interval + SLACK ago (a new workflow, or a
@@ -37,6 +40,14 @@ What it judges, per workflow with a cron on origin/main
   ERROR   older than that; never fired although the cron is older than that;
           GitHub reports the workflow as anything but active; GitHub does not
           know the workflow; a cron this script cannot read; no answer
+  ERROR   homebrew.yml only: its latest scheduled run has sat cancelled for
+          longer than STUCK. Only that weekly run still turns red when no
+          runner comes (attempt 3), and the two attempts before it are
+          cancelled and re-run by rerun-unacquired.yml; a chain that breaks
+          anywhere leaves the run cancelled and everything green. A run takes
+          hours at most (three attempts, each waiting 15 minutes for a runner
+          and the gate 90 minutes at most for the other jobs), so a day means
+          it is not coming back
 
 "Interval" is the longest gap between two firings of the workflow's crons
 together, computed from the cron fields, so `11 3,9,15,21 * * *` is 6 h and a
@@ -65,6 +76,8 @@ import time
 GH_REPO = os.environ.get("GH_REPO", "gmipf/packaging-media-preservation")
 REF = os.environ.get("SCHED_REF_GIT", "origin/main")
 SLACK = 72 * 3600
+WEEKLY = "homebrew.yml"
+STUCK = 24 * 3600
 CRON_LINE = re.compile(r"""^\s*-\s*cron:\s*(['"])(.+?)\1\s*(#.*)?$""")
 SCHEDULE_KEY = re.compile(r"^\s*schedule:\s*(#.*)?$")
 
@@ -172,6 +185,25 @@ def judge(now, interval, last_run, since, state):
     return "ERROR", f"last scheduled run {h(age)} ago (plan: every {h(interval)}, red after {h(limit)})"
 
 
+def judge_stuck(now, run):
+    """-> detail if the weekly run sits cancelled for longer than STUCK, else
+    None. run: the latest scheduled run of homebrew.yml, or None."""
+    if not run or run.get("conclusion") != "cancelled":
+        return None
+    age = now - epoch(run["updated_at"])
+    if age <= STUCK:
+        return None
+    return (f"the weekly run {run.get('id')} has been cancelled for {age / 3600:.1f} h (attempt "
+            f"{run.get('run_attempt')}): it tested nothing on Apple Silicon and nothing re-runs it")
+
+
+def judge_unscheduled(state):
+    """-> (state, detail) of a workflow without a cron."""
+    if state != "active":
+        return "ERROR", f"GitHub reports the workflow as {state}: nothing runs it"
+    return "ok", "no cron, active"
+
+
 def epoch(iso):
     return int(datetime.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
 
@@ -199,28 +231,35 @@ def main():
         report("ERROR", "setup", f"could not read workflows: {type(e).__name__}: {e}")
         sys.exit(1)
 
+    scheduled = 0
     for path in files:
         name = os.path.basename(path)
         try:
             exprs = crons(git("show", f"{REF}:{path}"))
+            if path not in known:
+                raise ValueError(f"GitHub does not know {path}")
+            wf = known[path]
             if not exprs:
+                state, detail = judge_unscheduled(wf["state"])
+                report(state, name, detail)
                 continue
+            scheduled += 1
             interval = max_gap(exprs)
             since = max(int(git("log", "-1", "--format=%ct", "-S", e, REF, "--", path) or 0) for e in exprs)
             if not since:
                 raise ValueError(f"git log finds no commit that added {exprs} to {path}")
-            if path not in known:
-                raise ValueError(f"GitHub does not know {path}")
-            wf = known[path]
             runs = gh_api(f"repos/{GH_REPO}/actions/workflows/{wf['id']}/runs?event=schedule&per_page=1",
                           "workflow_runs")["workflow_runs"]
             last = epoch(runs[0]["created_at"]) if runs else None
             state, detail = judge(now, interval, last, since, wf["state"])
+            stuck = judge_stuck(now, runs[0] if runs else None) if name == WEEKLY else None
+            if stuck:
+                state, detail = "ERROR", stuck
         except Exception as e:
             state, detail = "ERROR", f"could not measure: {type(e).__name__}: {e}"
         report(state, name, detail)
 
-    if not tally:
+    if not scheduled:
         report("ERROR", "setup", f"no workflow on {REF} has a cron: nothing was judged")
     print("summary   " + " · ".join(f"{v}x {k}" for k, v in sorted(tally.items())))
     sys.exit(1 if tally.get("ERROR") else 0)
