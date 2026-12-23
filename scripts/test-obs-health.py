@@ -79,14 +79,18 @@ def base(override=None):
     return result(*[(r, a, p, c) for (r, a, p), c in rows.items()])
 
 
-def errors(doc, inv=INV, pkgs=PKGS):
-    counts, err, exp = h.judge_targets(doc, inv, pkgs)
+BOTH = {"deb": {"x86_64", "aarch64"}, "rpm": {"x86_64", "aarch64"}}
+RECIPES = {p: BOTH for p in PKGS + ["dreamdump"]}
+
+
+def errors(doc, inv=INV, pkgs=PKGS, recipes=RECIPES):
+    counts, err, exp = h.judge_targets(doc, inv, pkgs, recipes)
     return len(err), len(exp)
 
 
 T = [
     ("all succeeded", base(), (0, 0)),
-    ("disabled and building are not errors",
+    ("disabled below the floor and building are not errors",
      base({("Debian_12", "x86_64", "redumper-gui"): "disabled", ("16.0", "x86_64", "mpf"): "building"}), (0, 0)),
     ("failed build", base({("Debian_13", "aarch64", "mpf"): "failed"}), (1, 0)),
     ("broken (_service could not run)", base({("16.0", "x86_64", "mpf"): "broken"}), (1, 0)),
@@ -116,6 +120,65 @@ check("targets: OBS builds a package main does not have", errors(base(), pkgs=["
 check("targets: TSV names a repository OBS does not build",
       errors(base(), inv={**INV, "ps3dec": {**INV["ps3dec"], "xUbuntu_99.04": "ship"}}), (1, 0))
 check("targets: empty result (no package, 3 missing, 4 unknown TSV rows)", errors(result()), (8, 0))
+
+# What each target should build (2026-12-23): off where the recipe builds is red.
+check("expected: a ship target disabled", errors(base({("Debian_13", "x86_64", "redumper-gui"): "disabled"})), (1, 0))
+check("expected: a lost enable on a non-Rust package", errors(base({("Debian_13", "x86_64", "mpf"): "disabled"})),
+      (1, 0))
+check("expected: excluded on an arch the recipe builds",
+      errors(base({("16.0", "aarch64", "mpf"): "excluded"})), (1, 0))
+AMD = {**RECIPES, "mpf": {"deb": {"x86_64"}, "rpm": {"x86_64"}}}
+check("expected: excluded where the recipe's arch leaves it out",
+      errors(base({("16.0", "aarch64", "mpf"): "excluded", ("Debian_13", "aarch64", "mpf"): "excluded"}), recipes=AMD),
+      (0, 0))
+check("expected: locked is off too", errors(base({("16.0", "x86_64", "mpf"): "locked"})), (1, 0))
+check("expected: a package with no deb recipe expects nothing of deb repositories",
+      errors(base({("Debian_13", "x86_64", "mpf"): "disabled", ("Debian_13", "aarch64", "mpf"): "disabled"}),
+             recipes={**RECIPES, "mpf": {"rpm": {"x86_64", "aarch64"}}}), (0, 0))
+gone = base()
+gone[:] = [r for r in gone if r.get("arch") != "aarch64"]
+check("expected: aarch64 gone from every repository", errors(gone), (4, 0))
+unlisted = base()
+for r in unlisted:
+    if r.get("repository") == "Debian_13":
+        r[:] = [s for s in r if s.get("package") != "mpf"]
+check("expected: a package no longer listed in one repository", errors(unlisted), (2, 0))
+new = base()
+for r in [r for r in new if r.get("repository") == "Debian_13"]:
+    n = ET.fromstring(ET.tostring(r))
+    n.set("repository", "Debian_14")
+    for s in n:
+        s.set("code", "disabled")
+    new.append(n)
+check("expected: a new series nobody enabled (3 packages x 2 arches)", errors(new), (6, 0))
+tw = base()
+for r in [r for r in tw if r.get("repository") == "16.0"]:
+    r.set("repository", "openSUSE_Tumbleweed")
+    if r.get("arch") == "aarch64":
+        r.set("repository", "openSUSE_Tumbleweed_ARM")
+tw_inv = {p: {("openSUSE_Tumbleweed" if k == "16.0" else k): v for k, v in m.items()} for p, m in INV.items()}
+check("expected: a repository with an _ARM sibling builds x86_64 only", errors(tw, inv=tw_inv), (0, 0))
+fedora = base()
+for r in [r for r in fedora if r.get("repository") == "16.0"]:
+    n = ET.fromstring(ET.tostring(r))
+    n.set("repository", "Fedora_44")
+    fedora.append(n)
+check("expected: a repository no rule covers", errors(fedora), (1, 0))
+
+R = h.recipe_arches
+check("recipe: Architecture lines join; all builds everywhere",
+      R("Architecture: all\nArchitecture: amd64\n", None, "x"), {"deb": {"x86_64", "aarch64"}})
+check("recipe: amd64 only", R("Architecture: amd64\n", "ExclusiveArch:  x86_64\n", "x"),
+      {"deb": {"x86_64"}, "rpm": {"x86_64"}})
+check("recipe: no recipe, nothing expected", R(None, None, "x"), {})
+for label, control, spec in (("an architecture that is not ours", "Architecture: s390x\n", None),
+                             ("no Architecture at all", "Source: x\n", None),
+                             ("ExclusiveArch by macro", None, "ExclusiveArch: %{rust_arches}\n")):
+    try:
+        got = R(control, spec, "x")
+    except ValueError:
+        got = "ValueError"
+    check(f"recipe refuses {label}", got, "ValueError")
 
 
 # --- published version ----------------------------------------------------------

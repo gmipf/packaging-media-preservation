@@ -22,7 +22,8 @@ no-op. This is the red for when that was not enough.
 What it judges
 --------------
 1. Every target (repository/arch/package) in the project's build result:
-     ok        succeeded, disabled, excluded, locked
+     ok        succeeded; disabled, excluded or locked where nothing expects
+               a build (below)
      busy      building, scheduled, blocked, ... (BUSY below); part 2 catches a
                reference target that never finishes
      expected  a Rust package `unresolvable` where its rust-targets.tsv column
@@ -35,6 +36,20 @@ What it judges
      ERROR     anything else (failed, unresolvable, broken); a package with an
                opensuse/<pkg>/_service on main that OBS does not build, or the
                other way round; a TSV row naming a repository OBS does not have
+   And what each target should build, so that a package switched off where it
+   should not be is red too (deb repositories are disabled for the whole
+   project and each package enables them: a lost enable, or a new Ubuntu
+   series whose packages were never enabled, built nothing and stayed green
+   until 2026-12-23):
+     expected  every package with ubuntu/<pkg>/debian/control builds in every
+               Debian/Ubuntu repository on the architectures its Architecture:
+               lines name; every opensuse/<pkg>/<pkg>.spec in every openSUSE
+               repository on its ExclusiveArch. The only exceptions are the
+               rust-targets.tsv cells that say "out"
+     ERROR     disabled, excluded or locked there; the package not listed
+               there; a repository that builds no x86_64 or aarch64 (one with a
+               sibling <name>_ARM builds x86_64 only, the sibling aarch64); a
+               repository no rule covers
 2. Per package, the version OBS publishes for REF_REPO/x86_64 against the spec
    on origin/main (opensuse/<pkg>/<pkg>.spec; OBS's own Release is ignored):
      ok        the same version
@@ -83,6 +98,10 @@ GRACE = 26 * 3600
 GOOD = {"succeeded", "disabled", "excluded", "locked"}
 BUSY = {"building", "scheduled", "blocked", "dispatching", "signing", "finished",
         "unknown", "outdated", "unpublished"}
+# Codes that mean "nothing is built here": fine only where nothing is expected.
+OFF = {"disabled", "excluded", "locked"}
+ARCHES = ("x86_64", "aarch64")
+DEB_ARCH = {"amd64": "x86_64", "arm64": "aarch64"}
 # rust-targets.tsv spells Leap repositories openSUSE_Leap_<version>, OBS names
 # them <version> (check-distro-lifecycle.sh finds our Leap targets by the word,
 # and scripts/obs/add-repo.sh writes new rows that way). A rule, not a list: a
@@ -120,16 +139,59 @@ def inventory(path):
     return inv
 
 
-def judge_targets(result, inv, packages):
-    """-> (counts, errors, expected) for a <resultlist> document."""
+def family(repo):
+    """Which recipe an OBS repository builds: 'deb', 'rpm', or None."""
+    if re.match(r"(Debian|xUbuntu|Raspbian)_", repo):
+        return "deb"
+    return "rpm" if re.match(r"(openSUSE|SLE)|\d+\.\d+$", repo) else None
+
+
+def repo_arches(repo, repos):
+    if repo.endswith("_ARM"):
+        return ("aarch64",)
+    return ("x86_64",) if f"{repo}_ARM" in repos else ARCHES
+
+
+def recipe_arches(control, spec, name):
+    """{'deb': arches, 'rpm': arches} of one package from the text of its
+    debian/control and openSUSE spec; a missing recipe (None) expects nothing
+    of its family. Raises on an architecture this cannot read: a guess could
+    wave a disabled target through."""
+    out = {}
+    if control is not None:
+        words = [w for line in re.findall(r"^Architecture:(.*)$", control, re.M) for w in line.split()]
+        if not words:
+            raise ValueError(f"{name}: debian/control names no Architecture")
+        got = set()
+        for w in words:
+            if w in ("all", "any", "linux-any"):
+                got.update(ARCHES)
+            elif w in DEB_ARCH:
+                got.add(DEB_ARCH[w])
+            else:
+                raise ValueError(f"{name}: debian/control Architecture {w!r} is not one of ours")
+        out["deb"] = got
+    if spec is not None:
+        only = [w for line in re.findall(r"^ExclusiveArch:(.*)$", spec, re.M) for w in line.split()]
+        out_of = [w for line in re.findall(r"^ExcludeArch:(.*)$", spec, re.M) for w in line.split()]
+        if any("%" in w for w in only + out_of):
+            raise ValueError(f"{name}: {name}.spec writes ExclusiveArch/ExcludeArch with a macro")
+        out["rpm"] = (set(only) if only else set(ARCHES)) - set(out_of)
+    return out
+
+
+def judge_targets(result, inv, packages, recipes):
+    """-> (counts, errors, expected) for a <resultlist> document; recipes:
+    {package: recipe_arches()}."""
     counts, errors, expected = {}, [], []
-    repos, seen = set(), set()
+    repos, seen, codes = set(), set(), {}
     for r in result.findall("result"):
         repo, arch = r.get("repository"), r.get("arch")
         repos.add(repo)
         for s in r.findall("status"):
             pkg, code = s.get("package"), s.get("code")
             seen.add(pkg)
+            codes[(repo, arch, pkg)] = code
             counts[code] = counts.get(code, 0) + 1
             if code in GOOD or code in BUSY:
                 continue
@@ -138,6 +200,27 @@ def judge_targets(result, inv, packages):
                 expected.append(f"{where} (rust-targets.tsv: out, below the Rust floor)")
             else:
                 errors.append(where)
+    built_arches = {(r.get("repository"), r.get("arch")) for r in result.findall("result")}
+    for repo in sorted(repos):
+        fam = family(repo)
+        if fam is None:
+            errors.append(f"{repo}: no rule says which recipe this repository builds (obs-health.py family())")
+            continue
+        for arch in repo_arches(repo, repos):
+            if (repo, arch) not in built_arches:
+                errors.append(f"{repo}: OBS builds no {arch} there")
+                continue
+            for pkg in sorted(packages):
+                # a package OBS does not build at all is one finding below, not
+                # one per target
+                if pkg not in seen or arch not in recipes.get(pkg, {}).get(fam, ()) \
+                        or inv.get(pkg, {}).get(repo) == "out":
+                    continue
+                code = codes.get((repo, arch, pkg))
+                if code is None:
+                    errors.append(f"{pkg} {repo}/{arch}: not listed, but its {fam} recipe builds there")
+                elif code in OFF:
+                    errors.append(f"{pkg} {repo}/{arch}: {code}, but its {fam} recipe builds there")
     if not seen:
         errors.append("the build result lists no package at all")
     for pkg in sorted(set(packages) - seen):
@@ -185,6 +268,14 @@ def judge_version(have, want, old):
     return "wait", f"OBS publishes {have}, main has {want} for less than {h} h"
 
 
+def show(commit, path):
+    """The text of path at commit, None if the commit has no such file."""
+    blob = f"{commit}:{path}"
+    if subprocess.run(["git", "cat-file", "-e", blob], capture_output=True).returncode != 0:
+        return None
+    return git("show", blob)
+
+
 def spec_version(commit, pkg, tmp):
     """Version of opensuse/<pkg>/<pkg>.spec at commit, None if it has no such spec."""
     blob = f"{commit}:opensuse/{pkg}/{pkg}.spec"
@@ -224,8 +315,10 @@ def main():
         sys.exit(1)
 
     try:
+        recipes = {p: recipe_arches(show(REF, f"ubuntu/{p}/debian/control"),
+                                    show(REF, f"opensuse/{p}/{p}.spec"), p) for p in packages}
         counts, errors, expected = judge_targets(obs(f"/build/{PROJECT}/_result", "resultlist"),
-                                                 inventory("scripts/rust-targets.tsv"), packages)
+                                                 inventory("scripts/rust-targets.tsv"), packages, recipes)
         print(f"{'targets':<9} {'':<17} " + " · ".join(f"{v}x {k}" for k, v in sorted(counts.items())))
         for e in expected:
             report("expected", "targets", e)
