@@ -78,6 +78,7 @@ REF = os.environ.get("SCHED_REF_GIT", "origin/main")
 SLACK = 72 * 3600
 WEEKLY = "homebrew.yml"
 STUCK = 24 * 3600
+PAUSE = 10  # seconds, times the attempt, before a GitHub request is repeated
 CRON_LINE = re.compile(r"""^\s*-\s*cron:\s*(['"])(.+?)\1\s*(#.*)?$""")
 SCHEDULE_KEY = re.compile(r"^\s*schedule:\s*(#.*)?$")
 
@@ -88,13 +89,20 @@ def git(*args):
 
 
 def gh_api(path, key):
-    """The parsed JSON at api.github.com/<path>; raises unless it has <key>."""
-    out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True,
-                         stdin=subprocess.DEVNULL).stdout
-    doc = json.loads(out)
-    if not isinstance(doc, dict) or key not in doc:
-        raise ValueError(f"{path}: no '{key}' in the answer")
-    return doc
+    """The parsed JSON at api.github.com/<path>; raises unless it has <key>.
+    Asked three times: one 502 is not a finding."""
+    for attempt in (1, 2, 3):
+        try:
+            out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True,
+                                 stdin=subprocess.DEVNULL).stdout
+            doc = json.loads(out)
+            if not isinstance(doc, dict) or key not in doc:
+                raise ValueError(f"{path}: no '{key}' in the answer")
+            return doc
+        except (subprocess.CalledProcessError, ValueError):
+            if attempt == 3:
+                raise
+            time.sleep(PAUSE * attempt)
 
 
 def parse_field(spec, lo, hi):

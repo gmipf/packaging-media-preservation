@@ -16,7 +16,8 @@ nothing to compare with.
         .upstream-tag files agree across the lanes, and a copr_build job builds
         it for fedora-all on every ExclusiveArch of its spec, and for epel-all
         too (a Rust package with a rust-targets.tsv EPEL cell that says out:
-        for the EPELs named one by one); 1 otherwise
+        for the EPELs named one by one, or for none when no EPEL cell says
+        ship); 1 otherwise
 """
 import pathlib
 import re
@@ -36,7 +37,8 @@ packages = sorted(p.parent.name for p in (root / "fedora").glob("*/*.spec") if p
 packit = yaml.safe_load((root / ".packit.yaml").read_text())
 targets = {pkg: set(job.get("targets") or []) for job in packit["jobs"]
            if job.get("job") == "copr_build" and job.get("trigger") == "commit" for pkg in job["packages"]}
-rust = set(rust_targets.Table(str(root / "scripts" / "rust-targets.tsv")).packages)
+table = rust_targets.Table(str(root / "scripts" / "rust-targets.tsv"))
+rust = set(table.packages)
 problems = []
 if not watchers or len(packages) < 10:
     problems.append(f"{len(watchers)} watchers and {len(packages)} packages found -- the layout moved")
@@ -54,12 +56,16 @@ for pkg in packages:
         continue
     spec = (root / "fedora" / pkg / f"{pkg}.spec").read_text()
     only = [w for line in re.findall(r"^ExclusiveArch:(.*)$", spec, re.M) for w in line.split()]
+    # A Rust floor above every EPEL rustc leaves no EPEL cell that says ship, and
+    # msrv-disable.sh then drops the EPEL targets: that state is not a gap.
+    needs_epel = pkg not in rust or any(row["lane"] == "copr" and row["target"].startswith("epel-")
+                                        and row[pkg] == "ship" for row in table.rows)
     for arch in [a for a in ("x86_64", "aarch64") if not only or a in only]:
         if f"fedora-all-{arch}" not in targets[pkg]:
             problems.append(f"{pkg}: its copr_build job lacks fedora-all-{arch}")
         epel = f"epel-all-{arch}" in targets[pkg] or (
             pkg in rust and any(re.fullmatch(rf"epel-\d+-{arch}", t) for t in targets[pkg]))
-        if not epel:
+        if needs_epel and not epel:
             problems.append(f"{pkg}: its copr_build job lacks epel-all-{arch}")
 if problems:
     print("\n".join(problems), file=sys.stderr)

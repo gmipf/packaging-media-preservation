@@ -128,6 +128,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake.write_text(f'#!/bin/sh\ncat "{body}"\n')
     fake.chmod(0o755)
     os.environ["PATH"] = f"{tmp}:{os.environ['PATH']}"
+    s.PAUSE = 0
     A = [
         ("an HTML error page", "<html>rate limited</html>", "JSONDecodeError"),
         ("JSON without the key", '{"message": "Not Found"}', "ValueError"),
@@ -139,6 +140,12 @@ with tempfile.TemporaryDirectory() as tmp:
         check(f"answer: {label}", outcome(s.gh_api, "x", "workflow_runs"), want)
     body.unlink()
     check("answer: gh fails", outcome(s.gh_api, "x", "workflow_runs"), "CalledProcessError")
+    # one 502 is not a finding: the third try counts
+    seen = pathlib.Path(tmp, "seen")
+    fake.write_text(f'#!/bin/sh\necho x >>"{seen}"\n[ "$(wc -l <"{seen}")" -ge 3 ] || exit 1\n'
+                    f'echo \'{{"workflow_runs": []}}\'\n')
+    check("answer: gh fails twice, then answers", outcome(s.gh_api, "x", "workflow_runs"), {"workflow_runs": []})
+    check("... after three tries", len(seen.read_text().split()), 3)
 
 print(f"\n{failures} of the cases above disagree" if failures else "\nall cases agree")
 sys.exit(1 if failures else 0)
