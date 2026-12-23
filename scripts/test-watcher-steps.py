@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Tests for the watchers' own sync steps -- run by scripts/lint.sh.
+
+The `run:` block of a watcher's step, unchanged from the workflow, runs with
+`bash -e` (as GitHub does) in a throwaway clone whose origin is a local bare
+repository. Everything it calls that reaches outside is a stand-in that reads
+its answers from the case: gh, curl, rpmspec and sudo on PATH, and the scripts
+that bump, check and download. An unknown URL fails; nothing touches the net.
+
+The exit code of a watcher run is its only report, so each case asks what the run
+ended with, what reached origin/main, and which trigger branches were pushed.
+Exit 1 if any case disagrees.
+"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+sys.dont_write_bytecode = True
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+failures = 0
+
+
+def check(label, got, want):
+    global failures
+    ok = got == want
+    failures += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {label}: {got!r}" + ("" if ok else f" (expected {want!r})"))
+
+
+def has(label, text, part):
+    global failures
+    ok = part in text
+    failures += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {label}" + ("" if ok else f": no {part!r} in:\n{text[-1500:]}"))
+
+
+def workflow(name):
+    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
+def step_of(name, step_id="sync"):
+    return next(s for s in workflow(name)["jobs"]["watch"]["steps"] if s.get("id") == step_id)["run"]
+
+
+# ------------------------------------------------------------------ stand-ins
+
+GH = r'''#!/usr/bin/env python3
+# gh api <path> [--jq <expr>], answered from $STUB/gh/<path>.json; a <path>.2.json
+# from the second call of that path on.
+import os, pathlib, subprocess, sys
+stub = pathlib.Path(os.environ["STUB"])
+assert sys.argv[1] == "api", sys.argv
+path, expr = sys.argv[2], sys.argv[4] if sys.argv[3:4] == ["--jq"] else "."
+key = "".join("_" if c in "/?=&" else c for c in path)
+with open(stub / "calls.log", "a") as log:
+    log.write(f"gh {path}\n")
+nth = (stub / "calls.log").read_text().splitlines().count(f"gh {path}")
+f = stub / "gh" / f"{key}.json"
+if nth > 1 and (stub / "gh" / f"{key}.2.json").is_file():
+    f = stub / "gh" / f"{key}.2.json"
+if not f.is_file():
+    sys.exit(f"gh stand-in: no answer for {path}")
+sys.exit(subprocess.run(["jq", "-r", expr, str(f)]).returncode)
+'''
+
+CURL = r'''#!/usr/bin/env python3
+# curl, answered from $STUB/curl.map ("<part of the URL>\t<file>"); else exit 22.
+import os, pathlib, shutil, sys
+stub = pathlib.Path(os.environ["STUB"])
+url = next((a for a in sys.argv[1:] if a.startswith("http")), "")
+out = sys.argv[sys.argv.index("-o") + 1] if "-o" in sys.argv else None
+with open(stub / "calls.log", "a") as log:
+    log.write(f"curl {url}\n")
+for line in (stub / "curl.map").read_text().splitlines():
+    part, _, name = line.partition("\t")
+    if part and part in url:
+        if out:
+            shutil.copy(stub / name, out)
+        else:
+            sys.stdout.write((stub / name).read_text())
+        sys.exit(0)
+print(f"curl: (22) stand-in: no answer for {url}", file=sys.stderr)
+sys.exit(22)
+'''
+
+
+# ------------------------------------------------------------------ the sandbox
+
+def git(*args, cwd):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
+                          capture_output=True, text=True).stdout
+
+
+class Sandbox:
+    """A clone with `files` committed, its bare origin, the stand-ins, and the answers."""
+
+    def __init__(self, tmp, files, answers, curl_map):
+        self.t = pathlib.Path(tmp)
+        self.origin, self.work = self.t / "origin.git", self.t / "work"
+        self.stub = self.t / "stub"
+        for d in (self.stub / "gh", self.t / "bin", self.t / "tmp", self.t / "home"):
+            d.mkdir(parents=True)
+        for name, body in (("gh", GH), ("curl", CURL), ("rpmspec", "#!/bin/sh\n"), ("sudo", "#!/bin/sh\n")):
+            self.write(self.t / "bin" / name, body, 0o755)
+        for name, body in answers.items():
+            self.write(self.stub / name, body if isinstance(body, str) else json.dumps(body))
+        self.write(self.stub / "curl.map", "".join(f"{u}\t{f}\n" for u, f in curl_map))
+        seed = self.t / "seed"
+        seed.mkdir()
+        for rel, body in files.items():
+            self.write(seed / rel, body, 0o755 if rel.startswith("scripts/") else 0o644)
+        git("init", "-q", "-b", "main", cwd=seed)
+        git("add", "-A", cwd=seed)
+        git("commit", "-qm", "seed", cwd=seed)
+        git("clone", "-q", "--bare", str(seed), str(self.origin), cwd=self.t)
+        git("clone", "-q", str(self.origin), str(self.work), cwd=self.t)
+
+    @staticmethod
+    def write(path, body, mode=0o644):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+        path.chmod(mode)
+
+    def run(self, script, **env):
+        step = self.t / "step.sh"
+        step.write_text(script, encoding="utf-8")
+        e = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        e.update(PATH=f"{self.t / 'bin'}:{os.environ['PATH']}", STUB=str(self.stub), HOME=str(self.t / "home"),
+                 GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", TMPDIR=str(self.t / "tmp"),
+                 RUNNER_TEMP=str(self.t / "tmp"), GITHUB_OUTPUT=str(self.t / "output"), GH_TOKEN="x",
+                 PYTHONDONTWRITEBYTECODE="1", **env)
+        (self.t / "output").write_text("")
+        r = subprocess.run(["bash", "-e", str(step)], cwd=self.work, env=e, capture_output=True, text=True,
+                           timeout=60)
+        self.log = r.stdout + r.stderr
+        self.outputs = dict(line.split("=", 1) for line in (self.t / "output").read_text().splitlines())
+        return r.returncode
+
+    def calls(self):
+        log = self.stub / "calls.log"
+        return log.read_text() if log.is_file() else ""
+
+    def main(self, rel):
+        return git("show", f"main:{rel}", cwd=self.origin)
+
+    def subjects(self):
+        return git("log", "--format=%s", "main", cwd=self.origin).split("\n")[0]
+
+    def triggers(self):
+        return sorted(git("for-each-ref", "--format=%(refname:short)", "refs/heads/build-*", cwd=self.origin).split())
+
+    def dirty(self):
+        return git("status", "--porcelain", cwd=self.work).strip()
+
+
+def copy_of(rel):
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ consumer pins
+
+PINS_WF = "watch-consumer-pins.yml"
+SHIPPED = "a" * 40  # the MPF commit fedora/mpf/.rolling-sha names
+
+BUMP_PIN = r'''#!/bin/bash
+# Stand-in for bump-pin.sh: the macro moves, plus a changed and a new file in
+# the other lanes -- also before it fails.
+set -e
+pin=$1 new=$2
+sed -i -E "s/^(%global [a-z]+ +).*/\1$new/" "fedora/$pin/$pin.spec"
+echo "$new" >"opensuse/$pin/marker"
+echo "$new" >"ubuntu/$pin/new-file"
+if [[ " ${STUB_FAIL_BUMP:-} " == *" $pin "* ]]; then echo "stand-in: bump-pin $pin fails"; exit 1; fi
+'''
+BREW = '''#!/usr/bin/env python3
+import os, sys
+with open("Formula/redumper-mpf.rb", "a") as f:
+    f.write("moved\\n")
+sys.exit(int(os.environ.get("STUB_BREW_RC", "0")))
+'''
+ARCHIVED = '''#!/bin/sh
+[ "${STUB_ARCHIVED_RC:-0}" = 0 ] || echo "::error::stand-in: cannot tell whether it is archived"
+exit "${STUB_ARCHIVED_RC:-0}"
+'''
+PRECHECK = '#!/bin/sh\nexit "${STUB_PRECHECK_RC:-0}"\n'
+PUSH_RETRY = '#!/bin/sh\nexec git push "$@"\n'
+
+
+def nix(rd="783", aa="5.4.2", dd="0.6.2", extra=()):
+    """MPF's publish-nix.sh, cut to the shape the parser reads."""
+    gh = "https://github.com"
+    cb = "https://codeberg.org/MoriGM/dreamdump/releases/download"
+    lines = ["#!/bin/bash", "declare -A DL_MAP", *extra]
+    for arch in ("arm64", "x64"):
+        lines += [f'    DL_MAP["Redumper_linux-{arch}"]="{gh}/superg/redumper/releases/download/b{rd}/redumper-b{rd}-linux-{arch}.zip"',
+                  f'    DL_MAP["Aaru_linux-{arch}"]="{gh}/aaru-dps/Aaru/releases/download/v{aa}/aaru-{aa}_linux_{arch}.tar.xz"',
+                  f'    DL_MAP["Dreamdump_linux-{arch}"]="{cb}/{dd}/dreamdump-_linux_{arch}"']
+    lines += [f'    DL_MAP["Redumper_win-x64"]="{gh}/superg/redumper/releases/download/b1/redumper-b1-windows-x64.zip"']
+    return "\n".join(lines) + "\n"
+
+
+def pins_tree():
+    files = {
+        "scripts/bump-pin.sh": BUMP_PIN,
+        "scripts/brew-sync.py": BREW,
+        "scripts/upstream-archived.sh": ARCHIVED,
+        "scripts/dreamdump-precheck.sh": PRECHECK,
+        "scripts/push-retry.sh": PUSH_RETRY,
+        "fedora/mpf/.rolling-sha": SHIPPED + "\n",
+        "Formula/redumper-mpf.rb": "formula\n",
+        "README.md": "readme\n",
+    }
+    files["scripts/upstream-version.py"] = copy_of("scripts/upstream-version.py")
+    for pin, macro, ver in (("redumper-mpf", "rdbuild", "783"), ("aaru5", "aaruver", "5.4.2"),
+                            ("dreamdump", "ddver", "0.6.2")):
+        files[f"fedora/{pin}/{pin}.spec"] = f"%global {macro}    {ver}\n"
+        files[f"opensuse/{pin}/marker"] = ver + "\n"
+        files[f"ubuntu/{pin}/marker"] = ver + "\n"
+    return files
+
+
+def pins(shipped, master=None, env=None):
+    """Run the consumer-pins step; publish-nix.sh at the shipped commit is `shipped`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Sandbox(tmp, pins_tree(), {"nix-shipped": shipped, "nix-master": master or shipped},
+                    [(f"SabreTools/MPF/{SHIPPED}/publish-nix.sh", "nix-shipped"),
+                     ("SabreTools/MPF/master/publish-nix.sh", "nix-master")])
+        rc = s.run(step_of(PINS_WF), **(env or {}))
+        return {"rc": rc, "log": s.log, "changed": s.outputs.get("changed"), "main": s.subjects(),
+                "triggers": s.triggers(), "dirty": s.dirty(), "calls": s.calls(),
+                "rd": s.main("fedora/redumper-mpf/redumper-mpf.spec").split()[-1],
+                "aa": s.main("fedora/aaru5/aaru5.spec").split()[-1],
+                "dd": s.main("fedora/dreamdump/dreamdump.spec").split()[-1]}
+
+
+def consumer_pins_reading():
+    r = pins(nix())
+    check("pins: nothing moved -> green, nothing pushed", (r["rc"], r["main"], r["triggers"]), (0, "seed", []))
+
+    r = pins(nix(rd="784"))
+    check("pins: redumper moved -> bumped, pushed, triggered",
+          (r["rc"], r["rd"], r["changed"], r["triggers"]), (0, "784", "true", ["build-redumper-mpf"]))
+
+    # What our mpf ships decides, not MPF's master.
+    r = pins(nix(), master=nix(rd="784"))
+    check("pins: master moved, the shipped MPF did not -> nothing", (r["rc"], r["rd"], r["main"]), (0, "783", "seed"))
+    r = pins(nix(rd="784"), master=nix())
+    check("pins: the shipped MPF moved, master shows another -> followed", (r["rc"], r["rd"]), (0, "784"))
+
+    # One value from every Linux line, comments aside, or red with the reason.
+    r = pins(nix().replace("b783/redumper-b783-linux-x64", "b784/redumper-b784-linux-x64"))
+    check("pins: only linux-x64 moved -> red, nothing pushed", (r["rc"], r["main"]), (1, "seed"))
+    has("pins: ... and it names both builds", r["log"], "b783, b784")
+    old = '    #DL_MAP["Redumper_linux-arm64"]="https://github.com/superg/redumper/releases/download/b783/r-linux.zip"'
+    r = pins(nix(rd="784", extra=(old,)))
+    check("pins: a retired entry kept as a comment is not read", (r["rc"], r["rd"]), (0, "784"))
+    r = pins(nix(rd="783a"))
+    check("pins: a suffixed tag -> red, not 783", (r["rc"], r["main"]), (1, "seed"))
+    has("pins: ... and it names the tag", r["log"], "b783a")
+
+    # An own message, not a silent end of the step (an empty grep under pipefail).
+    r = pins(nix().replace("redumper/releases/download/", "redumper/releases/assets/"))
+    check("pins: no redumper download -> red", r["rc"], 1)
+    has("pins: ... with an ::error:: that says so", r["log"],
+        "::error::MPF's publish-nix.sh names no redumper release download for Linux")
+
+
+consumer_pins_reading()
+
+if failures:
+    print(f"{failures} check(s) failed")
+    sys.exit(1)
+print("ok: the watcher steps behave")

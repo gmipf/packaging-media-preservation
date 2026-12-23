@@ -21,8 +21,9 @@ Two ways a watcher ships the wrong thing and stays green, both refused here
       older than the tag in <marker>, or a release published after it has a
       version for a tag that is not of that form.
   upstream-version.py bundle redumper|aaru|dreamdump
-      stdin: MPF's publish-nix.sh. Prints the version of the first download it
-      names. Refused: none is named, or one is named in another form.
+      stdin: MPF's publish-nix.sh. Prints the version its Linux downloads name.
+      Refused: there is none, they name different ones, or a download (of any
+      platform) is named in another form. Comments are not read.
   upstream-version.py commit <owner/repo> <shipped sha> <new sha> [<shipped ts> <new ts>]
       Refused unless GitHub says <new sha> is ahead of <shipped sha>, and, with
       the two times (YYYYMMDDHHMMSS), unless the new one is later.
@@ -107,15 +108,23 @@ def release(package, releases, shipped):
 
 def bundle(name, script):
     project, form = BUNDLES[name]
-    live = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
-    named = re.findall(rf"{project}/releases/download/([^/\"'\s]+)/", live)
-    if not named:
-        raise Refused(f"MPF's publish-nix.sh names no {project} release download: upstream changed its layout.")
+    # Every live line, not the first that fits: that one is the linux-arm64 line,
+    # and the pin is for both architectures.
+    live = [re.sub(r"(^|\s)#.*$", "", line) for line in script.splitlines()]
+    url = rf"{project}/releases/download/([^/\"'\s]+)/"
+    named = [tag for line in live for tag in re.findall(url, line)]
+    linux = [tag for line in live if "linux" in line.lower() for tag in re.findall(url, line)]
+    if not linux:
+        raise Refused(f"MPF's publish-nix.sh names no {project} release download for Linux: upstream changed "
+                      f"its layout.")
     odd = sorted({tag for tag in named if not re.fullmatch(form, tag)})
     if odd:
         raise Refused(f"MPF's publish-nix.sh names {project} {', '.join(odd)}, a tag this watcher does not read "
                       f"(it reads {form}): the bundled version may have moved. Not read.")
-    return re.fullmatch(form, named[0])[1]
+    if len(set(linux)) != 1:
+        raise Refused(f"MPF's Linux downloads of {project} name different versions "
+                      f"({', '.join(sorted(set(linux)))}): our one package fits only one of them. Not read.")
+    return re.fullmatch(form, linux[0])[1]
 
 
 def commit(repo, shipped, new, times):

@@ -150,8 +150,8 @@ fi
 # --- silent failure #3: MPF's bundled backends drift away from ours ------------
 # Our mpf package deletes MPF's bundled Programs/ folder and points its config at
 # the system dumpers. That is only honest while the system dumper IS the build MPF
-# bundles. Read what MPF bundles TODAY from its own publish script -- never from a
-# note someone wrote once.
+# bundles. Read it from MPF's own publish script, at the commit our mpf packages
+# ship (as watch-consumer-pins does) -- never from a note someone wrote once.
 #
 # TWO of the three backends are checked, and that is deliberate:
 #
@@ -171,17 +171,19 @@ fi
 # happens to bundle. MPF says nothing and has no version check of any kind -- so it
 # gets this watchdog instead of a pinned package.
 hr "MPF-Bundle + Pins (feste Namen, wandernde Version)"
-NIX=$(curl -fsSL https://raw.githubusercontent.com/SabreTools/MPF/master/publish-nix.sh 2>/dev/null)
+NIX=$(curl -fsSL "https://raw.githubusercontent.com/SabreTools/MPF/$(cat "$REPO/fedora/mpf/.rolling-sha")/publish-nix.sh" 2>/dev/null)
 if [ -z "$NIX" ]; then
     echo "  publish-nix.sh nicht erreichbar — Bundle-Drift UNGEPRUEFT"
 else
     ok()  { printf '  \033[32mok\033[0m    %s\n' "$1"; }
     bad() { printf '  \033[31mFEHLER\033[0m %s\n' "$1"; }
 
-    # Was MPF heute buendelt.
-    MPF_RD=$(printf '%s' "$NIX" | grep -oE 'redumper/releases/download/b[0-9]+' | head -1 | grep -oE '[0-9]+$')
-    MPF_AA=$(printf '%s' "$NIX" | grep -oE 'Aaru/releases/download/v[0-9.]+'    | head -1 | sed 's/.*v//')
-    MPF_DD=$(printf '%s' "$NIX" | grep -oE 'dreamdump/releases/download/[0-9][0-9.]*' | head -1 | sed 's|.*/||')
+    # Was das ausgelieferte MPF buendelt. Kann upstream-version.py es nicht sagen,
+    # ist das ein Befund mit Grund, und der Wert bleibt leer.
+    bundled() { python3 "$REPO/scripts/upstream-version.py" bundle "$1" <<<"$NIX" 2>&1; }
+    MPF_RD=$(bundled redumper) || { bad "${MPF_RD#::error::}"; MPF_RD=; }
+    MPF_AA=$(bundled aaru) || { bad "${MPF_AA#::error::}"; MPF_AA=; }
+    MPF_DD=$(bundled dreamdump) || { bad "${MPF_DD#::error::}"; MPF_DD=; }
 
     # Unsere Pin-Versionen (fester Name, Version = Build). rpmspec, weil Version ein Makro ist.
     verof() { rpmspec -q --queryformat '%{version}\n' "$REPO/fedora/$1/$1.spec" 2>/dev/null | head -1; }

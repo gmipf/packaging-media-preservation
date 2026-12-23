@@ -296,8 +296,11 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   checksums first).
 
 The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
-builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
-`watch-redumper-gui.yml` tracks Redumper-GUI releases together with its redumper
+builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`). It reads MPF's
+`publish-nix.sh` at the commit our mpf packages ship (not at MPF's master, which
+is ahead while mpf is held or behind), and takes a version only when all of its
+Linux downloads of a dumper name the same one (`scripts/upstream-version.py`);
+`scripts/status.sh` asks the same way. `watch-redumper-gui.yml` tracks Redumper-GUI releases together with its redumper
 pin (`redumper-rgui`), and `watch-disc-xplorer.yml` Disc Xplorer releases with
 theirs (`redumper-dx`). A pin only moves up: `scripts/bump-pin.sh` refuses a
 lower version than the one pinned, so a consumer that goes back to an older
@@ -316,7 +319,8 @@ before. So `scripts/upstream-version.py` turns the run red when
   (except on Aaru's track, which consists of them) and Aaru's 5.x line do not
   count;
 - MPF's `publish-nix.sh` names a download tag in a form the pin watcher does not
-  read (`b783a`), instead of reading the number in front of it;
+  read (`b783a`), instead of reading the number in front of it, or its Linux
+  downloads of one dumper name different versions;
 - a DiscImageCreator or helper commit is not ahead of the pinned one.
 
 `scripts/test-upstream-version.py` runs these cases through the watchers' own

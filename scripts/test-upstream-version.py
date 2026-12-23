@@ -194,6 +194,26 @@ def part2():
              'b784a/redumper-linux-x64.zip"\n')
     refuses("bundle: a later line in a new form", script(["bundle", "redumper"], nix(extra=moved)), "b784a")
     refuses("bundle: no download named", script(["bundle", "redumper"], "echo hello\n"), "names no")
+    # All of the Linux lines, not the first one (2026-12-23): linux-x64 moving
+    # alone read as "already at 783", green.
+    x64 = ('    DL_MAP["Redumper_linux-x64"]="https://github.com/superg/redumper/releases/download/'
+           'b784/redumper-linux-x64.zip"\n')
+    r = script(["bundle", "redumper"], nix(extra=x64))
+    refuses("bundle: the Linux lines name different builds", r, "different versions")
+    check("bundle: ... and both are named", "b783, b784" in r[2], r[2])
+    win = x64.replace("linux-x64", "windows-x64").replace("Redumper_linux-x64", "Redumper_win-x64")
+    takes("bundle: a Windows line naming another build changes nothing",
+          script(["bundle", "redumper"], nix(extra=win)), "783")
+    retired = ('    #DL_MAP["Redumper_linux-arm64"]="https://github.com/superg/redumper/releases/download/'
+               'b783/redumper-linux-arm64.zip"\n')
+    takes("bundle: a retired Linux entry kept as a comment above the new one",
+          script(["bundle", "redumper"], retired + nix(redumper="b784")), "784")
+    takes("bundle: a trailing comment naming the old build",
+          script(["bundle", "redumper"], nix(redumper="b784").replace(
+              'linux-arm64.zip"', 'linux-arm64.zip"  # was releases/download/b700/linux')), "784")
+    refuses("bundle: only Windows downloads left",
+            script(["bundle", "redumper"], nix().replace("redumper-linux-arm64", "redumper-windows-arm64")
+                   .replace("Redumper_linux-arm64", "Redumper_win-arm64")), "for Linux")
 
 
 # ------------------------------------------------------------- 3. commit
@@ -419,7 +439,8 @@ def pin(tree, name):
 
 
 def part4_consumers():
-    nix_url = "https://raw.githubusercontent.com/SabreTools/MPF/master/publish-nix.sh"
+    shipped = "a" * 40  # what fedora/mpf/.rolling-sha names
+    nix_url = f"https://raw.githubusercontent.com/SabreTools/MPF/{shipped}/publish-nix.sh"
     for label, kw, name, want_pin, says in (
         ("today", {}, "redumper-mpf", "783", None),
         ("MPF moved on", {"redumper": "b784"}, "redumper-mpf", "784", None),
@@ -431,6 +452,7 @@ def part4_consumers():
     ):
         with tempfile.TemporaryDirectory() as t:
             tree = pinned_tree(t)
+            tree.write("fedora/mpf/.rolling-sha", shipped + "\n")
             tree.answer("https://codeberg.org/api/v1/repos/MoriGM/dreamdump", {"archived": False, "full_name": "MoriGM/dreamdump"})
             tree.answer(nix_url, nix(**kw))
             rc, out = tree.step("watch-consumer-pins.yml", "sync")

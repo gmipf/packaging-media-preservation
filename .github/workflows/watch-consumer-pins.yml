@@ -2,8 +2,9 @@ name: watch-consumer-pins
 
 # The consumer pins have FIXED names and a moving version (redumper-mpf, aaru5,
 # redumper-rgui), so following a consumer's bundled build is a plain in-place
-# version bump -- no new package, no orphan. This watcher tracks the two that MPF
-# bundles, reading both out of MPF's own publish-nix.sh:
+# version bump -- no new package, no orphan. This watcher tracks the three that
+# MPF bundles, reading them out of MPF's own publish-nix.sh at the commit our mpf
+# packages ship (scripts/mpf-bundle.py), not at MPF's master:
 #
 #   redumper-mpf  <- the redumper build MPF bundles
 #   aaru5         <- the stable Aaru release MPF bundles
@@ -82,10 +83,15 @@ jobs:
           # redumper and Aaru, asked by theirs); an archived upstream never moves again.
           bash scripts/upstream-archived.sh codeberg MoriGM/dreamdump fedora/dreamdump
 
-          NIX=$(curl -fsSL https://raw.githubusercontent.com/SabreTools/MPF/master/publish-nix.sh)
-          # Comment lines aside. A download named in a form the watcher does not
-          # read is red, never read as the number in front of it. A version
-          # lower than ours is refused by bump-pin.sh.
+          # The consumer is the MPF we ship (fedora/mpf/.rolling-sha), not MPF's
+          # master: master is ahead whenever mpf is held, refused or behind, and a
+          # dumper goes with the MPF that bundles it. upstream-version.py takes one
+          # version from all of its Linux lines, comment lines aside, or is red; a
+          # download named in a form the watcher does not read is red too. A
+          # version lower than ours is refused by bump-pin.sh.
+          NIX_URL="https://raw.githubusercontent.com/SabreTools/MPF/$(cat fedora/mpf/.rolling-sha)/publish-nix.sh"
+          NIX=$(curl -fsSL "$NIX_URL") \
+            || { echo "::error::could not read $NIX_URL -- no pin compared"; exit 1; }
           MPF_RD=$(python3 scripts/upstream-version.py bundle redumper <<<"$NIX")
           MPF_AA=$(python3 scripts/upstream-version.py bundle aaru <<<"$NIX")
           MPF_DD=$(python3 scripts/upstream-version.py bundle dreamdump <<<"$NIX")
@@ -150,7 +156,7 @@ jobs:
                        "aaru5 aaruver $MPF_AA fedora/aaru5/aaru5.spec guard" \
                        "dreamdump ddver $MPF_DD fedora/dreamdump/dreamdump.spec auto"; do
             read -r name macro want spec policy <<<"$entry"
-            have=$(grep -oP "^%global[[:space:]]+${macro}[[:space:]]+\K\S+" "$spec")
+            have=$(grep -oP "^%global[[:space:]]+${macro}[[:space:]]+\K\S+" "$spec") || true
             [ -n "$have" ] || { echo "::error::$spec has no '%global $macro' line"; exit 1; }
             if [ "$have" = "$want" ]; then
               echo "$name already at $want"
