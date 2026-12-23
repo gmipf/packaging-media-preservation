@@ -281,7 +281,9 @@ red until someone decides: keep the package (commit
 `fedora/<package>/.upstream-archived.<repository>` saying since when and why;
 only its presence counts), package a successor, or retire it. A marker for an
 upstream that is active again, and an answer that is neither yes nor no, are red
-too. `scripts/test-upstream-archived.py` (in `check-repo.yml`) tests those
+too. So is a repository that answers under another name than the one asked: it
+was renamed or transferred, the redirect keeps every other request working, and
+whoever takes the old name afterwards would be followed instead. `scripts/test-upstream-archived.py` (in `check-repo.yml`) tests those
 decisions and that each watcher asks for exactly its repositories, before any
 other upstream request.
 

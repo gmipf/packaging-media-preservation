@@ -3,7 +3,8 @@
 
 Part 1 runs the script against stub gh and curl answers: every row of its
 table, the answers that are not an answer (null, field missing, not JSON,
-empty, request failed), and a marker that belongs to another repository.
+empty, request failed), a renamed or transferred repository, and a marker that
+belongs to another repository.
 
 Part 2 reads the watchers. Each one calls the script for exactly the
 repositories in WIRING, before it asks upstream anything else (an early
@@ -59,13 +60,17 @@ if [ "$*" != "$want" ]; then
 fi
 [ "$STUB_FAIL" = 1 ] && exit 22
 printf '%s' "$STUB_BODY"
+# 2: a failed request that still printed a body, as gh api does
+[ "$STUB_FAIL" != 2 ]
 """
 
 BODIES = {
-    "true": '{"archived":true}',
-    "false": '{"archived":false}',
-    "null": '{"archived":null}',
-    "missing": '{"name":"x"}',
+    "true": '{"full_name":"o/r","archived":true}',
+    "false": '{"full_name":"o/r","archived":false}',
+    "null": '{"full_name":"o/r","archived":null}',
+    "missing": '{"full_name":"o/r"}',
+    "noname": '{"archived":false}',
+    "nullname": '{"full_name":null,"archived":false}',
     "notjson": "<html>rate limited</html>",
     "empty": "",
 }
@@ -81,10 +86,10 @@ def check(name, ok, detail=""):
         failures.append(f"{name}: {detail}")
 
 
-def run(stubdir, args, body="", fail=False, project="o/r"):
+def run(stubdir, args, body="", fail=0, project="o/r"):
     env = dict(os.environ)
     env.update(PATH=f"{stubdir}:{env['PATH']}", STUB_PROJECT=project, STUB_BODY=body,
-               STUB_FAIL="1" if fail else "0")
+               STUB_FAIL=str(int(fail)))
     return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True)
 
 
@@ -125,15 +130,41 @@ def part1():
                     marker.write_text("kept on purpose\n")
                 elif marker.exists():
                     marker.unlink()
-                for answer in ("null", "missing", "notjson", "empty"):
+                for answer in ("null", "missing", "noname", "nullname", "notjson", "empty"):
                     r = run(stubs, [kind, "o/r", str(pkg)], BODIES[answer])
-                    check(f"{kind} answer={answer} marker={present}", r.returncode == 1,
+                    check(f"{kind} answer={answer} marker={present}",
+                          r.returncode == 1 and "Could not tell" in r.stdout,
                           f"exit {r.returncode}; {r.stdout.strip()}")
+                r = run(stubs, [kind, "o/r", str(pkg)], BODIES["false"], fail=2)
+                check(f"{kind} request failed with a body marker={present}",
+                      r.returncode == 1 and "Could not tell" in r.stdout,
+                      f"exit {r.returncode}; {r.stdout.strip()}")
                 r = run(stubs, [kind, "o/r", str(pkg)], BODIES["false"], fail=True)
                 check(f"{kind} request failed marker={present}", r.returncode == 1,
                       f"exit {r.returncode}; {r.stdout.strip()}")
             if marker.exists():
                 marker.unlink()
+
+            # renamed or transferred: the request is redirected, the answer
+            # carries the new name. Red with or without a marker.
+            for name, what in (("o/renamed", "renamed"), ("elsewhere/r", "transferred"), ("o/r2", "a longer name")):
+                for present in (False, True):
+                    if present:
+                        marker.write_text("kept on purpose\n")
+                    elif marker.exists():
+                        marker.unlink()
+                    for archived in ("false", "true"):
+                        r = run(stubs, [kind, "o/r", str(pkg)], f'{{"full_name":"{name}","archived":{archived}}}')
+                        check(f"{kind} {what} archived={archived} marker={present}",
+                              r.returncode == 1 and f"answers as {name}" in r.stdout,
+                              f"exit {r.returncode}; {r.stdout.strip()}")
+            if marker.exists():
+                marker.unlink()
+            r = run(stubs, [kind, "o/r", str(pkg)], '{"full_name":"O/R","archived":false}')
+            check(f"{kind} the same name in another case", r.returncode == 0,
+                  f"exit {r.returncode}; {r.stdout.strip()}")
+            r = run(stubs, [kind, "O/R", str(pkg)], '{"full_name":"o/r","archived":false}', project="O/R")
+            check(f"{kind} asked in another case", r.returncode == 0, f"exit {r.returncode}; {r.stdout.strip()}")
 
             # the script must ask for the repository it was given
             r = run(stubs, [kind, "o/r", str(pkg)], BODIES["false"], project="o/elsewhere")

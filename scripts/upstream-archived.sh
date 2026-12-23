@@ -7,10 +7,17 @@
 # again. So every watcher runs this for each repository it follows, before it
 # asks for anything else (scripts/test-upstream-archived.py checks that).
 #
+# The same answer says under which name the repository is now. GitHub and
+# Codeberg redirect a renamed or transferred one, so every other request of the
+# watcher still works, and whoever takes the old name afterwards is followed
+# instead, sources and all. A `full_name` other than OWNER/REPO (compared
+# without case, as both treat names) is red.
+#
 # The marker is PACKAGE_DIR/.upstream-archived.REPO (REPO without the owner):
 # one package can follow several repositories (discimagecreator follows four),
 # and a marker for one must not speak for another.
 #
+#   the answer names another repository (renamed, transferred)     exit 1
 #   upstream archived    marker     exit
 #   no                   absent     0
 #   yes                  present    0  known; the package is kept on purpose
@@ -35,9 +42,25 @@ case $kind in
   *) echo "::error::upstream-archived.sh: unknown kind '$kind' (github or codeberg)"; exit 1 ;;
 esac
 
-# A failed request, a body that is not JSON and an answer without the field all
-# end up as something other than true or false, and that is red below.
-archived=$(fetch | jq -r '.archived') || archived=unreadable
+# A failed request, a body that is not JSON and an answer without the fields all
+# end up as something other than true or false, and no name, and that is red
+# below.
+answer=$(fetch) || answer=
+archived=$(jq -r '.archived' <<<"$answer") || archived=unreadable
+name=$(jq -r '.full_name // empty' <<<"$answer") || name=
+
+case $archived:$name in
+  true:?* | false:?*)
+    if [ "${name,,}" != "${project,,}" ]; then
+      echo "::error::Upstream $project answers as $name: renamed or transferred. Follow the new name (this watcher's upstream-archived.sh line, its requests, the URLs in the recipes and WIRING in scripts/test-upstream-archived.py): whoever takes the old name would be followed instead"
+      exit 1
+    fi
+    ;;
+  *)
+    echo "::error::Could not tell whether upstream $project is archived, or under which name it is now (archived: ${archived:-empty}, full_name: ${name:-empty})"
+    exit 1
+    ;;
+esac
 
 case $archived in
   true)
@@ -54,9 +77,5 @@ case $archived in
       exit 1
     fi
     echo "Upstream $project is not archived"
-    ;;
-  *)
-    echo "::error::Could not tell whether upstream $project is archived (answer: ${archived:-empty})"
-    exit 1
     ;;
 esac
