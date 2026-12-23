@@ -13,6 +13,9 @@ name: homebrew
 #
 # macos-15-intel is GitHub's x86_64 image until August 2027 (changelog
 # 2025-09-19); after that the Intel half needs another label or goes.
+# Apple Silicon is macos-15, not macos-latest: macos-latest means macos-26, which
+# got no runner from 2026-12-22 on, while a macos-15 job started at once
+# (measured 2026-12-23). Go back to macos-latest once a macos-26 job gets one.
 
 on:
   push:
@@ -54,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, macos-15-intel]
+        runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -342,7 +345,7 @@ jobs:
       # this Mac. Tried twice, a minute apart, like the audits: livecheck and
       # the release dates come from upstream's servers.
       - name: Casks against upstream
-        if: matrix.runner == 'macos-latest'
+        if: matrix.runner == 'macos-15'
         run: |
           set -euo pipefail
           casks=()
