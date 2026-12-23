@@ -244,6 +244,35 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         h.PUBLIC = saved
 
+# --- every target's version (2026-12-23) ----------------------------------------
+def versrel(code="succeeded", version="2.0-9", repo="Debian_13", state=None):
+    root = ET.Element("resultlist")
+    r = ET.SubElement(root, "result", repository=repo, arch="x86_64")
+    if state:
+        r.set("state", state)
+    ET.SubElement(r, "status", package="mpf", code=code, versrel=version)
+    return root
+
+
+def lag(doc, want="2.0", old="2.0", history=None, inv=INV, recipes=RECIPES):
+    return len(h.judge_lag(doc, inv, recipes, {"mpf": (want, old)}, lambda *a: history))
+
+
+for label, got, expect in (
+        ("succeeded with main's version", lag(versrel()), 0),
+        ("succeeded behind a version main had GRACE ago", lag(versrel(version="1.0-9")), 1),
+        ("succeeded behind a bump younger than GRACE", lag(versrel(version="1.0-9"), old="1.0"), 0),
+        ("a +vendored Debian version is main's", lag(versrel(version="2.0+vendored-9")), 0),
+        ("blocked, the last build is main's version", lag(versrel("blocked"), history="2.0-3"), 0),
+        ("blocked for ever: the last build is older", lag(versrel("blocked"), history="1.0-3"), 1),
+        ("scheduled, never built there yet", lag(versrel("scheduled")), 0),
+        ("failed is the targets block's finding", lag(versrel("failed", "1.0-1"), history="1.0-1"), 0),
+        ("a broken repository", lag(versrel(state="broken")), 1),
+        ("a Rust floor out cell is not compared",
+         lag(versrel(version="1.0-1", repo="Debian_12"), inv={"mpf": {"Debian_12": "out"}}), 0)):
+    check(f"lag: {label}", got, expect)
+
+
 # --- the _service OBS runs (2026-12-23) -----------------------------------------
 S = "<services><service name='download_url'/></services>"
 OLD, DAY = "<services/>", 24 * 3600

@@ -74,6 +74,16 @@ The reference is origin/main, never a working tree: OBS fetches the recipe from
 main itself. A clone that is as old as a stale OBS agrees with it and reports
 "ok" for exactly the lost trigger this is for (status.sh, 2026-07-25).
 
+4. The same comparison for every expected target, from OBS's per-target
+   versrel (the source's, so a Debian "+vendored" suffix is dropped): a
+   succeeded target by what it built, a busy one (blocked, scheduled, ...) by
+   its last successful build, so a target stuck on an old version is red
+   however long it stays "busy" (one never built there waits: a new repository
+   has to build first). A repository OBS reports as broken is red too.
+   Not seen: a rebuild of the same version that never finishes, a Release-only
+   change (OBS numbers releases itself), and the published repository lagging
+   the build result.
+
 Not measured is not fine: an OBS that does not answer, an answer that is not the
 document asked for, or a git that cannot fetch is an ERROR too.
 """
@@ -254,14 +264,14 @@ def vcmp(a, b):
     return rpm.labelCompare(("0", a, "0"), ("0", b, "0"))
 
 
-def judge_version(have, want, old):
+def judge_version(have, want, old, where=f"{REF_REPO}/x86_64"):
     """-> (state, detail). have: published on OBS; want: main now; old: main
     GRACE ago, None if the package did not exist on main then."""
     h = GRACE // 3600
     if have is None:
         if old is None:
             return "wait", f"nothing published yet; the package is on main for less than {h} h"
-        return "ERROR", f"nothing published for {REF_REPO}/x86_64, main has {want}"
+        return "ERROR", f"nothing published for {where}, main has {want}"
     c = vcmp(have, want)
     if c == 0:
         return "ok", have
@@ -279,6 +289,43 @@ def show(commit, path):
     if subprocess.run(["git", "cat-file", "-e", blob], capture_output=True).returncode != 0:
         return None
     return git("show", blob)
+
+
+def upstream_of(versrel):
+    """The version in an OBS versrel without OBS's release; a Debian suffix
+    such as +vendored (greaseweazle's .dsc) is not part of main's version."""
+    return re.sub(r"\+[a-z]+$", "", versrel.rsplit("-", 1)[0] if versrel.count("-") else versrel)
+
+
+def judge_lag(result, inv, recipes, wanted, history):
+    """-> errors for a versrel <resultlist>. wanted: {package: (main's version
+    now, GRACE ago)}; history(repo, arch, package): versrel of the last
+    successful build there, None if there is none."""
+    errors = []
+    repos = {r.get("repository") for r in result.findall("result")}
+    for r in result.findall("result"):
+        repo, arch = r.get("repository"), r.get("arch")
+        if "broken" in (r.get("code"), r.get("state")):
+            errors.append(f"{repo}/{arch}: OBS reports the repository as broken")
+        fam = family(repo)
+        if fam is None or arch not in repo_arches(repo, repos):
+            continue
+        for s in r.findall("status"):
+            pkg, code = s.get("package"), s.get("code")
+            if pkg not in wanted or arch not in recipes.get(pkg, {}).get(fam, ()) \
+                    or inv.get(pkg, {}).get(repo) == "out" or code not in BUSY | {"succeeded"}:
+                continue
+            versrel = s.get("versrel") if code == "succeeded" else history(repo, arch, pkg)
+            if not versrel:
+                if code == "succeeded":
+                    errors.append(f"{pkg} {repo}/{arch}: succeeded, but OBS names no version")
+                continue
+            want, old = wanted[pkg]
+            state, detail = judge_version(upstream_of(versrel), upstream_of(want),
+                                          None if old is None else upstream_of(old), f"{repo}/{arch}")
+            if state == "ERROR":
+                errors.append(f"{pkg} {repo}/{arch} ({code}): {detail}")
+    return errors
 
 
 def obs_text(path):
@@ -341,8 +388,9 @@ def main():
     try:
         recipes = {p: recipe_arches(show(REF, f"ubuntu/{p}/debian/control"),
                                     show(REF, f"opensuse/{p}/{p}.spec"), p) for p in packages}
-        counts, errors, expected = judge_targets(obs(f"/build/{PROJECT}/_result", "resultlist"),
-                                                 inventory("scripts/rust-targets.tsv"), packages, recipes)
+        inv = inventory("scripts/rust-targets.tsv")
+        result = obs(f"/build/{PROJECT}/_result?view=status&view=versrel", "resultlist")
+        counts, errors, expected = judge_targets(result, inv, packages, recipes)
         print(f"{'targets':<9} {'':<17} " + " · ".join(f"{v}x {k}" for k, v in sorted(counts.items())))
         for e in expected:
             report("expected", "targets", e)
@@ -352,6 +400,7 @@ def main():
         report("ERROR", "targets", f"could not measure: {type(e).__name__}: {e}")
 
     old_ref = git("rev-list", "-1", f"--before=@{now - GRACE}", REF) or None
+    wanted = {}
     with tempfile.TemporaryDirectory() as tmp:
         for pkg in packages:
             try:
@@ -359,11 +408,23 @@ def main():
                 if want is None:
                     raise ValueError(f"no opensuse/{pkg}/{pkg}.spec on {REF}")
                 old = spec_version(old_ref, pkg, tmp) if old_ref else None
+                wanted[pkg] = (want, old)
                 have = published(obs(f"/build/{PROJECT}/{REF_REPO}/x86_64/{pkg}", "binarylist"), pkg)
                 state, detail = judge_version(have, want, old)
             except Exception as e:
                 state, detail = "ERROR", f"could not measure: {type(e).__name__}: {e}"
             report(state, pkg, detail)
+
+    def last_success(repo, arch, pkg):
+        jobs = obs(f"/build/{PROJECT}/{repo}/{arch}/_jobhistory?package={pkg}&code=succeeded&limit=1",
+                   "jobhistlist").findall("jobhist")
+        return jobs[-1].get("versrel") if jobs else None
+
+    try:
+        for e in judge_lag(result, inv, recipes, wanted, last_success):
+            report("ERROR", "targets", e)
+    except Exception as e:  # also a result the targets block above could not read
+        report("ERROR", "targets", f"could not compare the targets' versions: {type(e).__name__}: {e}")
 
     same = 0
     for pkg in packages:

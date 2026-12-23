@@ -97,8 +97,8 @@ job, for both architectures of its spec and for Fedora and EPEL. And it is red
 whenever COPR lacks a version `main` had two days ago, however new the current
 one is. mpf is the exception: see its entry below. For OBS,
 `obs-trigger` asks for every recipe to be re-read once a day, and
-`obs-health` turns red when an OBS build fails, when OBS still publishes a
-version `main` moved past more than a day ago, or when a package is switched off
+`obs-health` turns red when an OBS build fails, when OBS still publishes, or any
+target still has, a version `main` moved past more than a day ago, or when a package is switched off
 in a repository whose recipe should build it (every Debian/Ubuntu repository
 needs a per-package enable; only a `rust-targets.tsv` `out` cell excuses one).
 It also compares each package's `_service` on OBS with `main`'s, since only an
