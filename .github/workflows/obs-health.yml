@@ -50,7 +50,12 @@ jobs:
       - name: Decision tests
         run: python3 scripts/test-obs-health.py
 
+      # Not on push: right after a push OBS does not have the new sources yet, so
+      # a recipe that adds a target reads "unresolvable" where rust-targets.tsv
+      # already says "ship" (a false failure mail on 2026-12-23). The schedule
+      # asks again; a push only needs the decision tests above.
       - name: OBS builds and publishes what main says
+        if: github.event_name != 'push'
         run: python3 scripts/obs-health.py
 
   # The other schedules: nothing else in CI notices one that stops firing
