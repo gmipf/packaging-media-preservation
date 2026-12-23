@@ -84,11 +84,18 @@ class FakeGitHub:
 
 @contextlib.contextmanager
 def scratch():
+    """A copy of the recipes with the guard at 2.34 and the measured need the same: the watcher moves the
+    need (take) and a session the guard, and the cases have to hold in every state that leaves. What holds
+    for the recipes as they are today is asked of ROOT itself (check); whether guard and need differ there
+    is the watcher's guard step to say, not this test's."""
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
         for rel in FILES:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, root / rel)
+        for rel in (p.HELPER, p.DEB_HELPER):
+            (root / rel).write_text(re.sub(r"(?m)^GRIND_GLIBC=[0-9]+$", "GRIND_GLIBC=34", (root / rel).read_text()))
+        (root / p.NEED).write_text("34\n")
         yield root
 
 
@@ -115,8 +122,7 @@ def edit(root, rel, old, new, count=1):
 
 # ------------------------------------------------------------------- check
 
-with scratch() as root:
-    check("check: recipes as committed", p.check(root), [])
+check("check: recipes as committed", p.check(ROOT), [])
 
 
 def problems_after(mutate):
@@ -278,7 +284,7 @@ check("need: taken as measured, guard fits", after_take(34), (0, "34\n", 0, 0))
 check("need: lower than the guard -> packaged, the need kept, red now and on the next run",
       after_take(33), (p.OBSOLETE, "33\n", p.REFUSED, p.REFUSED))
 check("need: higher than the guard -> refused, the old need stays, guard fits it",
-      after_take(35), (p.REFUSED, (ROOT / p.NEED).read_text(), 0, 0))
+      after_take(35), (p.REFUSED, "34\n", 0, 0))
 
 
 def guard_after(mutate):
@@ -305,7 +311,14 @@ check("guard: neither readable -> 1, not equal by being both nothing",
 check("check: the floor below the need -> 1", problems_after(set_guard(28)), 1)
 check("check: the floor above the need is the watcher's to report -> 0", problems_after(set_guard(40)), 0)
 check("check: the need file gone -> 1", problems_after(lambda r: (r / p.NEED).unlink()), 1)
-check("main: guard runs offline on the committed tree", quiet(p.main, ["guard"])[0], 0)
+with scratch() as root:
+    real_root, p.ROOT = p.ROOT, root
+    try:
+        check("main: guard runs offline on a tree", quiet(p.main, ["guard"])[0], 0)
+        (root / p.NEED).write_text("28\n")
+        check("main: ... and is red for a stale guard", quiet(p.main, ["guard"])[0], p.REFUSED)
+    finally:
+        p.ROOT = real_root
 
 # The watcher's side: guard runs on every run, and the bump commits the need.
 workflow = (ROOT / ".github/workflows/watch-protectionscan.yml").read_text()

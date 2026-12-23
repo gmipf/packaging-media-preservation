@@ -130,6 +130,29 @@ check("a project PyPI does not call active: stop",
 
 # ---------------------------------------------------------------------- update
 
+# The automation moves the recipes (vendor-pins rebuild and release, the
+# watcher's bumps), and these cases have to hold in every state it leaves. So
+# each starts from one state, written over a copy of the real recipes: these
+# pins, no vendorrev, Release 1, Debian revision 1, no hold. What holds for the
+# recipes as they are today is asked of ROOT itself (check).
+PINS = [("bitarray", "3.12.5", "1" * 64), ("crcmod", "1.7", "2" * 64), ("pyserial", "3.5", "3" * 64)]
+VERSION = re.search(r"(?m)^Version:\s+(\S+)$", (ROOT / CFG["fedora"]).read_text())[1]
+
+
+def fixed_state(root):
+    for key in ("pins", "built"):
+        v.write_pins(root / CFG[key], PINS)
+    for key in ("fedora", "opensuse"):
+        text = (root / CFG[key]).read_text()
+        text = re.sub(r"(?m)^%global vendorrev .*$", "%global vendorrev %{nil}", text)
+        if key == "fedora":
+            text = re.sub(r"(?m)^Release:.*$", "Release:        1%{?dist}", text)
+        (root / CFG[key]).write_text(text)
+    (root / CFG["debian"] / "debian/changelog").write_text(
+        f"greaseweazle ({VERSION}+vendored-1) UNRELEASED; urgency=medium\n\n  * x\n\n"
+        " -- gmipf <gmipf64@gmail.com>  Tue, 15 Dec 2026 18:30:00 +0100\n")
+
+
 @contextlib.contextmanager
 def scratch():
     with tempfile.TemporaryDirectory() as td:
@@ -139,6 +162,7 @@ def scratch():
         for rel in files:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, root / rel)
+        fixed_state(root)
         yield root
 
 
@@ -146,12 +170,12 @@ def pins_of(root, rel=None):
     return v.read_pins(root / (rel or CFG["pins"]))
 
 
-NAMES = [p[0] for p in v.read_pins(ROOT / CFG["pins"])]
+NAMES = [p[0] for p in PINS]
 
 
 def index_with(**newer):
     """PyPI holding the pinned releases, plus `newer` = {name: version}."""
-    pinned = {n: ver for n, ver, _ in v.read_pins(ROOT / CFG["pins"])}
+    pinned = {n: ver for n, ver, _ in PINS}
     newer = {k.replace("_", "-"): val for k, val in newer.items()}
 
     def index(name):
@@ -167,7 +191,7 @@ def bumped(version):
     return ".".join(head[:-1] + [str(int(head[-1]) + 1)])
 
 
-BIT = pins_of(ROOT)[0][1]
+BIT = PINS[0][1]
 NEXT = bumped(BIT)
 no_requires = lambda n, ver: []  # noqa: E731
 
@@ -178,7 +202,7 @@ with scratch() as root:
           (([], []), True))
     r = v.update(CFG, root, index_with(bitarray=NEXT), no_requires, NOW)
     check("update: bitarray moves, its line alone",
-          (r, pins_of(root)[0], pins_of(root)[1:] == pins_of(ROOT)[1:], [p[0] for p in pins_of(root)] == NAMES),
+          (r, pins_of(root)[0], pins_of(root)[1:] == PINS[1:], [p[0] for p in pins_of(root)] == NAMES),
           (([f"bitarray {BIT} -> {NEXT}"], []), ("bitarray", NEXT, "ab" * 32), True, True))
     check("update: the marker of what was built stays", (root / CFG["built"]).read_bytes(), before)
 
@@ -210,8 +234,7 @@ def top_changelog(root):
     return (root / CFG["debian"] / "debian/changelog").read_text().split("\n")[0]
 
 
-VERSION = spec_parts((ROOT / CFG["fedora"]).read_text())[2]
-RELEASE = int(spec_parts((ROOT / CFG["fedora"]).read_text())[1].split("%")[0])
+RELEASE = 1  # fixed_state
 def rebuild_cases():
     with scratch() as root:
         check("rebuild: nothing new to build -> stop", outcome(v.rebuild, CFG, root, NOW), "Stop")

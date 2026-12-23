@@ -178,6 +178,11 @@ check("rewrite: a fetch that returns no sha256 is an error",
 # --- greaseweazle: our tarball in a slot, PyPI resources left to brew-pypi.py -------
 GW = b.FORMULAE["greaseweazle"]
 gw_rb, gw_spec = read("Formula/greaseweazle.rb"), read(GW["spec"])
+check("greaseweazle: as committed", b.drift(GW, gw_rb, gw_spec), [])
+# The cases below start from one state, whatever the automation left in the
+# recipes today: the release's first tarball, no revision.
+gw_spec = re.sub(r"(?m)^%global vendorrev .*$", "%global vendorrev %{nil}", gw_spec)
+gw_rb = "\n".join(x for x in b.rewrite(GW, gw_rb, gw_spec, fetch=fake).split("\n") if not b.REVISION_LINE.match(x))
 GWV = b.spec_fields(gw_spec, GW["fields"])["V"]
 gw_next = gw_spec.replace(f"Version:        {GWV}\n", "Version:        9.99\n")
 gw_nopypi = {k: v for k, v in GW.items() if k != "pypi"}
@@ -185,7 +190,7 @@ gw_other = r_rb.replace("  def install",
                         '  resource "idna" do\n    url "https://files.pythonhosted.org/packages/00/00/'
                         + "0" * 60 + '/idna-3.22.tar.gz"\n    sha256 "' + "0" * 64 + '"\n  end\n\n  def install', 1)
 assert gw_next != gw_spec and gw_other != r_rb and "files.pythonhosted.org" in gw_rb, "fixtures did not apply"
-check("greaseweazle: as committed", b.drift(GW, gw_rb, gw_spec), [])
+check("greaseweazle: the start state is in step", b.drift(GW, gw_rb, gw_spec), [])
 check("greaseweazle: new release -> the tarball url", [d.rsplit("/", 1)[1] for d in
       b.drift(GW, gw_rb, gw_next)], ["greaseweazle-9.99-vendored.tar.xz"])
 check("greaseweazle: without the pypi mark its resources are unknown urls",

@@ -253,7 +253,7 @@ def run_main(files_of):
         real = (p.simple_index, p.release_requires, p.brew_formula, p.__file__, os.getcwd())
         p.simple_index = lambda n: {"files": files_of(n)}
         p.release_requires = lambda n, v: REQUIRES.get(n, [])
-        p.brew_formula = certifi("3.15")
+        p.brew_formula = certifi(p.PY_DEP.findall((tree / "Formula/greaseweazle.rb").read_text())[0])
         p.__file__ = str(tree / "scripts" / "brew-pypi.py")
         out, err = io.StringIO(), io.StringIO()
         try:
@@ -265,12 +265,14 @@ def run_main(files_of):
         return rc, out.getvalue(), err.getvalue(), (tree / "Formula/greaseweazle.rb").read_text(encoding="utf-8")
 
 
+TODAY = {b[2]: p.PYPI_URL.fullmatch(b[3]).group(1).rpartition("-")[2]
+         for b in p.blocks((ROOT / "Formula/greaseweazle.rb").read_text(encoding="utf-8"))}
 NEWER = {"requests": [sdist("requests-99.0")], "charset-normalizer": [sdist("charset_normalizer-3.9")],
          "idna": [sdist("idna-3.99")], "urllib3": [sdist("urllib3-2.9"), wheel("urllib3-2.10")]}
 rc, out, err, written = run_main(lambda n: NEWER[n])
 check("main: a release out of reach -> exit 1, naming it", (rc, "urllib3 2.10 is not taken" in err), (1, True))
 check("main: ... with everything else written", ("requests-99.0" in written, "urllib3-2.9.tar.gz" in written,
-                                                "requests 2.34.2 -> 99.0" in out), (True, True, True))
+                                                f"requests {TODAY['requests']} -> 99.0" in out), (True, True, True))
 rc, out, err, written = run_main(lambda n: NEWER[n][:1])
 check("main: nothing out of reach -> exit 0", (rc, err), (0, ""))
 
@@ -286,6 +288,8 @@ check("form: the committed formula", p.check_form(CFG, committed), [])
 # The cases below start from the formula without its revision line: the watcher
 # writes one whenever PyPI moves under the same release, the next release drops it.
 gw = p.REVISION.sub("", committed)
+# ... and from the release's first tarball (vendor-pins.py names a later one -2).
+gw = re.sub(r"(greaseweazle-vendored-[0-9.]+)-\d+/", r"\1/", gw)
 assert not p.REVISION.search(gw), "fixtures did not apply"
 bl = p.blocks(gw)
 names = [b[2] for b in bl]
@@ -377,7 +381,7 @@ check("revision: ... also when the resources move in the same run",
       rev(p.revise(p.rewrite(redo, chosen, "3.99"), base2)), 3)
 check("revision: a new formula (nothing committed) -> left as it is", p.revise(moved, None), moved)
 check("changes: one line per move", p.changes(gw, p.revise(p.rewrite(gw, dict(
-    {b[2]: {"url": b[3], "sha256": b[4]} for b in bl}, urllib3=fake_pick("urllib3", "9.0")), "3.15"), gw)),
+    {b[2]: {"url": b[3], "sha256": b[4]} for b in bl}, urllib3=fake_pick("urllib3", "9.0")), p.PY_DEP.findall(gw)[0]), gw)),
       [f"urllib3 {p.PYPI_URL.fullmatch(bl[names.index('urllib3')][3]).group(1).rpartition('-')[2]} -> 9.0",
        "revision none -> 1"])
 
