@@ -70,22 +70,14 @@ jobs:
           # An archived upstream never releases again; ask that first.
           bash scripts/upstream-archived.sh github Deterous/Redumper-GUI fedora/redumper-gui
 
-          # Stable releases only. A prerelease must not bump a package that
-          # carries a hard Requires on a pinned dumper -- and `sort_by` on the
-          # numeric triple, not on the string, so v1.0.10 sorts above v1.0.9.
-          TAG=$(gh api 'repos/Deterous/Redumper-GUI/releases?per_page=20' --jq '
-            [ .[]
-              | select(.draft == false and .prerelease == false
-                       and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
-              | .tag_name ]
-            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
-            | last
-          ')
-
-          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
-            echo "::error::No v<x.y.z> release found in the 20 most recent -- upstream may have changed its tag naming"
-            exit 1
-          fi
+          # Stable releases only, sorted on the numeric triple (v1.0.10 above
+          # v1.0.9): a prerelease must not bump a package that carries a hard
+          # Requires on a pinned dumper.
+          # Red instead of a tag: one older than the marker (a withdrawn
+          # release), or a newer release whose version is named another way
+          # (scripts/upstream-version.py).
+          TAG=$(gh api 'repos/Deterous/Redumper-GUI/releases?per_page=20' \
+                | python3 scripts/upstream-version.py release redumper-gui "$MARKER")
 
           LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
           if [ "$TAG" = "$LOCAL" ]; then
@@ -188,7 +180,7 @@ jobs:
           # its own CI as REDUMPER_VERSION, and it is read AT THE TAG: main may
           # already point at a build this release was never tested with.
           RD=$(gh api "repos/Deterous/Redumper-GUI/contents/.github/workflows/build.yml?ref=${TAG}" --jq .content \
-               | base64 -d | grep -oP '^\s*REDUMPER_VERSION:\s*b\K[0-9]+' | head -1 || true)
+               | base64 -d | grep -oP '^\s*REDUMPER_VERSION:\s*b\K[0-9]+(?=\s*(#.*)?$)' | head -1 || true)
           if [ -z "$RD" ]; then
             echo "::error::could not read REDUMPER_VERSION from Deterous/Redumper-GUI build.yml at ${TAG} -- upstream changed how it pins its bundled dumper. The GUI has a hard Requires on redumper-rgui, so shipping without resolving this would point it at an untested dumper."
             exit 1

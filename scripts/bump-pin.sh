@@ -22,7 +22,8 @@
 # repeated the literal 5.4.2 instead of following %{aaruver}. A reason written down
 # once and never re-checked kept a package on manual maintenance for weeks.
 #
-# Every rewrite is verified; a silent sed no-op fails loudly.
+# Every rewrite is verified; a silent sed no-op fails loudly. A version lower
+# than the pinned one is refused.
 set -euo pipefail
 
 PIN=${1:?usage: bump-pin.sh <redumper-mpf|redumper-rgui|redumper-dx|aaru5|dreamdump> <version>}
@@ -60,6 +61,12 @@ FSPEC="fedora/$PIN/$PIN.spec"
 OLD=$(grep -oP "^%global[[:space:]]+${MACRO}[[:space:]]+\K\S+" "$FSPEC")
 [ -n "$OLD" ] || { echo "$FSPEC has no '%global $MACRO' line" >&2; exit 1; }
 if [ "$OLD" = "$NEW" ]; then echo "$PIN already at $NEW — nothing to do"; exit 0; fi
+# Never back: dnf, zypper, apt and brew keep the higher version installed, so a
+# lower pin reaches new installs only and leaves the others on what the
+# consumer has just dropped.
+[[ "$OLD" =~ $PATTERN ]] || { echo "::error::$FSPEC has '%global $MACRO $OLD', not of the form $PATTERN: cannot tell whether $NEW is newer. $PIN not bumped." >&2; exit 1; }
+[ "$(printf '%s\n%s\n' "$OLD" "$NEW" | sort -V | tail -n1)" = "$NEW" ] \
+    || { echo "::error::$PIN would go back from $OLD to $NEW, and installed systems do not downgrade. Not bumped." >&2; exit 1; }
 echo "bumping $PIN: $OLD -> $NEW"
 
 MSG="Automated: consumer moved its bundled ${WHAT}; the pin follows."

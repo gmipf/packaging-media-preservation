@@ -48,19 +48,12 @@ jobs:
           bash scripts/upstream-archived.sh github Redrrx/ps3dec fedora/ps3dec
 
           # Stable releases only, sorted on the numeric triple (v3.0.10 above
-          # v3.0.9), not on the string.
-          TAG=$(gh api 'repos/Redrrx/ps3dec/releases?per_page=20' --jq '
-            [ .[]
-              | select(.draft == false and .prerelease == false
-                       and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
-              | .tag_name ]
-            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
-            | last
-          ')
-          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
-            echo "::error::No v<x.y.z> release found in the 20 most recent -- upstream may have changed its tag naming"
-            exit 1
-          fi
+          # v3.0.9).
+          # Red instead of a tag: one older than the marker (a withdrawn
+          # release), or a newer release whose version is named another way
+          # (scripts/upstream-version.py).
+          TAG=$(gh api 'repos/Redrrx/ps3dec/releases?per_page=20' \
+                | python3 scripts/upstream-version.py release ps3dec "$MARKER")
 
           LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
           if [ "$TAG" = "$LOCAL" ]; then

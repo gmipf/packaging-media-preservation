@@ -74,12 +74,12 @@ jobs:
           bash scripts/upstream-archived.sh codeberg MoriGM/dreamdump fedora/dreamdump
 
           NIX=$(curl -fsSL https://raw.githubusercontent.com/SabreTools/MPF/master/publish-nix.sh)
-          MPF_RD=$(printf '%s' "$NIX" | grep -oE 'redumper/releases/download/b[0-9]+' | head -1 | grep -oE '[0-9]+$')
-          MPF_AA=$(printf '%s' "$NIX" | grep -oE 'Aaru/releases/download/v[0-9.]+'    | head -1 | sed 's/.*v//')
-          [ -n "$MPF_RD" ] || { echo "::error::could not read a redumper b<N> build from MPF publish-nix.sh -- upstream layout changed"; exit 1; }
-          [ -n "$MPF_AA" ] || { echo "::error::could not read an Aaru version from MPF publish-nix.sh -- upstream layout changed"; exit 1; }
-          MPF_DD=$(printf '%s' "$NIX" | grep -oE 'dreamdump/releases/download/[0-9][0-9.]*' | head -1 | sed 's|.*/||')
-          [ -n "$MPF_DD" ] || { echo "::error::could not read a dreamdump version from MPF publish-nix.sh -- upstream layout changed"; exit 1; }
+          # Comment lines aside. A download named in a form the watcher does not
+          # read is red, never read as the number in front of it. A version
+          # lower than ours is refused by bump-pin.sh.
+          MPF_RD=$(python3 scripts/upstream-version.py bundle redumper <<<"$NIX")
+          MPF_AA=$(python3 scripts/upstream-version.py bundle aaru <<<"$NIX")
+          MPF_DD=$(python3 scripts/upstream-version.py bundle dreamdump <<<"$NIX")
 
           command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
           BUMPED=""
@@ -108,8 +108,8 @@ jobs:
           # local 5.4.2 -> 5.5.0 run proved that.
           #
           # THE REASON, as of 2026-07-22: the version above is read out of MPF's
-          # publish-nix.sh with `Aaru/releases/download/v[0-9.]+`, which does NOT
-          # constrain the major. MPF is on its way to Aaru 6, and the
+          # publish-nix.sh (scripts/upstream-version.py bundle aaru), which does
+          # NOT constrain the major. MPF is on its way to Aaru 6, and the
           # day publish-nix.sh lists a 6.x, an `auto` policy here would bump the
           # package called aaru5 to 6.0.0 -- a name that no longer describes its
           # content, delivered to installed systems by a plain `upgrade`. That is

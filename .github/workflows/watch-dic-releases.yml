@@ -61,6 +61,8 @@ jobs:
             tip=$(gh api "repos/saramibreak/$repo/branches/master" --jq '.commit.sha')
             [[ $tip =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not read $repo master (got '$tip')"; exit 1; }
             if [ "$tip" != "$pinned" ]; then
+              # red on a reset or rewritten master: never back to older code
+              python3 scripts/upstream-version.py commit "saramibreak/$repo" "$pinned" "$tip"
               HELPER_SET+=("$repo=$tip")
               HELPER_NOTE="$HELPER_NOTE $repo ${tip:0:8}"
             fi
@@ -91,6 +93,12 @@ jobs:
           UPSTREAM_TS=$(printf '%s' "$UPSTREAM_DATE" | tr -d -- '-:TZ' | head -c 14)
 
           echo "Upstream master: sha=$UPSTREAM_SHA ts=$UPSTREAM_TS"
+          # Red on a reset or rewritten master, and on a commit dated before the
+          # snapshot we ship: the version is the commit time, and installed
+          # systems do not go back to a lower one.
+          SHIPPED_TS=$(sed -n -E 's/^%global[[:space:]]+dicsnap[[:space:]]+([0-9]+)\..*/\1/p' "$SPEC")
+          python3 scripts/upstream-version.py commit saramibreak/DiscImageCreator \
+            "$LOCAL_SHA" "$UPSTREAM_SHA_FULL" "$SHIPPED_TS" "$UPSTREAM_TS"
           echo "$UPSTREAM_SHA_FULL" > "$MARKER"
 
           # Rolling snapshot lives in two %global lines: the snapshot

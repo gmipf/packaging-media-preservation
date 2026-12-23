@@ -22,7 +22,9 @@ name: watch-aaru-releases
 # `%{aaruver}~%{aaruprerel}` tilde form entirely, and the release assets lose
 # their `-<prerel>` infix, so Source0/Source1 stop resolving. That is a human's
 # job, not a sed's. When either appears among recent releases, the workflow
-# exits nonzero so the cron run is visibly broken in the Actions UI.
+# exits nonzero so the cron run is visibly broken in the Actions UI. So it
+# does for any other newer release outside 5.x that names its version another
+# way, and when the highest tag is older than the one we ship.
 
 on:
   schedule:
@@ -67,26 +69,13 @@ jobs:
             exit 1
           fi
 
-          # Pick the highest v6.0.0-<alpha|beta|rc>.<N>[.<M>] tag: rank the
-          # track first (alpha < beta < rc), then sort the dot-separated
-          # numbers after it. The track ranking deliberately mirrors rpm's own
-          # ordering of the versions we derive from these tags, so the tag we
-          # pick and the EVR we publish can never disagree about which is newer.
-          UPSTREAM_TAG=$(gh api 'repos/aaru-dps/Aaru/releases?per_page=20' --jq '
-            [.[] | select(.draft == false
-                          and (.tag_name | test("^v6\\.0\\.0-(alpha|beta|rc)\\.[0-9]+(\\.[0-9]+)?$")))
-                 | .tag_name]
-            | sort_by([ (. | sub("^v6\\.0\\.0-"; "") | split(".")[0]
-                           | if . == "alpha" then 0 elif . == "beta" then 1 else 2 end),
-                        (. | sub("^v6\\.0\\.0-(alpha|beta|rc)\\."; "")
-                           | split(".") | map(tonumber)) ])
-            | last
-          ')
-
-          if [ -z "$UPSTREAM_TAG" ] || [ "$UPSTREAM_TAG" = "null" ]; then
-            echo "::error::No matching v6.0.0-<alpha|beta|rc>.<N> tag found in recent releases"
-            exit 1
-          fi
+          # The highest v6.0.0-<alpha|beta|rc>.<N>[.<M>] tag: the track first
+          # (alpha < beta < rc, rpm's own order of the versions derived from
+          # these tags), then the numbers. Red instead: one older than the marker
+          # (a withdrawn release), or a newer release outside 5.x whose version is
+          # named another way (scripts/upstream-version.py).
+          UPSTREAM_TAG=$(gh api 'repos/aaru-dps/Aaru/releases?per_page=20' \
+                         | python3 scripts/upstream-version.py release aaru "$MARKER")
 
           LOCAL_TAG=$(cat "$MARKER" 2>/dev/null || echo none)
 

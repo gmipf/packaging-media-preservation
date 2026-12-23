@@ -6,8 +6,9 @@ name: watch-redumper-releases
 # the spec. Older `build_<N>` tags (pre-convention) are ignored by the
 # filter. Source0 URL is deterministic from the tag, no body-parse.
 #
-# Loud-fail: if none of the top 20 most recent releases matches the
-# `b[0-9]+` pattern, upstream has switched naming again — manual review.
+# Loud-fail (manual review): none of the 20 most recent releases matches the
+# `b[0-9]+` pattern, a newer release names its version another way, or the
+# highest b<N> is older than the one we ship (scripts/upstream-version.py).
 
 on:
   schedule:
@@ -37,16 +38,11 @@ jobs:
           # An archived upstream never releases again; ask that first.
           bash scripts/upstream-archived.sh github superg/redumper fedora/redumper
 
-          UPSTREAM_TAG=$(gh api 'repos/superg/redumper/releases?per_page=20' --jq '
-            [.[] | select(.draft == false and (.tag_name | test("^b[0-9]+$"))) | .tag_name]
-            | sort_by([. | sub("^b"; "") | tonumber])
-            | last
-          ')
-
-          if [ -z "$UPSTREAM_TAG" ] || [ "$UPSTREAM_TAG" = "null" ]; then
-            echo "::error::No matching b<N> tag found in the 20 most recent releases — upstream may have switched naming"
-            exit 1
-          fi
+          # The highest b<N>. Red instead: one older than the marker (a withdrawn
+          # release), or a newer release whose version is named another way
+          # (scripts/upstream-version.py).
+          UPSTREAM_TAG=$(gh api 'repos/superg/redumper/releases?per_page=20' \
+                         | python3 scripts/upstream-version.py release redumper "$MARKER")
 
           LOCAL_TAG=$(cat "$MARKER" 2>/dev/null || echo none)
 

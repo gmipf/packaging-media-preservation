@@ -61,19 +61,12 @@ jobs:
           bash scripts/upstream-archived.sh github keirf/greaseweazle fedora/greaseweazle
 
           # Stable releases only, two or three numbers (v1.17.1 follows v1.17),
-          # sorted on the numbers (v1.100 above v1.99), not on the string.
-          TAG=$(gh api 'repos/keirf/greaseweazle/releases?per_page=20' --jq '
-            [ .[]
-              | select(.draft == false and .prerelease == false
-                       and (.tag_name | test("^v[0-9]+\\.[0-9]+(\\.[0-9]+)?$")))
-              | .tag_name ]
-            | sort_by(. | ltrimstr("v") | split(".") | map(tonumber))
-            | last
-          ')
-          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
-            echo "::error::No v<x.y> release found in the 20 most recent -- upstream may have changed its tag naming"
-            exit 1
-          fi
+          # sorted on them.
+          # Red instead of a tag: one older than the marker (a withdrawn
+          # release), or a newer release whose version is named another way
+          # (scripts/upstream-version.py).
+          TAG=$(gh api 'repos/keirf/greaseweazle/releases?per_page=20' \
+                | python3 scripts/upstream-version.py release greaseweazle "$MARKER")
 
           LOCAL=$(cat "$MARKER" 2>/dev/null || echo none)
           if [ "$TAG" = "$LOCAL" ]; then

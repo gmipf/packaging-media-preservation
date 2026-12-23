@@ -205,6 +205,9 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   timestamp and the release tags are bare `YYYYMMDD` date labels -- so the
   package version is simply the commit's UTC timestamp plus short SHA
   (`<YYYYMMDDHHMMSS>.<short-SHA>`): monotonic, pinned, no release-tag anchor.
+  It stays monotonic because the watcher takes a commit only if GitHub says it
+  is ahead of the pinned one and it is dated later: a reset or rewritten master,
+  DIC's or a helper's, turns the run red.
   EccEdc, DVDAuth and unscrambler follow their own master commits the same
   way (since 2026-10-14; EccEdc's last release, 20240901, lacked two fixes
   master has). Their pins stand in both specs and `debian/rules`;
@@ -283,7 +286,28 @@ The pinned packages follow their consumers: `watch-consumer-pins.yml` tracks the
 builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`), and
 `watch-redumper-gui.yml` tracks Redumper-GUI releases together with its redumper
 pin (`redumper-rgui`), and `watch-disc-xplorer.yml` Disc Xplorer releases with
-theirs (`redumper-dx`).
+theirs (`redumper-dx`). A pin only moves up: `scripts/bump-pin.sh` refuses a
+lower version than the one pinned, so a consumer that goes back to an older
+build turns its watcher red.
+
+No watcher goes back to an older version, and none takes a new way of naming
+versions for "nothing new". Package managers do not downgrade: after a
+withdrawn release, installed systems would keep it while new ones got the one
+before. So `scripts/upstream-version.py` turns the run red when
+
+- the highest release in the watcher's tag form is older than the marker (the
+  newest was deleted, turned into a draft or marked a pre-release);
+- a release published after that one carries a version in another form
+  (`3.1.0` where `v<x.y.z>` is read, `b785.1`, `v6.1.0-alpha.1`). Tags that
+  name no version (`nightly`), older releases in old forms, pre-releases
+  (except on Aaru's track, which consists of them) and Aaru's 5.x line do not
+  count;
+- MPF's `publish-nix.sh` names a download tag in a form the pin watcher does not
+  read (`b783a`), instead of reading the number in front of it;
+- a DiscImageCreator or helper commit is not ahead of the pinned one.
+
+`scripts/test-upstream-version.py` runs these cases through the watchers' own
+steps.
 
 Before anything else, every watcher asks each repository it follows whether it
 is archived (`scripts/upstream-archived.sh`, GitHub and Codeberg). An archived
