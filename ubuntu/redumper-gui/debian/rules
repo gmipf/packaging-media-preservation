@@ -101,6 +101,12 @@ override_dh_auto_install:
 	# currency. A fixed marker lets the reader see the page predates their binary.
 	install -D -m0644 debian/redumper-gui.desktop \
 	    $(DESTDIR)/usr/share/applications/redumper-gui.desktop
+	# The window's Wayland app id is "Redumper GUI"; KWin takes the title bar
+	# icon only from a desktop file of exactly that name. Hidden: the menu entry
+	# is the file above.
+	printf '%s\n' '[Desktop Entry]' 'Name=Redumper GUI' 'Exec=redumper-gui' \
+	    'Type=Application' 'Icon=redumper-gui' 'NoDisplay=true' \
+	    > "$(DESTDIR)/usr/share/applications/Redumper GUI.desktop"
 
 	# Upstream ships exactly ONE raster icon: assets/icon/icon.png at 512x512 (the
 	# .ico beside it is Windows-only). Installing just that and leaving the desktop

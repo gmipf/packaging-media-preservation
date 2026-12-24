@@ -219,6 +219,19 @@ install -D -m 0644 %{SOURCE2} %{buildroot}%{_mandir}/man1/%{name}.1
 
 desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{SOURCE1}
 
+# The window's Wayland app id is "Redumper GUI" (eframe takes the app's name).
+# KWin looks for the desktop file of exactly that name to draw the title bar
+# icon and shows its Wayland placeholder otherwise. Hidden: the menu entry is
+# the file above. Written here, not shipped as a source file.
+cat > "%{buildroot}%{_datadir}/applications/Redumper GUI.desktop" <<'EOF'
+[Desktop Entry]
+Name=Redumper GUI
+Exec=redumper-gui
+Type=Application
+Icon=redumper-gui
+NoDisplay=true
+EOF
+
 # Upstream ships exactly ONE raster icon: assets/icon/icon.png at 512x512 (the
 # .ico next to it is Windows-only and carries just 16px and 24px). Shipping only
 # the 512 and letting the desktop downscale it is what we did first, and it is
@@ -246,6 +259,7 @@ install -D -m 0644 assets/icon/icon.png \
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
+desktop-file-validate "%{buildroot}%{_datadir}/applications/Redumper GUI.desktop"
 
 # Every size the desktop will look for must actually be there -- a hicolor dir
 # that exists but is empty is worse than none. Fail the build, don't ship a
@@ -285,6 +299,7 @@ done
 %{_bindir}/%{name}
 %{_mandir}/man1/%{name}.1*
 %{_datadir}/applications/%{name}.desktop
+%{_datadir}/applications/Redumper?GUI.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog

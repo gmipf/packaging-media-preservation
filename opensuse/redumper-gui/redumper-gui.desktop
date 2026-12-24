@@ -5,6 +5,7 @@ Exec=redumper-gui
 Terminal=false
 Type=Application
 Icon=redumper-gui
+StartupWMClass=Redumper GUI
 Comment=Dump optical discs for redump submission with redumper
 Categories=Utility;FileTools;Filesystem;
 Keywords=redumper;disc;dump;preservation;cd;dvd;blu-ray;redump;
