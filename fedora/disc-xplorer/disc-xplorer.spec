@@ -7,7 +7,7 @@
 %global appdir  %{_libdir}/%{name}
 
 Name:           disc-xplorer
-Version:        2.2.7
+Version:        2.2.8
 Release:        1%{?dist}
 Summary:        Browse, extract and analyze disc images, and dump discs with redumper
 
@@ -177,6 +177,9 @@ fi
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Thu Dec 24 2026 gmipf <gmipf64@gmail.com> - 2.2.8-1
+- Automated sync to upstream disc-xplorer release v2.2.8. Release reset to 1.
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 2.2.7-1
 - Automated sync to upstream disc-xplorer release v2.2.7. Release reset to 1.
 

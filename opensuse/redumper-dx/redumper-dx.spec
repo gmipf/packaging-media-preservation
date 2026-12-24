@@ -15,7 +15,7 @@
 # is that build number (and the Version, and the Source tag), and
 # .github/workflows/watch-disc-xplorer.yml bumps it in the same commit as the
 # app. Same shape as redumper-rgui.
-%global rdbuild 785
+%global rdbuild 787
 
 Name:           redumper-dx
 Version:        %{rdbuild}
@@ -131,6 +131,9 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-dx
 %{bash_completions_dir}/redumper-dx
 
 %changelog
+* Thu Dec 24 2026 gmipf <gmipf64@gmail.com> - 787-0
+- Automated: consumer moved its bundled redumper build b787; the pin follows.
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 785-0
 - Automated: consumer moved its bundled redumper build b785; the pin follows.
 
