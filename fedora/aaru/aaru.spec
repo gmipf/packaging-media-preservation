@@ -1,6 +1,5 @@
 %global aaruver       6.0.0
-%global aaruprerel    beta.4
-%global aarutag       v%{aaruver}-%{aaruprerel}
+%global aarutag       v%{aaruver}
 %global aarudir       %{_libdir}/aaru
 
 # Don't strip the self-contained .NET single-file launcher / generate
@@ -18,18 +17,10 @@
 %global __provides_exclude ^lib.*\.so.*$
 
 Name:           aaru
-# Tilde-style pre-release (mirrors upstream pkg/rpm/aaru.spec):
-#   6.0.0~alpha.19  <  6.0.0~beta.1  <  6.0.0~rc.1  <  6.0.0  <  6.0.1
-# The whole pre-release track sorts itself, so advancing it is just
-# %%{aaruprerel} (watch-aaru-releases.yml rewrites that one line): `~`
-# sorts before everything, and rpm compares what follows alphabetically
-# — which is exactly alpha < beta < rc. Future stable v6.0.0 will sort
-# higher automatically — no clever leading-0 dance in Release needed. No
-# Epoch field: COPR package history was wiped (copr-cli delete-package)
-# before this build, so nothing previously published needs to be
-# sort-overridden.
-Version:        %{aaruver}~%{aaruprerel}
-Release:        2%{?dist}
+# watch-aaru-releases.yml rewrites %%{aaruver} alone. The 6.0.0 pre-releases
+# shipped as 6.0.0~alpha.N and 6.0.0~beta.N, which sort below 6.0.0.
+Version:        %{aaruver}
+Release:        1%{?dist}
 Summary:        Data preservation suite for optical, magnetic and solid-state media
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
@@ -41,14 +32,14 @@ URL:            https://github.com/aaru-dps/Aaru
 # license/doc tree. Building from source ourselves needs NuGet access
 # at build time, which COPR's enable_net=on does not actually grant
 # for external hosts like api.nuget.org — so we repackage instead.
-Source0:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}-%{aaruprerel}_linux_amd64.tar.xz
+Source0:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}_linux_amd64.tar.xz
 # arm64 counterpart of Source0 (the self-contained .NET single-file binary +
 # docs). Bundled alongside amd64 so the one SRPM builds correctly on every arch
 # chroot; the matching tarball is extracted in %%prep via %%ifarch. Same version
 # macros => the watcher bumps both in lockstep. On the Debian lane it travels as
 # a Debtransform-Files binary extra and debian/rules swaps it in on arm64.
-Source5:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}-%{aaruprerel}_linux_arm64.tar.xz
-Source1:        %{url}/releases/download/%{aarutag}/aaru-src-%{aaruver}-%{aaruprerel}.tar.xz
+Source5:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}_linux_arm64.tar.xz
+Source1:        %{url}/releases/download/%{aarutag}/aaru-src-%{aaruver}.tar.xz
 # Curated manpage template (.TH/NAME/.../FILES/SEE ALSO) with a marker
 # where the build-time generator splices in the live --help reference.
 Source2:        aaru.1.in
@@ -316,6 +307,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru
 
 %changelog
+* Thu Dec 24 2026 gmipf <gmipf64@gmail.com> - 6.0.0-1
+- Aaru 6.0.0, the first stable v6 release.
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.4-2
 - `aaru gui` is started with no_new_privs, so it runs without cap_sys_rawio.
   With the capability the process was non-dumpable, the desktop portal refused

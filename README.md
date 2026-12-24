@@ -19,7 +19,7 @@ byte-identical copies from releases of this repository.
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | [redumper](https://github.com/superg/redumper) | disc dumper | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator) | disc and floppy dumper | ✅ | ✅ | ✅ | ✅ | ✅ ¹ |
-| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6 pre-release) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
+| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04, 26.10 | 13 | ✅ ⁴ |

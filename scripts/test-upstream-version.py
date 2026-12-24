@@ -51,8 +51,10 @@ RELEASES = {
     "redumper": [rel("b785", "2026-12-22"), rel("b784", "2026-12-21"), rel("b783", "2026-12-20"),
                  rel("build_651", "2025-08-14"), rel("BUILD_2022.06.1", "2022-06-09", pre=True),
                  rel("BUILD", "2022-05-10", pre=True)],
-    "aaru": [rel("v6.0.0-beta.4", "2026-12-03", pre=True), rel("v6.0.0-beta.3", "2026-11-26", pre=True),
-             rel("v6.0.0-alpha.19", "2026-03-11", pre=True), rel("v5.4.2", "2026-02-14"),
+    # (v6.0.1 and the two dates are made up: upstream has one stable 6 so far,
+    # and LATER below has to be later than it)
+    "aaru": [rel("v6.0.1", "2026-12-22"), rel("v6.0.0", "2026-12-21"),
+             rel("v6.0.0-beta.4", "2026-12-03", pre=True), rel("v5.4.2", "2026-02-14"),
              rel("v5.4", "2025-08-14"), rel("v6.0.0-alpha9", "2022-12-23", pre=True),
              rel("v6.0.0.3215-alpha3", "2020-07-25", pre=True), rel("v2.2", "2014-08-28")],
     # (v3.0.1 is made up: upstream has one release with a v so far)
@@ -64,12 +66,12 @@ RELEASES = {
     "disc-xplorer": [rel("v2.2.7", "2026-12-22"), rel("v2.2.6", "2026-12-22"), rel("v2.2.5", "2026-12-21")],
 }
 # the next tag in upstream's own form
-NEXT = {"redumper": "b786", "aaru": "v6.0.0-rc.1", "ps3dec": "v3.0.2", "greaseweazle": "v1.23.1",
+NEXT = {"redumper": "b786", "aaru": "v6.0.2", "ps3dec": "v3.0.2", "greaseweazle": "v1.23.1",
         "redumper-gui": "v1.2.2", "disc-xplorer": "v2.2.8"}
 # forms the watcher does not read, as upstream might start to use them
 ODD = {
     "redumper": ("v800", "b785.1", "b785a", "build_786", "786"),
-    "aaru": ("v10.0.0", "v6.1.0-alpha.1", "v6.0.1", "v6.0.0-beta5", "v6.0.0-alpha20"),
+    "aaru": ("v10.0.0", "v7.0.0", "v6.1", "v6.1.0-hotfix", "6.0.2"),
     "ps3dec": ("3.1.0", "v3.1", "ps3dec-3.1.0", "release-4"),
     "greaseweazle": ("1.24", "v1.23.0.1", "gw-1.24"),
     "redumper-gui": ("1.3.0", "v1.3", "v1.3.0-hotfix", "2027-01-05"),
@@ -109,12 +111,12 @@ def part1():
         top = releases[0]["tag_name"]
         new = NEXT[pkg]
         takes(f"{pkg}: today's releases", release(pkg, releases, top), top)
-        takes(f"{pkg}: a newer release", release(pkg, [rel(new, LATER, pre=pkg == "aaru")] + releases, top), new)
+        takes(f"{pkg}: a newer release", release(pkg, [rel(new, LATER)] + releases, top), new)
         refuses(f"{pkg}: {top} withdrawn", release(pkg, releases[1:], top), "older than")
         refuses(f"{pkg}: {top} back to draft",
                 release(pkg, [rel(top, LATER, draft=True)] + releases[1:], top), "older than")
         for tag in ODD[pkg]:
-            refuses(f"{pkg}: new form {tag}", release(pkg, [rel(tag, LATER, pre=pkg == "aaru")] + releases, top),
+            refuses(f"{pkg}: new form {tag}", release(pkg, [rel(tag, LATER)] + releases, top),
                     f"released {tag} after")
         for tag in CHANNELS:
             takes(f"{pkg}: {tag} is no version", release(pkg, [rel(tag, LATER)] + releases, top), top)
@@ -125,14 +127,14 @@ def part1():
         rc, out, err = release(pkg, releases, None)
         check(f"{pkg}: marker missing", rc == 1 and not out, f"exit {rc} {out} {err}")
 
-    for pkg in ("ps3dec", "greaseweazle", "redumper-gui", "disc-xplorer"):
+    for pkg in ("aaru", "ps3dec", "greaseweazle", "redumper-gui", "disc-xplorer"):
         releases = RELEASES[pkg]
         top = releases[0]["tag_name"]
         refuses(f"{pkg}: {top} marked a pre-release",
                 release(pkg, [rel(top, LATER, pre=True)] + releases[1:], top), "older than")
         takes(f"{pkg}: a newer pre-release is not taken",
               release(pkg, [rel(NEXT[pkg], LATER, pre=True)] + releases, top), top)
-    for pkg in ("redumper", "ps3dec"):
+    for pkg in ("aaru", "redumper", "ps3dec"):
         top = RELEASES[pkg][0]["tag_name"]
         takes(f"{pkg}: a pre-release in a new form",
               release(pkg, [rel("99.0-rc1", LATER, pre=True)] + RELEASES[pkg], top), top)
@@ -142,14 +144,11 @@ def part1():
 
     a = RELEASES["aaru"]
     takes("aaru: a later 5.4 release is aaru5's business",
-          release("aaru", [rel("v5.4.3", LATER)] + a, "v6.0.0-beta.4"), "v6.0.0-beta.4")
-    takes("aaru: alpha.15.1 above alpha.15",
-          release("aaru", [rel("v6.0.0-alpha.15", "2025-02-01", pre=True),
-                           rel("v6.0.0-alpha.15.1", "2025-02-02", pre=True)], "v6.0.0-alpha.15"),
-          "v6.0.0-alpha.15.1")
-    takes("aaru: rc above beta, whatever the number",
-          release("aaru", [rel("v6.0.0-beta.9", "2026-12-02", pre=True),
-                           rel("v6.0.0-rc.1", "2026-12-01", pre=True)], "v6.0.0-beta.4"), "v6.0.0-rc.1")
+          release("aaru", [rel("v5.4.3", LATER)] + a, "v6.0.1"), "v6.0.1")
+    takes("aaru: a 6.1 pre-release is not taken",
+          release("aaru", [rel("v6.1.0-beta.1", LATER, pre=True)] + a, "v6.0.1"), "v6.0.1")
+    takes("aaru: v6.10.0 above v6.9.0",
+          release("aaru", [rel("v6.9.0", "2027-01-01"), rel("v6.10.0", "2027-01-02")], "v6.9.0"), "v6.10.0")
     # numbers, not text -- and the list's order says nothing about the version
     takes("disc-xplorer: v2.2.10 above v2.2.9",
           release("disc-xplorer", [rel("v2.2.9", "2026-12-24"), rel("v2.2.10", "2026-12-25")], "v2.2.9"), "v2.2.10")
@@ -358,7 +357,7 @@ WATCHERS = {
     "redumper-gui": ("watch-redumper-gui.yml", "check", "Deterous/Redumper-GUI"),
     "disc-xplorer": ("watch-disc-xplorer.yml", "check", "whatever-industries/disc-xplorer"),
 }
-SPEC = "Version:        0\nRelease:        1%{?dist}\n%global aaruver 6.0.0\n%global aaruprerel x\n%changelog\n"
+SPEC = "Version:        0\nRelease:        1%{?dist}\n%global aaruver 6.0.0\n%changelog\n"
 
 
 def watched(pkg, releases):
@@ -387,12 +386,11 @@ def part4_releases():
     for pkg, (workflow, _, _) in WATCHERS.items():
         releases = RELEASES[pkg]
         new = NEXT[pkg]
-        pre = pkg == "aaru"
         for label, listed, want_tag, says in (
             ("today", releases, None, None),
-            ("a newer release", [rel(new, LATER, pre=pre)] + releases, new, None),
+            ("a newer release", [rel(new, LATER)] + releases, new, None),
             ("the newest withdrawn", releases[1:], None, "older than"),
-            ("a new tag form", [rel(ODD[pkg][0], LATER, pre=pre)] + releases, None, "does not read"),
+            ("a new tag form", [rel(ODD[pkg][0], LATER)] + releases, None, "does not read"),
         ):
             rc, out, took = watched(pkg, listed)
             ok = took == want_tag and (rc == 0 if says is None else rc != 0 and says in out)

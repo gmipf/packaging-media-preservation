@@ -84,8 +84,7 @@ packages:
       - fedora/aaru/
     specfile_path: aaru.spec
     upstream_project_url: https://github.com/aaru-dps/Aaru
-    # Aaru is currently on v6 alpha pre-releases; we pin manually in
-    # the spec (no watcher). spectool -g pulls both upstream tarballs
+    # watch-aaru-releases.yml bumps the spec; spectool -g pulls both upstream tarballs
     # (prebuilt linux_amd64 binary + signed source) and the SRPM packs
     # them both.
     actions:
@@ -109,7 +108,7 @@ packages:
         # fetches into this directory.
         - bash -c "ls -1 aaru-*_linux_amd64.tar.xz | head -1"
 
-  # Stable Aaru 5.x, packaged SEPARATELY from the rolling v6 `aaru` above
+  # Stable Aaru 5.x, packaged SEPARATELY from the v6 `aaru` above
   # (different binary name / libdir / manpage — co-installable). MPF only
   # supports stable Aaru, so this is the build it drives for floppy/optical
   # dumping. Manually pinned in the spec (no watcher). spectool -g pulls
@@ -459,8 +458,7 @@ jobs:
       - fedora-all-aarch64
       - epel-all-aarch64
 
-  # aaru: spec-supplied (6.0.0-0.alpha.19.1) is monotonic; on next
-  # upstream alpha bump the Release segment goes up.
+  # aaru: the spec's NEVRA (6.0.0-1) is published as it is.
   - job: copr_build
     trigger: commit
     branch: ^build-aaru$

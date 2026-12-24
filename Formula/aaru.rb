@@ -15,20 +15,20 @@
 class Aaru < Formula
   desc "Data preservation suite for disc and disk image files"
   homepage "https://github.com/aaru-dps/Aaru"
-  url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0-beta.4/aaru-src-6.0.0-beta.4.tar.xz"
-  sha256 "d5772858bba035d71bbb230c964b982f1101397c42e50795daa8ea61c4bebf71"
+  url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0/aaru-src-6.0.0.tar.xz"
+  sha256 "82500ff92284933fbff02b5cdc89cd6e5c6a74f72358b34a2a736bdf9c4f6200"
   license all_of: ["GPL-3.0-or-later", "LGPL-2.1-or-later", "MIT"]
 
   depends_on macos: :monterey
 
   resource "binary" do
     on_arm do
-      url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0-beta.4/aaru-6.0.0-beta.4_macos_aarch64.zip"
-      sha256 "677e32e4241a505dc766cdc1cad6c6c7744d922b4501ede85709efbd2638290e"
+      url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0/aaru-6.0.0_macos_aarch64.zip"
+      sha256 "4ebe8220868944594d636be4548de3bb436d5e904f0932f411c08d9794a1bcce"
     end
     on_intel do
-      url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0-beta.4/aaru-6.0.0-beta.4_macos.zip"
-      sha256 "faf2b85b43260c80c464149411063655c02f9de2da28f2ce63be5d62d0f2382c"
+      url "https://github.com/aaru-dps/Aaru/releases/download/v6.0.0/aaru-6.0.0_macos.zip"
+      sha256 "97d6bde4e9c310dc215a49adb9954dc0a6d62325295a814a1055e02b3ba43e90"
     end
   end
 

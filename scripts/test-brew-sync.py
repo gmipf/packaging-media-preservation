@@ -78,15 +78,13 @@ RB = b.spec_fields(rm_spec, RM["fields"])["V"]
 rm_next = rm_spec.replace(f"%global rdbuild {RB}\n", f"%global rdbuild {int(RB) + 1}\n")
 assert len({m_spec, m_next, m_sha_only, m_rebuilt}) == 4 and rm_next != rm_spec, "fixtures did not apply"
 
-# aaru: the pre-release tag is two spec fields, aaruver and aaruprerel.
+# aaru: the release tag is the spec's aaruver.
 A = b.FORMULAE["aaru"]
 a_rb, a_spec = read("Formula/aaru.rb"), read(A["spec"])
-fa = b.spec_fields(a_spec, A["fields"])
-a_line = next(x for x in a_spec.split("\n") if x.startswith("%global aaruprerel"))
-a_next = a_spec.replace(a_line, "%global aaruprerel    rc.9")
-a_sub = a_spec.replace(a_line, "%global aaruprerel    beta.15.1")
-a_stable = a_spec.replace(a_line + "\n", "")
-assert len({a_spec, a_next, a_sub, a_stable}) == 4, "fixtures did not apply"
+a_line = next(x for x in a_spec.split("\n") if x.startswith("%global aaruver"))
+a_next = a_spec.replace(a_line, "%global aaruver       6.0.9")
+a_none = a_spec.replace(a_line + "\n", "")
+assert len({a_spec, a_next, a_none}) == 3, "fixtures did not apply"
 
 # --- drift ----------------------------------------------------------------------
 check("drift: redumper as committed", b.drift(R, r_rb, r_spec), [])
@@ -102,9 +100,8 @@ check("drift: only .rolling-sha moved -> the source url (the second file is read
       [d.split()[1].split("/")[4] for d in b.drift(M, m_rb, m_sha_only)], ["MPF"])
 check("drift: MPF's redumper pin moved -> all three redumper-mpf urls", len(b.drift(RM, rm_rb, rm_next)), 3)
 check("drift: aaru as committed", b.drift(A, a_rb, a_spec), [])
-check("drift: next Aaru pre-release -> source and both zips", len(b.drift(A, a_rb, a_next)), 3)
-check("drift: a sub-revision tag (beta.15.1) is a pre-release too", len(b.drift(A, a_rb, a_sub)), 3)
-check("drift: stable Aaru (no aaruprerel) is an error, not a guess", outcome(b.drift, A, a_rb, a_stable),
+check("drift: next Aaru release -> source and both zips", len(b.drift(A, a_rb, a_next)), 3)
+check("drift: a spec without aaruver is an error, not a guess", outcome(b.drift, A, a_rb, a_none),
       "ValueError")
 
 # --- refusing what it does not understand ----------------------------------------
@@ -152,8 +149,7 @@ a_new = b.rewrite(A, a_rb, a_next, fetch=fake)
 check("rewrite: aaru in step afterwards", b.drift(A, a_new, a_next), [])
 check("rewrite: aaru downloads the source and both zips of the new tag",
       sorted(u.rsplit("/", 1)[1] for u in calls),
-      [f"aaru-{fa['VER']}-rc.9_macos.zip", f"aaru-{fa['VER']}-rc.9_macos_aarch64.zip",
-       f"aaru-src-{fa['VER']}-rc.9.tar.xz"])
+      ["aaru-6.0.9_macos.zip", "aaru-6.0.9_macos_aarch64.zip", "aaru-src-6.0.9.tar.xz"])
 
 # --- revision: a source moved under the same version ----------------------------------
 def revision(text):

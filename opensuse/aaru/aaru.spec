@@ -1,6 +1,5 @@
 %global aaruver       6.0.0
-%global aaruprerel    beta.4
-%global aarutag       v%{aaruver}-%{aaruprerel}
+%global aarutag       v%{aaruver}
 %global aarudir       %{_libdir}/aaru
 
 # Don't strip the self-contained .NET single-file launcher / generate
@@ -18,9 +17,9 @@
 %global __provides_exclude ^lib.*\.so.*$
 
 Name:           aaru
-# Tilde-style pre-release (mirrors upstream pkg/rpm/aaru.spec):
-#   6.0.0~alpha.19  <  6.0.0  <  6.0.1
-Version:        %{aaruver}~%{aaruprerel}
+# watch-aaru-releases.yml rewrites %%{aaruver} alone. The 6.0.0 pre-releases
+# shipped as 6.0.0~alpha.N and 6.0.0~beta.N, which sort below 6.0.0.
+Version:        %{aaruver}
 Release:        0
 Summary:        Data preservation suite for optical, magnetic and solid-state media
 
@@ -32,13 +31,13 @@ URL:            https://github.com/aaru-dps/Aaru
 # provides icons, the aaruformat MIME definition, and the license/doc tree.
 # OBS build roots are hermetic (no network), so both are fetched by the
 # _service (download_files) and committed as package sources.
-Source0:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}-%{aaruprerel}_linux_amd64.tar.xz
+Source0:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}_linux_amd64.tar.xz
 # arm64 counterpart of Source0 (self-contained .NET binary + docs). Bundled so
 # the one package source builds on every enabled arch; picked in %%prep via
 # %%ifarch. Same version macros => the _service fetches and the watcher bumps
 # both in lockstep. Travels the Debian lane as a Debtransform-Files binary extra.
-Source5:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}-%{aaruprerel}_linux_arm64.tar.xz
-Source1:        %{url}/releases/download/%{aarutag}/aaru-src-%{aaruver}-%{aaruprerel}.tar.xz
+Source5:        %{url}/releases/download/%{aarutag}/aaru-%{aaruver}_linux_arm64.tar.xz
+Source1:        %{url}/releases/download/%{aarutag}/aaru-src-%{aaruver}.tar.xz
 # Curated manpage template (.TH/NAME/.../FILES/SEE ALSO) with a marker
 # where the build-time generator splices in the live --help reference.
 # The recipe files below carry a URL for the same reason the upstream sources do:
@@ -338,6 +337,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/aaru
 
 %changelog
+* Thu Dec 24 2026 gmipf <gmipf64@gmail.com> - 6.0.0-0
+- Aaru 6.0.0, the first stable v6 release.
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 6.0.0~beta.4-0
 - `aaru gui` is started with no_new_privs, so it runs without cap_sys_rawio. With the capability the process was non-dumpable, the desktop portal refused the file chooser and aaru exited on File -> Open. The command line keeps the capability; /usr/bin/aaru is now a wrapper.
 

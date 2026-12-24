@@ -17,7 +17,7 @@ Back to the [README](../README.md). Drive permissions have their own page:
   package bundles DIC + EccEdc + DVDAuth + unscrambler; the three helpers are
   pinned to their master commits too and tracked by the same watcher.
 - **Aaru** (`aaru`) is repackaged and auto-tracked hourly on new
-  `v6.0.0-<alpha|beta|rc>.<N>` tags. CLI and Avalonia GUI ship as one binary;
+  `v6.<minor>.<patch>` releases. CLI and Avalonia GUI ship as one binary;
   launch the GUI via `aaru gui` or the `Aaru` desktop entry. On Linux
   `/usr/bin/aaru` starts the GUI with `setpriv --no-new-privs`, so it runs
   without `cap_sys_rawio` (a file capability breaks its file dialogs), and
@@ -238,15 +238,10 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   recompile against OpenSSL 3 ourselves until upstream
   ([saramibreak/DiscImageCreator#321](https://github.com/saramibreak/DiscImageCreator/issues/321))
   migrates or static-links.
-- **aaru** is on the v6.0.0 pre-release track; upstream publishes a new
-  alpha, beta or rc tag every two to six weeks.
-  `watch-aaru-releases.yml` polls hourly, picks the highest tag across the track
-  (alpha < beta < rc, the same order rpm and dpkg give the versions derived from
-  it) and rewrites `%global aaruprerel` on a bump. Moving within the track needs
-  no review: only the tag changes. The workflow loud-fails on stable v6.0.0 or a
-  v7+ major, which reshape the packaging instead of advancing it — `Version`
-  loses its `~pre-release` tilde and the release assets lose their `-<prerel>`
-  infix, so `Source0`/`Source1` stop resolving.
+- **aaru** follows Aaru's stable 6.x releases. `watch-aaru-releases.yml` polls
+  hourly, takes the highest `v6.<minor>.<patch>` release and rewrites
+  `%global aaruver` on a bump. Pre-releases are not taken. The workflow
+  loud-fails on a v7+ major or a tag in another form.
 - **protectionscan** follows BinaryObjectScanner's numbered releases.
   `watch-protectionscan.yml` polls hourly, takes the latest release
   (`<major>.<minor>.<patch>`; upstream's `rolling` pre-release carries debug
@@ -614,7 +609,7 @@ it. Its first start is
 allowed the same way (measured on macOS 26.5.2). Unlike the Linux packages it
 updates itself when asked to, so the cask says `auto_updates` and `brew
 upgrade` leaves it to the app. Aaru (`aaru`) is
-upstream's own macOS build of the v6 pre-release, repackaged, for image
+upstream's own macOS build of v6, repackaged, for image
 files only: its device layer does not support macOS
 (`aaru device list` fails there, measured on both architectures). On
 image files it works: on macOS 26.5 (Intel), installed from the tap, it read an
@@ -662,7 +657,7 @@ The workflows in `.github/workflows/`:
 | `watch-redumper-releases.yml` | hourly watcher for redumper's `b<N>` tags |
 | `watch-mpf-rolling.yml` | hourly watcher for MPF's rolling tag; mirrors its macOS zips for the formula and the cask |
 | `watch-dic-releases.yml` | hourly watcher for DiscImageCreator master commits and its three helpers |
-| `watch-aaru-releases.yml` | hourly watcher for Aaru's v6.0.0 pre-release tags |
+| `watch-aaru-releases.yml` | hourly watcher for Aaru's stable v6 releases |
 | `watch-protectionscan.yml` | hourly watcher for BinaryObjectScanner releases; pins the ProtectionScan zips |
 | `watch-ciderpress2.yml` | hourly watcher for CiderPress II releases; pins the cp2 zips |
 | `watch-ps3dec.yml` | hourly watcher for ps3dec releases; vendors its crates |

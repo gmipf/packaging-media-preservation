@@ -43,17 +43,15 @@ import sys
 
 # package: (the tag form, its groups are the version;
 #           a pre-release of that form is taken;
-#           a pre-release of another form is judged: Aaru's whole track is one;
 #           tags of a line this watcher does not follow)
 RELEASES = {
-    "aaru": (r"v6\.0\.0-(alpha|beta|rc)\.([0-9]+)(?:\.([0-9]+))?", True, True, r"v5\."),
-    "disc-xplorer": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, False, None),
-    "greaseweazle": (r"v([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", False, False, None),
-    "ps3dec": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, False, None),
-    "redumper": (r"b([0-9]+)", True, False, None),
-    "redumper-gui": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, False, None),
+    "aaru": (r"v6\.([0-9]+)\.([0-9]+)", False, r"v5\."),
+    "disc-xplorer": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, None),
+    "greaseweazle": (r"v([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", False, None),
+    "ps3dec": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, None),
+    "redumper": (r"b([0-9]+)", True, None),
+    "redumper-gui": (r"v([0-9]+)\.([0-9]+)\.([0-9]+)", False, None),
 }
-TRACK = {"alpha": 0, "beta": 1, "rc": 2}
 
 # A tag that names a version: a dotted number anywhere, or a number at the
 # start, bare or behind a usual prefix. A moving channel (nightly-2026.12.23)
@@ -77,11 +75,11 @@ class Refused(Exception):
 
 
 def version(match):
-    return tuple(TRACK[g] if g in TRACK else int(g) for g in match.groups() if g is not None)
+    return tuple(int(g) for g in match.groups() if g is not None)
 
 
 def release(package, releases, shipped):
-    form, take_pre, judge_pre, other = RELEASES[package]
+    form, take_pre, other = RELEASES[package]
     public = [r for r in releases if not r["draft"]]
     fitting = [(version(m), r) for r in public
                if (take_pre or not r["prerelease"]) and (m := re.fullmatch(form, r["tag_name"]))]
@@ -91,7 +89,7 @@ def release(package, releases, shipped):
     newest, best = max(fitting, key=lambda f: f[0])
     tag = best["tag_name"]
     odd = [r["tag_name"] for r in public
-           if (judge_pre or not r["prerelease"])
+           if not r["prerelease"]
            and not re.fullmatch(form, r["tag_name"])
            and not (other and re.match(other, r["tag_name"]))
            and VERSION_LIKE.search(r["tag_name"]) and not CHANNEL.match(r["tag_name"])

@@ -1,30 +1,13 @@
 name: watch-aaru-releases
 
-# Aaru is on the v6.0.0 PRE-RELEASE track — upstream publishes a new
-# alpha/beta/rc tag every 2–6 weeks. We poll hourly, pick the highest tag
-# across the track (including sub-revisions like `alpha.15.1`), and rewrite
-# the `%global aaruprerel` line in the spec. Source0/Source1 URLs are
-# deterministic from the tag, so no body-parse or asset lookup needed.
+# Aaru's stable 6.x releases (v6.<minor>.<patch>). We poll hourly, take the
+# highest one and rewrite the `%global aaruver` line in the spec; the Source
+# URLs follow from it. Pre-releases are not taken: the 6.0.0 ones were tracked
+# only while there was no stable 6.
 #
-# Moving WITHIN the track (alpha -> beta -> rc) needs no review: the tag is
-# the only thing that changes. Measured on the alpha.19 -> beta.1 move
-# (2026-07-16, after a 4-month gap): asset names, binary-tarball layout, the
-# binary's NEEDED sonames and every src/ path %install reaches into were all
-# unchanged, and the manpage generator walked the beta binary's real command
-# tree (no fallback). rpm orders the derived versions by itself —
-# 6.0.0~alpha.19 < 6.0.0~beta.1 < 6.0.0~rc.1 < 6.0.0 — so the ranking below
-# only has to agree with rpm, not outsmart it.
-#
-# Loud-fail conditions (manual review required):
-#   * stable v6.0.0 (no pre-release suffix)
-#   * v7.* or higher major
-# Both RESHAPE the packaging rather than advance it: Version loses the
-# `%{aaruver}~%{aaruprerel}` tilde form entirely, and the release assets lose
-# their `-<prerel>` infix, so Source0/Source1 stop resolving. That is a human's
-# job, not a sed's. When either appears among recent releases, the workflow
-# exits nonzero so the cron run is visibly broken in the Actions UI. So it
-# does for any other newer release outside 5.x that names its version another
-# way, and when the highest tag is older than the one we ship.
+# Red instead (scripts/upstream-version.py): a newer release outside 5.x whose
+# tag is not of that form, a v7 included -- a new major is not a bump -- and a
+# highest release older than the one we ship.
 
 on:
   schedule:
@@ -51,7 +34,7 @@ jobs:
         with:
           ref: main
 
-      - name: Sync aaru spec with upstream pre-release
+      - name: Sync aaru spec with upstream release
         id: sync
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,26 +46,10 @@ jobs:
           # An archived upstream never releases again; ask that first.
           bash scripts/upstream-archived.sh github aaru-dps/Aaru fedora/aaru
 
-          # Detect a tag that signals upstream has left the pre-release track
-          # altogether (see the header: these reshape Version and the Source
-          # URLs, so a human has to look).
-          TRANSITION=$(gh api 'repos/aaru-dps/Aaru/releases?per_page=20' --jq '
-            [.[] | select(.draft == false) | .tag_name
-                 | select(test("^v(6\\.0\\.0$|[7-9]\\.)"))]
-            | .[]
-          ')
-          if [ -n "$TRANSITION" ]; then
-            echo "::error::Aaru left the pre-release track — manual spec review required"
-            echo "Transitional tags detected:"
-            echo "$TRANSITION"
-            exit 1
-          fi
-
-          # The highest v6.0.0-<alpha|beta|rc>.<N>[.<M>] tag: the track first
-          # (alpha < beta < rc, rpm's own order of the versions derived from
-          # these tags), then the numbers. Red instead: one older than the marker
-          # (a withdrawn release), or a newer release outside 5.x whose version is
-          # named another way (scripts/upstream-version.py).
+          # The highest v6.<minor>.<patch> release. Red instead: one older than
+          # the marker (a withdrawn release), or a newer release outside 5.x
+          # whose tag is not of that form, a v7 included
+          # (scripts/upstream-version.py).
           UPSTREAM_TAG=$(gh api 'repos/aaru-dps/Aaru/releases?per_page=20' \
                          | python3 scripts/upstream-version.py release aaru "$MARKER")
 
@@ -95,24 +62,20 @@ jobs:
 
           echo "Upstream tag changed: $LOCAL_TAG -> $UPSTREAM_TAG"
 
-          # Strip `v6.0.0-` prefix to get the prerel value the spec wants
-          # (e.g. `beta.1`, `alpha.19` or `alpha.15.1`).
-          PRERELEASE=${UPSTREAM_TAG#v6.0.0-}
+          VERSION=${UPSTREAM_TAG#v}
 
           echo "$UPSTREAM_TAG" > "$MARKER"
-          sed -i "s|^%global aaruprerel .*|%global aaruprerel    ${PRERELEASE}|" "$SPEC"
+          sed -i "s|^%global aaruver .*|%global aaruver       ${VERSION}|" "$SPEC"
 
-          # New upstream prerelease = fresh identity, so reset the
+          # New upstream release = fresh identity, so reset the
           # packaging-iteration counter and prepend a %changelog entry.
-          # aaruver (the base version) is read back from the spec so the
-          # EVR matches Version = %{aaruver}~%{aaruprerel}. LC_ALL=C for an
-          # English date; EVR without %{?dist} to match existing entries.
-          AARUVER=$(grep -oP '^%global aaruver\s+\K\S+' "$SPEC")
+          # LC_ALL=C for an English date; EVR without %{?dist} to match
+          # existing entries.
           sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
           CL_ENTRY=$(mktemp)
           {
-            printf '* %s gmipf <gmipf64@gmail.com> - %s~%s-1\n' \
-              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$AARUVER" "$PRERELEASE"
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' \
+              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VERSION"
             printf -- '- Automated sync to upstream Aaru %s; Release reset to 1.\n' "$UPSTREAM_TAG"
             printf '\n'
           } > "$CL_ENTRY"
@@ -123,17 +86,16 @@ jobs:
           # from the same upstream Source: URLs the spec names. ---
           UB=ubuntu/aaru
           echo "$UPSTREAM_TAG" > "$UB/.upstream-tag"
-          bash scripts/deb/bump-changelog.sh "$UB" "${AARUVER}~${PRERELEASE}" \
+          bash scripts/deb/bump-changelog.sh "$UB" "$VERSION" \
             "Automated sync to upstream Aaru ${UPSTREAM_TAG}."
 
           # --- openSUSE/OBS lane: advance the recipe in lockstep as well, so all
-          # three lanes describe the same upstream tag in one commit. Only
-          # aaruprerel moves (aaruver stays the 6.0.0 base, as in fedora). This
+          # three lanes describe the same upstream tag in one commit. This
           # OBS pulls the recipe from main itself, so nothing is uploaded here; the
           # `obs` job below just asks it to re-run its source services. ---
-          bash scripts/opensuse-bump.sh aaru "${AARUVER}~${PRERELEASE}" "$UPSTREAM_TAG" \
+          bash scripts/opensuse-bump.sh aaru "$VERSION" "$UPSTREAM_TAG" \
             "Automated sync to upstream Aaru ${UPSTREAM_TAG}." \
-            aaruprerel="$PRERELEASE"
+            aaruver="$VERSION"
 
           # The .dsc carries the version AND the upstream archive names
           # (redumper-b732-... becomes -b733-...). Regenerate it here or OBS
