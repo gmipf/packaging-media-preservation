@@ -1,3 +1,9 @@
+mpf (3.12.0~20261224232208.dd92bbb6-1) UNRELEASED; urgency=medium
+
+  * Automated rolling-snapshot sync to upstream MPF commit dd92bbb6 (published 20261224232208 UTC).
+
+ -- gmipf <gmipf64@gmail.com>  Thu, 24 Dec 2026 23:53:58 +0000
+
 mpf (3.12.0~20261224014321.e91833d5-1) UNRELEASED; urgency=medium
 
   * Automated rolling-snapshot sync to upstream MPF commit e91833d5 (published 20261224014321 UTC).
