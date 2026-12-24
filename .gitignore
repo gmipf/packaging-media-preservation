@@ -15,3 +15,7 @@
 # The script is reproducible, so the tarball can be rebuilt byte-for-byte from
 # the upstream tag whenever it is needed.
 *-vendored.tar.xz
+
+# Python bytecode of scripts/ (tests and status.sh import netretry); it made
+# build-tool.sh refuse a "dirty" tree.
+__pycache__/
