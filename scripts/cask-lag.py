@@ -60,6 +60,8 @@ import sys
 import urllib.error
 import urllib.request
 
+import netretry
+
 GRACE = datetime.timedelta(hours=72)
 GITHUB_DOWNLOAD = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/")
 NUMBERS = r"(\d+(?:\.\d+)*)"
@@ -87,7 +89,7 @@ def github_releases(owner, repo):
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with netretry.urlopen(req) as r:
             releases = json.load(r)
     except urllib.error.HTTPError as e:
         raise Unmeasured(f"GitHub answered {e.code} for the releases of {owner}/{repo}") from e

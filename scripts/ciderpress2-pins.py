@@ -47,6 +47,8 @@ import urllib.request
 import zipfile
 from datetime import UTC, datetime
 
+import netretry
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "fadden/CiderPress2"
 HELPER = "fedora/ciderpress2/ciderpress2-build.sh"
@@ -190,7 +192,7 @@ class GitHub:
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if token:
             req.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with netretry.urlopen(req) as r:
             return json.load(r)
 
     def latest(self):
@@ -202,7 +204,7 @@ class GitHub:
     def download(self, url, dest):
         h = hashlib.sha256()
         req = urllib.request.Request(url, headers={"User-Agent": "packaging-media-preservation-ciderpress2-pins"})
-        with urllib.request.urlopen(req, timeout=300) as r, open(dest, "wb") as f:
+        with netretry.urlopen(req, timeout=300) as r, open(dest, "wb") as f:
             while chunk := r.read(1 << 20):
                 h.update(chunk)
                 f.write(chunk)

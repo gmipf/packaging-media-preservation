@@ -168,8 +168,19 @@ def api(path, method="GET"):
     req = urllib.request.Request(f"{API}/repos/{REPO}/{path}", method=method, headers={
         "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
         "User-Agent": "packaging-media-preservation rerun-unacquired"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        body = r.read()
+    # A read is asked again on a passing server error; a write is sent once.
+    # Inline, not netretry.py: the workflows check out this one file.
+    pauses = [5, 20] if method == "GET" else []
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                body = r.read()
+            break
+        except OSError as e:  # HTTPError and URLError are OSErrors
+            code = getattr(e, "code", None)
+            if not pauses or (code is not None and code < 500 and code != 429):
+                raise
+        time.sleep(pauses.pop(0))
     return json.loads(body) if body else {}
 
 

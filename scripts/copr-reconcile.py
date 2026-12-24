@@ -100,6 +100,8 @@ import urllib.request
 import rpm
 import yaml
 
+import netretry
+
 OWNER, PROJECT = "gmipf", "media-preservation"
 API = "https://copr.fedorainfracloud.org/api_3"
 BUILD_URL = f"https://copr.fedorainfracloud.org/coprs/{OWNER}/{PROJECT}/build/"
@@ -133,7 +135,7 @@ def git(*args):
 
 
 def copr(path):
-    with urllib.request.urlopen(f"{API}/{path}", timeout=60) as r:
+    with netretry.urlopen(f"{API}/{path}") as r:
         return json.load(r)
 
 

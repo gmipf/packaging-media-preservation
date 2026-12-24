@@ -37,6 +37,8 @@ import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import netretry
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DESCR = "docs/descriptions"
 GITHUB_API = "https://api.github.com/repos/gmipf/packaging-media-preservation"
@@ -247,7 +249,7 @@ def get(url, token=None):
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with netretry.urlopen(req) as r:
             return r.read().decode("utf-8")
     except OSError as e:
         raise Unmeasured(f"{url}: {e}") from e

@@ -102,6 +102,8 @@ sys.dont_write_bytecode = True  # importing must not litter scripts/__pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rust_targets  # the one reader of rust-targets.tsv; after the path insert above
 
+import netretry
+
 PROJECT = "home:gmipf:media-preservation"
 PUBLIC = os.environ.get("OBS_PUBLIC", "https://api.opensuse.org/public")
 REF = os.environ.get("OBS_REF_GIT", "origin/main")
@@ -134,7 +136,7 @@ def git(*args):
 
 def obs(path, root_tag):
     """The parsed document at PUBLIC+path; raises unless it is a <root_tag>."""
-    with urllib.request.urlopen(PUBLIC + path, timeout=60) as r:
+    with netretry.urlopen(PUBLIC + path) as r:
         doc = ET.fromstring(r.read())
     if doc.tag != root_tag:
         raise ValueError(f"{path}: expected <{root_tag}>, got <{doc.tag}>")
@@ -330,7 +332,7 @@ def judge_lag(result, inv, recipes, wanted, history):
 
 def obs_text(path):
     """The _service at PUBLIC+path as text; raises unless it is one."""
-    with urllib.request.urlopen(PUBLIC + path, timeout=60) as r:
+    with netretry.urlopen(PUBLIC + path) as r:
         body = r.read().decode()
     if "<services" not in body:
         raise ValueError(f"{path}: not a _service document")
