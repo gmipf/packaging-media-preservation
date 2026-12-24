@@ -1,5 +1,5 @@
 %global mpfver         3.12.0
-%global mpfsnap        20261223151122.b4d8e0c4
+%global mpfsnap        20261224014321.e91833d5
 %global rolltag        rolling
 # Which build of the rolling release we repackage, as it appears in the asset
 # names (MPF.Check_<mpfnet>_linux-x64_<mpfcfg>.zip). Since MPF 207dedba
@@ -16,12 +16,12 @@
 # %%prep fails on any other zip. Written by watch-mpf-rolling.yml through
 # scripts/mpf-pins.py, together with the Fedora spec and debian/rules; lint.sh
 # fails when the three differ.
-%global mpfsha_check_x64    060c99d7acd7b6381e68ca057c636422c53b8fde41563352400fe2a09bb14d63
-%global mpfsha_cli_x64      1a29bfef724fc911a68ee67a3876c2ad774386b1b3565477cbae69090b3cafbb
-%global mpfsha_gui_x64      cb7585cd972260dad6dd12fa7eefd7db5a30fb6ec43571c46b7f016d0f03e54b
-%global mpfsha_check_arm64  6dc5fdd58c74e752bbede9191dcc2d36c188898dfc7d2751eb4eadefb020abeb
-%global mpfsha_cli_arm64    d3bb8519514f7ff86b48e8dbd195d92b7e40e4805e3e7d38611a24297745691c
-%global mpfsha_gui_arm64    38ae075bb6531964d08def557fa0a9cabc5602273ba038d2dc28d3b02a636ab3
+%global mpfsha_check_x64    a9dc27f65df2410ab070e94b998e2e319252afad116ab328285798ce4a9fe0f1
+%global mpfsha_cli_x64      9a25207eb3c09b63f6271532a45971b60d06fbb000603a158214e497f1beea1d
+%global mpfsha_gui_x64      39b8a27cb60b3fc267dd701d93487a4d46aac6370154a12cd7df240207b01fd7
+%global mpfsha_check_arm64  fdcffbdf8bd11ed20e7c510665f5aa05a41730258a438215dddf601825508b9f
+%global mpfsha_cli_arm64    0452dc3cce8b12a757b5358137fb56d02aa5eeedb6acd5bec8da73f7ff2b021c
+%global mpfsha_gui_arm64    4eda6d2aa6a2be4b0fe52d71e2ba04d84fc7c0e2945bc60e011a6a996d1c80f7
 
 %global debug_package      %{nil}
 %global __strip            /bin/true
@@ -652,6 +652,9 @@ install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
 %{_datadir}/icons/hicolor/*/apps/mpf.png
 
 %changelog
+* Thu Dec 24 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261224014321.e91833d5-0
+- Automated rolling-snapshot sync to upstream MPF commit e91833d5 (published 20261224014321 UTC).
+
 * Wed Dec 23 2026 gmipf <gmipf64@gmail.com> - 3.12.0~20261223151122.b4d8e0c4-0
 - mpf-gui.desktop: StartupWMClass=MPF, so GNOME shows MPF's icon for the running window instead of a gear.
 

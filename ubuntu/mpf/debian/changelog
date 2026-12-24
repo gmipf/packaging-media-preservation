@@ -1,3 +1,9 @@
+mpf (3.12.0~20261224014321.e91833d5-1) UNRELEASED; urgency=medium
+
+  * Automated rolling-snapshot sync to upstream MPF commit e91833d5 (published 20261224014321 UTC).
+
+ -- gmipf <gmipf64@gmail.com>  Thu, 24 Dec 2026 01:59:10 +0000
+
 mpf (3.12.0~20261223151122.b4d8e0c4-2) UNRELEASED; urgency=medium
 
   * mpf-gui.desktop: StartupWMClass=MPF, so GNOME shows MPF's icon for the
