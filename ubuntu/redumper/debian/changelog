@@ -1,3 +1,9 @@
+redumper (788-1) UNRELEASED; urgency=medium
+
+  * Automated sync to upstream redumper release b788.
+
+ -- gmipf <gmipf64@gmail.com>  Thu, 24 Dec 2026 19:11:07 +0000
+
 redumper (787-1) UNRELEASED; urgency=medium
 
   * Automated sync to upstream redumper release b787.
