@@ -4,7 +4,8 @@ name: obs-health
 # main moved past more than 26 h ago (that is: the daily refresh in
 # obs-trigger.yml did not bring it either). Until 2026-10-13 nothing did: the
 # trigger only asks OBS to refresh, and status.sh reads the results only when
-# somebody runs it. COPR has copr-reconcile.yml for the same job.
+# somebody runs it. COPR has copr-reconcile.yml for the same job. Red too when a
+# file OBS built more than 26 h ago is not in the published repository.
 #
 # Read-only and anonymous (OBS's /public API, no credential). The rules are in
 # scripts/obs-health.py; scripts/status.sh prints the same report locally.

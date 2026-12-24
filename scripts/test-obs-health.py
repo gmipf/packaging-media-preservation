@@ -10,11 +10,16 @@ Each group was seen to fail against a deliberately broken copy of the script
 the one GRACE ago, dropping the Rust-floor expectation, and accepting any
 filename that starts with the package name.
 """
+import contextlib
+import gzip
 import importlib.util
+import io
 import os
 import pathlib
 import sys
 import tempfile
+import time
+import urllib.error
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
@@ -293,6 +298,196 @@ with tempfile.TemporaryDirectory() as tmp:
         check("_service: an answer that is none", got, "ValueError")
     finally:
         h.PUBLIC = saved
+
+# --- what OBS built against what users get (2026-12-24) --------------------------
+# First through main(): a rebuild of the same version that OBS has and the
+# published repository does not. Every other part of the report is in order.
+NOW = int(time.time())
+HOUR = 3600
+REBUILT, BEFORE = "mpf-2.0-lp160.1.2.x86_64.rpm", "mpf-2.0-lp160.1.1.x86_64.rpm"
+
+
+READS = []
+
+
+def run_main(listed):
+    """main()'s exit status with git and OBS replaced; listed: what the
+    published repository of 16.0 lists, or the error reading it raises."""
+    status = ET.fromstring("<resultlist>" + "".join(
+        f'<result repository="16.0" arch="{a}" state="published">'
+        '<status package="mpf" code="succeeded" versrel="2.0-5"/></result>' for a in ("x86_64", "aarch64"))
+        + "</resultlist>")
+    built = ET.fromstring('<resultlist><result repository="16.0" arch="x86_64" state="published">'
+                          f'<binarylist package="mpf"><binary filename="{REBUILT}" mtime="{NOW - 30 * HOUR}"/>'
+                          "</binarylist></result></resultlist>")
+
+    def fake_index(repo):
+        READS.append("index")
+        if isinstance(listed, Exception):
+            raise listed
+        return set(listed)
+
+    def obs(path, tag):
+        if path.endswith("view=binarylist"):
+            READS.append("build result")
+            return built
+        if "_result" in path:
+            return status
+        return binlist(REBUILT)
+
+    fakes = {"git": lambda *a: "." if "rev-parse" in a else "opensuse/mpf/_service" if a[0] == "ls-tree"
+             else "0" if a[0] == "log" else "",
+             "obs": obs, "obs_text": lambda path: "<services/>",
+             "show": lambda ref, path: "<services/>" if path.endswith("_service")
+             else "Name: mpf\n" if path.endswith(".spec") else None,
+             "spec_version": lambda *a: "2.0", "inventory": lambda path: {},
+             "served_files": fake_index}
+    saved, cwd, out = {n: getattr(h, n, None) for n in fakes}, os.getcwd(), io.StringIO()
+    for name, fake in fakes.items():
+        setattr(h, name, fake)
+    try:
+        with contextlib.redirect_stdout(out):
+            h.main()
+    except SystemExit as e:
+        return e.code, out.getvalue()
+    finally:
+        os.chdir(cwd)
+        for name, real in saved.items():
+            setattr(h, name, real)
+
+
+for label, listed, expect in (("a rebuild of the same version the repository never got", [BEFORE], 1),
+                              ("the rebuild is published", [REBUILT], 0)):
+    READS.clear()
+    code, said = run_main(listed)
+    check(f"main: {label}", code, expect)
+    if code != expect:
+        print(said)
+# The other order would be a false failure: a file OBS replaces and publishes
+# between the two reads would be an old one the index has dropped already.
+check("main: the index is read before the build result", READS, ["index", "build result"])
+code, said = run_main(OSError("no answer"))
+check("main: an index that cannot be read is red and named, not ok",
+      (code, "16.0: could not read the published repository" in said, "files in the published" in said),
+      (1, True, False))
+
+
+def built(*rows, state="published"):
+    """rows: (repo, arch, pkg, file name, age in hours)"""
+    root, seen = ET.Element("resultlist"), {}
+    for repo, arch, pkg, name, hours in rows:
+        if (repo, arch) not in seen:
+            seen[(repo, arch)] = ET.SubElement(root, "result", repository=repo, arch=arch, state=state)
+        r = seen[(repo, arch)]
+        of = r.find(f"binarylist[@package='{pkg}']")
+        if of is None:
+            of = ET.SubElement(r, "binarylist", package=pkg)
+        ET.SubElement(of, "binary", filename=name, mtime=str(NOW - hours * HOUR))
+    return root
+
+
+def served(doc, listed, want="2.0", old="2.0"):
+    """-> (errors, published, waiting); listed: {repo: file names}."""
+    got = h.judge_served(doc, lambda repo: set(listed.get(repo, ())), {"mpf": (want, old)}, NOW)
+    return len(got[0]), got[1], got[2]
+
+
+def rpm_name(version="2.0", release="1.2", name="mpf", arch="x86_64"):
+    return f"{name}-{version}-lp160.{release}.{arch}.rpm"
+
+
+def deb_name(version="2.0", release="5.2", arch="amd64"):
+    return f"mpf_{version}-1+{release}_{arch}.deb"
+
+
+def one(name, hours, repo="16.0"):
+    return built((repo, "x86_64", "mpf", name, hours))
+
+
+for label, got, expect in (
+        ("all published", served(one(rpm_name(), 999), {"16.0": [rpm_name()]}), (0, 1, 0)),
+        ("a rebuild never published", served(one(rpm_name(), 30), {"16.0": [rpm_name(release="1.1")]}), (1, 0, 0)),
+        ("a rebuild on its way", served(one(rpm_name(), 2), {"16.0": [rpm_name(release="1.1")]}), (0, 0, 1)),
+        ("built again and again, the repository stuck two versions back",
+         served(one(rpm_name("2.2"), 2), {"16.0": [rpm_name("1.0")]}, want="2.2"), (1, 0, 0)),
+        ("a new version on its way, the one served is what main had",
+         served(one(rpm_name("2.2"), 2), {"16.0": [rpm_name()]}, want="2.2"), (0, 0, 1)),
+        ("a sibling's or another arch's old version is not this one's",
+         served(one(rpm_name("2.2"), 2), {"16.0": [rpm_name("1.0", name="mpf-cli"), rpm_name("1.0", arch="aarch64")]},
+                want="2.2"), (0, 0, 1)),
+        ("a new repository, not published yet", served(one(rpm_name(), 2), {}), (0, 0, 1)),
+        ("a new repository, never published", served(one(rpm_name(), 30), {}), (1, 0, 0)),
+        ("a .deb rebuild never published",
+         served(one(deb_name(), 30, "Debian_13"), {"Debian_13": [deb_name(release="5.1")]}), (1, 0, 0)),
+        ("a .deb built again and again, the repository stuck",
+         served(one(deb_name("2.2+vendored"), 2, "Debian_13"), {"Debian_13": [deb_name("1.0+vendored")]}, want="2.2"),
+         (1, 0, 0)),
+        ("sources, logs and .ddeb are not looked for",
+         served(built(*[("16.0", "x86_64", "mpf", n, 999) for n in (
+             "mpf-2.0-lp160.1.2.src.rpm", "mpf_2.0-1+5.2.dsc", "_buildenv", "rpmlint.log",
+             "mpf-dbgsym_2.0-1+5.2_amd64.ddeb", rpm_name())]), {"16.0": [rpm_name()]}), (0, 1, 0)),
+        ("one finding per repository and arch",
+         served(built(("16.0", "x86_64", "mpf", rpm_name(), 30), ("16.0", "x86_64", "mpf", rpm_name(name="mpf-cli"), 30),
+                      ("16.0", "aarch64", "mpf", rpm_name(arch="aarch64"), 30)), {}), (2, 0, 0)),
+        ("OBS names no binary", served(built(), {}), (1, 0, 0))):
+    check(f"served: {label}", got, expect)
+
+
+def cannot(repo):
+    if repo == "16.0":
+        raise OSError("no answer")
+    return {deb_name()}
+
+
+got = h.judge_served(built(("16.0", "x86_64", "mpf", rpm_name(), 30), ("16.0", "aarch64", "mpf", rpm_name(), 30),
+                           ("Debian_13", "x86_64", "mpf", deb_name(), 30)), cannot, {}, NOW)
+check("served: an index that cannot be read is said once, the others are judged",
+      (len(got[0]), "could not read" in got[0][0], got[1]), (1, True, 1))
+
+
+# --- reading a published repository -----------------------------------------------
+REPOMD = (b'<repomd xmlns="http://linux.duke.edu/metadata/repo"><data type="filelists"><location href="repodata/f.gz"/>'
+          b'</data><data type="primary"><location href="repodata/p.gz"/></data></repomd>')
+PRIMARY = gzip.compress(b'<metadata xmlns="http://linux.duke.edu/metadata/common"><package>'
+                        b'<location href="x86_64/mpf-2.0-1.x86_64.rpm"/></package></metadata>')
+PACKAGES = gzip.compress(b"Package: mpf\nFilename: amd64/mpf_2.0-1+5.2_amd64.deb\n")
+
+
+def read(repo, answers, once=()):
+    """served_files(repo) with the download server replaced; answers: {file:
+    bytes, or an HTTP status}; once: files that are a 404 the first time.
+    -> the names, or the exception's name."""
+    gone = set(once)
+
+    def fetch(url):
+        name = url.split(f"/{repo}/", 1)[1]
+        got = 404 if name in gone else answers.get(name, 404)
+        gone.discard(name)
+        if isinstance(got, int):
+            raise urllib.error.HTTPError(url, got, "no", {}, None)
+        return got
+
+    saved = getattr(h, "fetch", None), h.time.sleep
+    h.fetch, h.time.sleep = fetch, lambda s: None
+    try:
+        return sorted(h.served_files(repo))
+    except Exception as e:
+        return type(e).__name__
+    finally:
+        h.fetch, h.time.sleep = saved
+
+
+for label, repo, answers, expect in (
+        ("a deb repository", "Debian_13", {"Packages.gz": PACKAGES}, ["mpf_2.0-1+5.2_amd64.deb"]),
+        ("an rpm repository", "16.0", {"repodata/repomd.xml": REPOMD, "repodata/p.gz": PRIMARY},
+         ["mpf-2.0-1.x86_64.rpm"]),
+        ("no index at all lists nothing", "16.0", {}, []),
+        ("a refused read is no empty index", "16.0", {"repodata/repomd.xml": 403}, "HTTPError"),
+        ("a maintenance page is no index", "Debian_13", {"Packages.gz": b"<html>later</html>"}, "BadGzipFile")):
+    check(f"repository: {label}", read(repo, answers), expect)
+check("repository: files swapped by the publisher while read are read again",
+      read("16.0", {"repodata/repomd.xml": REPOMD, "repodata/p.gz": PRIMARY}, once=["repodata/p.gz"]),
+      ["mpf-2.0-1.x86_64.rpm"])
 
 print(f"{'FAILED' if failures else 'passed'}: {failures} of the cases above disagree")
 sys.exit(1 if failures else 0)

@@ -105,7 +105,13 @@ target still has, a version `main` moved past more than a day ago, or when a pac
 in a repository whose recipe should build it (every Debian/Ubuntu repository
 needs a per-package enable; only a `rust-targets.tsv` `out` cell excuses one).
 It also compares each package's `_service` on OBS with `main`'s, since only an
-`osc commit` by a person carries it there.
+`osc commit` by a person carries it there. And it compares every `.rpm` and
+`.deb` OBS has built with the index of the published repository, because OBS
+publishes a repository only once nothing in it is building or blocked: a new
+file, a rebuild of the same version included, can sit there while users keep
+getting the old one. Red when such a file was built more than a day ago, and
+sooner when the repository still serves a version `main` moved past more than a
+day ago.
 
 "Hourly" is the schedule, not a promise: GitHub starts scheduled workflows
 late when it is busy, or drops them. Here they ran about 6 hours apart in
@@ -668,7 +674,7 @@ The workflows in `.github/workflows/`:
 | `watch-distro-lifecycle.yml` | reports distro releases that OBS does not build for yet, and EPEL majors COPR builds that `rust-targets.tsv` has no row for |
 | `obs-trigger.yml` | asks OBS to re-read the recipes (after every bump, and daily) |
 | `copr-reconcile.yml` | re-pushes a COPR trigger that got lost, and is red when a schedule stopped firing (every six hours) |
-| `obs-health.yml` | red when an OBS build fails or OBS falls behind `main`, and when a schedule stopped firing (every six hours) |
+| `obs-health.yml` | red when an OBS build fails, OBS falls behind `main` or a published repository behind OBS, and when a schedule stopped firing (every six hours) |
 | `homebrew.yml` | builds and tests every formula, installs and starts every cask, on Apple Silicon and Intel (a cask for Apple silicon only must be refused on Intel); red when a cask has missed an upstream release for 72 hours or more |
 | `rerun-unacquired.yml` | re-runs a macOS job GitHub found no runner for |
 | `check-repo.yml` | repository checks (lint, proof ledger, Rust floor, the docs gate, the live texts, ...) on every push, after every commit a watcher pushes (the watcher calls it), and every six hours for the live texts |
