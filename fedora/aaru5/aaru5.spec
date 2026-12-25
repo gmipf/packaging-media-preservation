@@ -112,6 +112,13 @@ Requires:       libopenssl3
 Requires:       openssl-libs
 %endif
 
+# Fedora 45 made OpenSSL 4 the system library. This .NET build looks for
+# libssl.so.3 and older only, and aborts without it at its first checksum.
+%if 0%{?fedora} >= 45
+BuildRequires:  openssl3-libs
+Requires:       openssl3-libs
+%endif
+
 %description
 Aaru is a cross-platform data-preservation suite: it dumps optical and
 removable media (CD/DVD/HD-DVD/Blu-ray/UMD/floppy/magneto-optical) to

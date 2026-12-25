@@ -109,6 +109,13 @@ Requires:       openssl-libs
 Requires:       zlib
 %endif
 
+# Fedora 45 made OpenSSL 4 the system library. This .NET build looks for
+# libssl.so.3 and older only, and aborts without it at its first checksum.
+%if 0%{?fedora} >= 45
+BuildRequires:  openssl3-libs
+Requires:       openssl3-libs
+%endif
+
 # Desktop integration — the three packages also provide Fedora file
 # triggers that auto-refresh the MIME, desktop and icon-cache databases
 # whenever something installs into their respective tree, so no
