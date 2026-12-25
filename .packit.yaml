@@ -459,6 +459,11 @@ jobs:
       - epel-all-aarch64
 
   # aaru: the spec's NEVRA (6.0.0-1) is published as it is.
+  # EPEL by name, without EL 8: Aaru 6 does not start there, its bundled SQLite
+  # needs glibc 2.34 and EL 8 has 2.28 (measured on AlmaLinux 8, 2026-12-25);
+  # aaru5 is the Aaru for EL 8. Named chroots do not follow a new EPEL major by
+  # themselves: scripts/test-package-coverage.py holds this list to the copr
+  # rows of scripts/rust-targets.tsv (EPEL_OUT there).
   - job: copr_build
     trigger: commit
     branch: ^build-aaru$
@@ -468,9 +473,13 @@ jobs:
     project: media-preservation
     targets:
       - fedora-all-x86_64
-      - epel-all-x86_64
+      - epel-9-x86_64
+      - epel-10-x86_64
+      - rhel+epel-10-x86_64
       - fedora-all-aarch64
-      - epel-all-aarch64
+      - epel-9-aarch64
+      - epel-10-aarch64
+      - rhel+epel-10-aarch64
 
   # aaru5: stable 5.x, own trigger branch. Manually pinned; bump Release
   # via scripts/build-tool.sh on a manual rebuild.

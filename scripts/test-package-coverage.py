@@ -17,7 +17,8 @@ nothing to compare with.
         it for fedora-all on every ExclusiveArch of its spec, and for epel-all
         too (a Rust package with a rust-targets.tsv EPEL cell that says out:
         for the EPELs named one by one, or for none when no EPEL cell says
-        ship); 1 otherwise
+        ship; a package in EPEL_OUT: for every EPEL row but the ones declared
+        there, named one by one); 1 otherwise
 """
 import pathlib
 import re
@@ -39,6 +40,12 @@ targets = {pkg: set(job.get("targets") or []) for job in packit["jobs"]
            if job.get("job") == "copr_build" and job.get("trigger") == "commit" for pkg in job["packages"]}
 table = rust_targets.Table(str(root / "scripts" / "rust-targets.tsv"))
 rust = set(table.packages)
+epels = [row["target"] for row in table.rows if row["lane"] == "copr" and row["target"].startswith("epel-")]
+# Packages whose program does not start on an EPEL major, with the reason. They
+# name the other majors one by one, so a new EPEL row still has to reach them.
+EPEL_OUT = {
+    "aaru": {"epel-8": "Aaru 6's bundled SQLite needs glibc 2.34, EL 8 has 2.28 (measured 2026-12-25)"},
+}
 problems = []
 if not watchers or len(packages) < 10:
     problems.append(f"{len(watchers)} watchers and {len(packages)} packages found -- the layout moved")
@@ -63,6 +70,16 @@ for pkg in packages:
     for arch in [a for a in ("x86_64", "aarch64") if not only or a in only]:
         if f"fedora-all-{arch}" not in targets[pkg]:
             problems.append(f"{pkg}: its copr_build job lacks fedora-all-{arch}")
+        if pkg in EPEL_OUT:
+            if not epels:
+                problems.append(f"{pkg}: no EPEL row in rust-targets.tsv to hold its targets to")
+            for major in epels:
+                named = f"{major}-{arch}" in targets[pkg]
+                if major not in EPEL_OUT[pkg] and not named:
+                    problems.append(f"{pkg}: its copr_build job lacks {major}-{arch}")
+                if major in EPEL_OUT[pkg] and (named or f"epel-all-{arch}" in targets[pkg]):
+                    problems.append(f"{pkg}: {major} is back for {arch}: {EPEL_OUT[pkg][major]}")
+            continue
         epel = f"epel-all-{arch}" in targets[pkg] or (
             pkg in rust and any(re.fullmatch(rf"epel-\d+-{arch}", t) for t in targets[pkg]))
         if needs_epel and not epel:

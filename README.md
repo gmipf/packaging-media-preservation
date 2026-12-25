@@ -19,7 +19,7 @@ byte-identical copies from releases of this repository.
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | [redumper](https://github.com/superg/redumper) | disc dumper | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator) | disc and floppy dumper | ✅ | ✅ | ✅ | ✅ | ✅ ¹ |
-| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6) | ✅ | ✅ | ✅ | ✅ | ✅ ³ |
+| [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6) | ✅ ⁹ | ✅ | ✅ | ✅ | ✅ ³ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04, 26.10 | 13 | ✅ ⁴ |
@@ -53,6 +53,9 @@ and libsoup versions it needs.
 the build `redumper-dx` pins on Linux. Apple silicon only: upstream stopped
 building for Intel Macs with 2.2.1.
 
+⁹ Fedora and Enterprise Linux 9 and 10. Aaru 6 does not start on Enterprise
+Linux 8 (its bundled SQLite needs glibc 2.34); `aaru5` is the Aaru there.
+
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, `redumper-dx`, dreamdump,
 DiscImageCreator (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and
 `aaru5`), `mpf-cli`, `mpf-check`, `protectionscan`, `cp2`, `ps3dec` and `gw`
@@ -77,6 +80,7 @@ Which package reached which distribution when: [CHANGELOG.md](CHANGELOG.md).
 ```sh
 sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
+# on Enterprise Linux 8 leave out aaru (aaru5 is there)
 sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2      # x86_64 only
 sudo dnf install disc-xplorer     # Fedora and EL 10 only

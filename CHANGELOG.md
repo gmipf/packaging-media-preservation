@@ -26,6 +26,8 @@ lines are indented. Every other line is free text and is not checked.
 
 ## 2026-12-25
 
+- `aaru` (Aaru 6) is no longer built for EPEL 8. It never started there: its
+  bundled SQLite needs glibc 2.34, and EL 8 has 2.28. `aaru5` stays.
 - `aaru` and `aaru5` on Fedora 45 and rawhide now require `openssl3-libs`.
   Until this day they stopped with "No usable version of libssl was found" at
   their first checksum: OpenSSL 4 is the system library there, and these .NET
