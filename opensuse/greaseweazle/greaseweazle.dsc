@@ -2,7 +2,7 @@ Format: 3.0 (quilt)
 Source: greaseweazle
 Binary: greaseweazle
 Architecture: any
-Version: 1.23+vendored-1
+Version: 1.23+vendored-2
 Maintainer: gmipf <gmipf64@gmail.com>
 Homepage: https://github.com/keirf/greaseweazle
 Standards-Version: 4.6.2

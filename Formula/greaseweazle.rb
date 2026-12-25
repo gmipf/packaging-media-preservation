@@ -20,10 +20,10 @@ class Greaseweazle < Formula
 
   desc "Read and write floppy disks at the flux level with a Greaseweazle"
   homepage "https://github.com/keirf/greaseweazle"
-  url "https://github.com/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-1.23/greaseweazle-1.23-vendored.tar.xz"
-  sha256 "e5957c92c2d7c2fca1c4bf448d489225f31dd59db6bfb2f4c6abbd96fe5625d6"
+  url "https://github.com/gmipf/packaging-media-preservation/releases/download/greaseweazle-vendored-1.23-2/greaseweazle-1.23-vendored.tar.xz"
+  sha256 "e09fdc6b8e80d2d22fcbfdab87dac9cc281a5cde540c218b7a8c1fbfadd090d4"
   license all_of: ["Unlicense", "PSF-2.0", "MIT", "BSD-3-Clause"]
-  revision 1
+  revision 2
 
   depends_on "certifi"
   depends_on "python@3.15"

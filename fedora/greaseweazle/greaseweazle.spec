@@ -4,7 +4,7 @@
 %global debug_package %{nil}
 # The same upstream release with other vendored dependencies is another tarball:
 # -2, -3, ... (scripts/vendor-pins.py); empty for a release's first one.
-%global vendorrev %{nil}
+%global vendorrev -2
 %global _build_id_links none
 
 # EL8's default python3 is 3.6, which greaseweazle (3.8 or newer) does not run
@@ -20,7 +20,7 @@
 
 Name:           greaseweazle
 Version:        1.23
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Read and write floppy disks at the flux level with a Greaseweazle
 
 # greaseweazle itself is Unlicense. The package's private directory also holds
@@ -153,6 +153,9 @@ udevadm trigger --subsystem-match=tty --sysname-match='ttyACM*' --action=change 
 %{_udevrulesdir}/49-greaseweazle.rules
 
 %changelog
+* Fri Dec 25 2026 gmipf <gmipf64@gmail.com> - 1.23-3
+- Vendored dependencies moved: bitarray 3.12.5 -> 3.13.0.
+
 * Tue Dec 15 2026 gmipf <gmipf64@gmail.com> - 1.23-2
 - EL8: python(abi) = 3.12 written out. COPR makes the SRPM before
   python3.12-rpm-macros is installed, and there %%{python3_version} came

@@ -4,7 +4,7 @@
 %global debug_package %{nil}
 # The same upstream release with other vendored dependencies is another tarball:
 # -2, -3, ... (scripts/vendor-pins.py); empty for a release's first one.
-%global vendorrev %{nil}
+%global vendorrev -2
 %global _build_id_links none
 
 Name:           greaseweazle
@@ -141,6 +141,9 @@ udevadm trigger --subsystem-match=tty --sysname-match='ttyACM*' --action=change 
 %{_udevrulesdir}/49-greaseweazle.rules
 
 %changelog
+* Fri Dec 25 2026 gmipf <gmipf64@gmail.com> - 1.23-0
+- Vendored dependencies moved: bitarray 3.12.5 -> 3.13.0.
+
 * Tue Dec 15 2026 gmipf <gmipf64@gmail.com> - 1.23-0
 - Initial package. Greaseweazle 1.23 with bitarray 3.12.5, crcmod 1.7 and
   pyserial 3.5 built into its own directory, so it installs on every target,
