@@ -59,6 +59,14 @@ override_dh_gencontrol:
 
 override_dh_auto_test:
 
+# Run the binary in the package tree, on the builder's CPU (selftest in
+# debian/aaru5-build.sh, the same file as fedora/aaru5/); on arm64 the only run
+# of that binary before a user's.
+execute_before_dh_builddeb:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/aaru5-build.sh selftest debian/aaru5/usr/lib/aaru5/aaru "$(UPSTREAM_VERSION)"
+endif
+
 # Do not touch the upstream release binary / its libe_sqlite3.so sidecar: they
 # are shipped as-is by upstream; stripping / dwz would only risk corrupting the
 # single-file ELF and would make the packaged files differ from the release.

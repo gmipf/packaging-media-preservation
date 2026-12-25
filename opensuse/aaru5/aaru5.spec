@@ -64,6 +64,9 @@ Source5:       https://raw.githubusercontent.com/gmipf/packaging-media-preservat
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
 
+# %%check runs the packaged binary with it (aaru5-build.sh selftest).
+Source6:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/fedora/aaru5/aaru5-build.sh
+
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  tar
 BuildRequires:  xz
@@ -193,6 +196,11 @@ cat > %{buildroot}%{_datadir}/permissions/permissions.d/aaru5 <<EOF
 EOF
 
 install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/aaru5
+
+%check
+# Run the binary just installed, on this builder's CPU: on aarch64 the only run
+# of the arm64 binary before a user's (selftest in aaru5-build.sh).
+sh %{SOURCE6} selftest %{buildroot}%{aarudir}/aaru %{version}
 
 %post
 %set_permissions %{aarudir}/aaru

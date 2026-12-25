@@ -63,6 +63,9 @@ Source5:       aaru5.bash-completion
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
 
+# %%check runs the packaged binary with it (aaru5-build.sh selftest).
+Source6:        aaru5-build.sh
+
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  tar
 BuildRequires:  xz
@@ -199,6 +202,11 @@ install -d %{buildroot}%{_bindir}
 ln -sf %{aarudir}/aaru %{buildroot}%{_bindir}/aaru5
 
 install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/aaru5
+
+%check
+# Run the binary just installed, on this builder's CPU: on aarch64 the only run
+# of the arm64 binary before a user's (selftest in aaru5-build.sh).
+sh %{SOURCE6} selftest %{buildroot}%{aarudir}/aaru %{version}
 
 %post
 # Make the udev rule take effect on drives that are ALREADY connected. The file

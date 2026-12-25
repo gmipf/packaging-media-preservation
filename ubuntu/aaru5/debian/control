@@ -14,9 +14,14 @@ Maintainer: gmipf <gmipf64@gmail.com>
 #
 # gawk: the generator's parser uses awk, and Debian/Ubuntu point /usr/bin/awk at
 # mawk by default; installing gawk moves the alternative.
+#
+# libssl3: the self-test (debian/aaru5-build.sh) checksums an image, and for
+# that the binary dlopens libssl.so.3. Not libssl-dev, which is OpenSSL 4 on
+# Ubuntu 26.10.
 Build-Depends: debhelper-compat (= 13),
                gawk,
-               libicu-dev
+               libicu-dev,
+               libssl3
 Standards-Version: 4.6.2
 Homepage: https://github.com/aaru-dps/Aaru
 Rules-Requires-Root: no
