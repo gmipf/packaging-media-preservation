@@ -17,7 +17,7 @@
 
 Name:           aaru5
 Version:        %{aaruver}
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        Aaru 5.x stable data-preservation CLI (MPF-compatible)
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
