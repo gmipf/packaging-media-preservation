@@ -6,6 +6,8 @@
 # deps are declared by hand. The OPTIONS lists of mpf-cli(1) and mpf-check(1)
 # come from the binaries (execute_after_dh_auto_build); mpf-gui(1) is static.
 
+UPSTREAM_VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//')
+
 %:
 	dh $@
 
@@ -92,6 +94,17 @@ execute_after_dh_auto_build:
 	sh debian/mpf-manpage.sh ./MPF.Check debian/mpf-check.1.in /usr/lib > mpf-check.1
 
 override_dh_auto_test:
+
+# Run the three binaries in the package tree, on the builder's CPU (selftest in
+# debian/mpf-build.sh, the same file as fedora/mpf/); on arm64 the only run of
+# those binaries before a user's.
+execute_before_dh_builddeb:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/mpf-build.sh selftest "$(UPSTREAM_VERSION)" \
+	    debian/mpf-check/usr/lib/mpf-check/MPF.Check \
+	    debian/mpf-cli/usr/lib/mpf-cli/MPF.CLI \
+	    debian/mpf-gui/usr/lib/mpf-gui/MPF.Avalonia
+endif
 
 # Do not strip the self-contained single-file .NET binaries — stripping would
 # corrupt them and diverge from the published release.

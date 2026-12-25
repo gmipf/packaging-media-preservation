@@ -73,6 +73,9 @@ Source8:        https://raw.githubusercontent.com/gmipf/packaging-media-preserva
 # Older rpm configs (EL8) do not define %%{bash_completions_dir}; this is the
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
+
+# %%check runs the packaged binaries with it (mpf-build.sh selftest).
+Source10:       https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/fedora/mpf/mpf-build.sh
 # ONE icon master. The smaller hicolor sizes are rendered from it at build time
 # (see %%install) instead of being committed here as pre-rendered copies: five
 # files that have to be kept in lockstep are five chances to update four of them.
@@ -97,9 +100,14 @@ BuildRequires:  ImageMagick
 BuildRequires:  hicolor-icon-theme
 # %%build runs MPF.CLI and MPF.Check (see Source9). With invariant
 # globalization they load nothing beyond glibc, libgcc_s and libstdc++
-# (measured with LD_DEBUG, 2026-12-03), so the build root needs no ICU.
+# (measured with LD_DEBUG, 2026-12-03), so %%build needs no ICU (%%check does).
 BuildRequires:  libstdc++6
 BuildRequires:  gawk
+# %%check runs the three binaries: ICU for all of them, and libX11 and
+# fontconfig for the GUI to get as far as opening the display.
+BuildRequires:  libicu
+BuildRequires:  libX11-6
+BuildRequires:  libfontconfig1
 AutoReqProv:    no
 
 # Meta-package: pulls in all three subpackages.
@@ -599,6 +607,14 @@ install -m 0644 %{SOURCE6} %{buildroot}%{_mandir}/man1/mpf-gui.1
 # --- bash completions (mpf-gui takes no arguments) ---
 install -D -p -m 0644 %{SOURCE7} %{buildroot}%{bash_completions_dir}/mpf-check
 install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/mpf-cli
+
+%check
+# Run the three binaries just installed, on this builder's CPU: on aarch64 the
+# only run of the arm64 binaries before a user's (selftest in mpf-build.sh).
+sh %{SOURCE10} selftest '%{version}' \
+    %{buildroot}%{_libdir}/mpf-check/MPF.Check \
+    %{buildroot}%{_libdir}/mpf-cli/MPF.CLI \
+    %{buildroot}%{_libdir}/mpf-gui/MPF.Avalonia
 
 # =====================================================================
 
