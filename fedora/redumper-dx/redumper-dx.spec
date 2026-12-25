@@ -24,7 +24,7 @@
 
 Name:           redumper-dx
 Version:        %{rdbuild}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        redumper b%{rdbuild}, the build pinned by disc-xplorer
 
 License:        GPL-3.0-only
