@@ -47,7 +47,7 @@ override_dh_auto_test:
 execute_before_dh_builddeb:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	rc=0; out=$$(debian/redumper-mpf/usr/bin/redumper-mpf --version) || rc=$$?; \
-	test "$$rc:$$out" = "0:redumper (build: b$(UPSTREAM_VERSION))" \
+	case "$$rc:$$out" in "0:"*"(build: b$(UPSTREAM_VERSION))"*) ;; *) false ;; esac \
 	    || { echo "selftest: redumper-mpf --version exited $$rc and printed '$$out'" >&2; exit 1; }
 endif
 

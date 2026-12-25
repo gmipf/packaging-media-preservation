@@ -11,9 +11,10 @@
 #
 #   MPF.Avalonia        has no command line. Without a display it gets as far as
 #                       opening one -- the runtime, ICU, libX11, fontconfig and
-#                       Skia have loaded by then -- and aborts with "XOpenDisplay
-#                       failed". This proves that the program starts, not that it
-#                       draws a window.
+#                       Skia have loaded by then -- and aborts naming the display
+#                       ("XOpenDisplay failed"). Only that word is asked for, so a
+#                       reworded message does not fail a build. This proves that
+#                       the program starts, not that it draws a window.
 #
 # HOME is a scratch directory and the environment is cleared (so no DISPLAY),
 # nothing of the builder's is read or written.
@@ -56,7 +57,10 @@ done
 rc=0
 out=$(run "$5") || rc=$?
 case $out in
-    *"XOpenDisplay failed"*) ;;
+    *DllNotFoundException* | *"Unable to load"* | *"cannot open shared object"*)
+        printf '%s\n' "$out" >&2
+        fail "selftest: $5 lacks a library (exit status $rc)" ;;
+    *[Dd]isplay*) ;;
     *) printf '%s\n' "$out" >&2
        fail "selftest: $5 did not get as far as opening the display (exit status $rc)" ;;
 esac

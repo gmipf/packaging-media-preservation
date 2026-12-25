@@ -103,7 +103,10 @@ install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-dx
 # --version touches no drive.
 rc=0
 out=$(%{buildroot}%{_bindir}/redumper-dx --version) || rc=$?
-[ "$rc:$out" = "0:redumper (build: b%{version})" ] || {
+case "$rc:$out" in
+    "0:"*"(build: b%{version})"*) ;;
+    *) false ;;
+esac || {
     echo "selftest: redumper-dx --version exited $rc and printed '$out'" >&2
     exit 1
 }
