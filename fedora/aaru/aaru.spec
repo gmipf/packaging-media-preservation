@@ -20,7 +20,7 @@ Name:           aaru
 # watch-aaru-releases.yml rewrites %%{aaruver} alone. The 6.0.0 pre-releases
 # shipped as 6.0.0~alpha.N and 6.0.0~beta.N, which sort below 6.0.0.
 Version:        %{aaruver}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Data preservation suite for optical, magnetic and solid-state media
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
