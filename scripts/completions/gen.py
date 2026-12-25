@@ -161,8 +161,9 @@ def fetch(url, missing_ok=False):
     if hit and hit.is_file():
         return hit.read_bytes().decode("utf-8", errors="replace")
     req = urllib.request.Request(url, headers={"User-Agent": "packaging-media-preservation"})
-    for attempt in range(4):
-        time.sleep(5 * attempt)
+    # raw.githubusercontent answered 503 "Backend.max_conn reached" for more
+    # than the 30 s this once waited (two failure mails, 2026-12-25).
+    for pause in (5, 20, 60, 180, None):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = r.read()
@@ -171,8 +172,9 @@ def fetch(url, missing_ok=False):
             code = getattr(e, "code", None)
             if code == 404 and missing_ok:
                 return None
-            if attempt == 3 or (code is not None and code < 500 and code != 429):
+            if pause is None or (code is not None and code < 500 and code != 429):
                 die(f"{url}: {e}")
+            time.sleep(pause)
     if hit:
         hit.parent.mkdir(parents=True, exist_ok=True)
         hit.write_bytes(data)

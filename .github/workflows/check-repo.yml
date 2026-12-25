@@ -76,7 +76,17 @@ jobs:
       # revision its spec pins and fail if a committed copy differs -- a
       # generator change that was never run, or a hand edit to all three copies.
       # The pre-commit hook does the same, but only for a commit that touches them.
+      # Every source is fetched from a pinned tag or commit and filed by its
+      # URL, so a kept copy cannot be stale; only new pins go to the network.
+      - uses: actions/cache@v4
+        with:
+          path: .completion-cache
+          key: completions-${{ hashFiles('fedora/**/*.spec') }}
+          restore-keys: completions-
+
       - name: Bash completions are what the generator makes
+        env:
+          MEDIAPRES_COMPLETION_CACHE: ${{ github.workspace }}/.completion-cache
         run: python3 scripts/completions/gen.py check
 
   # Every pushed commit that changes a recipe, .packit.yaml or a workflow also
