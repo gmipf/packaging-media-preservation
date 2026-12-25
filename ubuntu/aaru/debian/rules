@@ -14,8 +14,9 @@ UPSTREAM_VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//
 # No compile. Generate the aaru(1) manpage: aaru-manpage.sh walks the shipped
 # binary's --help command tree and splices it into the curated template. It is
 # self-healing — if the prebuilt binary cannot start on this builder it emits
-# the curated page with a short note instead of failing the build. The upstream
-# version is passed as the .TH fallback for that degraded case.
+# the curated page with a short note instead of failing here (the self-test
+# below fails such a build). The upstream version is passed as the .TH fallback
+# for that degraded case.
 # %prep, in Debian's clothes: the binary tarball is the .orig, and the SOURCE
 # tarball (icons, the .desktop entry, the aaruformat MIME xml) comes in through
 # the .dsc's Debtransform-Files -- the .dsc's answer to an RPM spec's Source1:.
@@ -40,6 +41,14 @@ endif
 	sh debian/aaru-manpage.sh ./aaru debian/aaru.1.in "$(UPSTREAM_VERSION)" > debian/aaru.1
 
 override_dh_auto_test:
+
+# Run the binary in the package tree, on the builder's CPU (selftest in
+# debian/aaru-build.sh, the same file as fedora/aaru/); on arm64 the only run
+# of that binary before a user's.
+execute_before_dh_builddeb:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/aaru-build.sh selftest debian/aaru/usr/lib/aaru/aaru "$(UPSTREAM_VERSION)"
+endif
 
 # Do not touch the upstream release binary: it is a self-contained single-file
 # .NET publish shipped as-is; stripping / dwz would corrupt it and make the

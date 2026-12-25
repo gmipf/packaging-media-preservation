@@ -217,13 +217,13 @@ fi
 # --- rpmlint ----------------------------------------------------------------
 # 2026-10-13: 59 warnings, 0 errors. 45 were macros in comments and %changelog
 # text -- rpm expands those too, and the changelogs really did render wrong
-# (%license became the license string). Escaped as %%, now 0. The other 14 are
-# no-%check-section: these packages repackage upstream binaries and nothing
-# runs them at build time yet (dreamdump shows the shape: a selftest in
-# %check). They are DECLARED here instead of filtered blindly, and the list is
+# (%license became the license string). Escaped as %%, now 0. The other 14 were
+# no-%check-section, and every spec has a %check now (the dreamdump shape: it
+# runs the packaged binary). A spec that cannot run its binary at build time is
+# DECLARED here, with the reason, instead of filtered blindly, and the list is
 # checked both ways -- a spec that gains a %check must leave it, and a new spec
 # without one is red.
-NO_CHECK="aaru"
+NO_CHECK=""
 if have rpmlint; then
     mapfile -t specs < <(git ls-files 'fedora/*.spec' 'opensuse/*.spec')
     out=$(rpmlint "${specs[@]}" 2>&1)

@@ -63,6 +63,9 @@ Source6:       https://raw.githubusercontent.com/gmipf/packaging-media-preservat
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
 
+# %%check runs the packaged binary with it (aaru-build.sh selftest).
+Source7:        https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/fedora/aaru/aaru-build.sh
+
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  tar
 BuildRequires:  xz
@@ -197,9 +200,10 @@ tar -xJf %{SOURCE1} -C src
 #
 # The generator is self-healing: on a build root where the prebuilt binary
 # can't start (runtime-library SONAME drift), it ships the curated page
-# with a short note instead of failing the build. %%{version} is the .TH
-# version fallback for that degraded case. The prebuilt binary is known to
-# run on both Leap and Tumbleweed build roots (verified via mock).
+# with a short note instead of failing here (%%check fails such a build).
+# %%{version} is the .TH version fallback for that degraded case. The prebuilt
+# binary is known to run on both Leap and Tumbleweed build roots (verified via
+# mock).
 sh %{SOURCE3} ./aaru %{SOURCE2} %{version} > aaru.1
 
 %install
@@ -292,6 +296,11 @@ cat > %{buildroot}%{_datadir}/permissions/permissions.d/aaru <<EOF
 EOF
 
 install -D -p -m 0644 %{SOURCE6} %{buildroot}%{bash_completions_dir}/aaru
+
+%check
+# Run the binary just installed, on this builder's CPU: on aarch64 the only run
+# of the arm64 binary before a user's (selftest in aaru-build.sh).
+sh %{SOURCE7} selftest %{buildroot}%{aarudir}/aaru %{version}
 
 %post
 %set_permissions %{aarudir}/aaru

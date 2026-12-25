@@ -5,12 +5,15 @@ Maintainer: gmipf <gmipf64@gmail.com>
 # xz-utils: debian/rules unpacks upstream's source tarball (icons, .desktop, the
 # aaruformat MIME xml). It reaches the source tree through the .dsc's
 # Debtransform-Files rather than in a merged tarball we assemble ourselves.
+# libssl3: what the binary dlopens (libssl.so.3); on Ubuntu 26.10 libssl-dev is
+# OpenSSL 4.
 Build-Depends: debhelper-compat (= 13),
                gawk,
                imagemagick,
                libicu-dev,
                libkrb5-dev,
                libssl-dev,
+               libssl3,
                zlib1g-dev,
                libunwind-dev,
                xz-utils

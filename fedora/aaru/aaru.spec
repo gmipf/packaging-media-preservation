@@ -59,6 +59,9 @@ Source6:       aaru.bash-completion
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
 
+# %%check runs the packaged binary with it (aaru-build.sh selftest).
+Source7:        aaru-build.sh
+
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  tar
 BuildRequires:  xz
@@ -188,8 +191,8 @@ tar -xJf %{SOURCE1} -C src
 # binary can't start (e.g. a newer Fedora whose libicu/openssl SONAMEs
 # the self-contained .NET bundle was not linked against — currently
 # rawhide), it ships the curated page with a short note in place of the
-# generated reference instead of failing the build. %%{version} is passed
-# as the .TH version fallback for that degraded case.
+# generated reference instead of failing here (%%check fails such a build).
+# %%{version} is passed as the .TH version fallback for that degraded case.
 sh %{SOURCE3} ./aaru %{SOURCE2} %{version} > aaru.1
 
 %install
@@ -276,6 +279,11 @@ EOF
 chmod 0755 %{buildroot}%{_bindir}/aaru
 
 install -D -p -m 0644 %{SOURCE6} %{buildroot}%{bash_completions_dir}/aaru
+
+%check
+# Run the binary just installed, on this builder's CPU: on aarch64 the only run
+# of the arm64 binary before a user's (selftest in aaru-build.sh).
+sh %{SOURCE7} selftest %{buildroot}%{aarudir}/aaru %{version}
 
 %post
 # Make the udev rule take effect on drives that are ALREADY connected. The file
