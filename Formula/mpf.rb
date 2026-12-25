@@ -99,6 +99,7 @@ class Mpf < Formula
     mpfver, snapshot = version.to_s.split("-", 2)
     commit = snapshot.split(".").last
     assert_match "#{mpfver}-#{commit}", shell_output("#{bin}/mpf-cli version")
+    assert_match "#{mpfver}-#{commit}", shell_output("#{bin}/mpf-check version")
     config = (testpath/"Library/Application Support/mpf/config.json").read
     assert_match formula_opt_bin("gmipf/media-preservation/redumper-mpf").to_s, config
   end

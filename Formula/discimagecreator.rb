@@ -119,8 +119,10 @@ class Discimagecreator < Formula
     %w[default.dat driveOffset.txt C2ErrorProtect.txt ReadErrorProtect.txt].each do |data|
       assert_path_exists share/"DiscImageCreator"/data
     end
-    %w[EccEdc.out DVDAuth.out unscrambler.out].each do |helper|
-      assert_predicate libexec/helper, :executable?
-    end
+    # The helpers print their usage without arguments, EccEdc and DVDAuth with
+    # exit status 1.
+    assert_match "check <Type> <InFileName>", shell_output("#{bin}/eccedc 2>&1", 1)
+    assert_match "<DriveLetter> <ProtectType> <OutFile>", shell_output("#{bin}/dvdauth 2>&1", 1)
+    assert_match "GOD/WOD/DVD unscrambler", shell_output("#{bin}/unscrambler 2>&1")
   end
 end
