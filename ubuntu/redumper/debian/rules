@@ -13,11 +13,13 @@
 # what lets a reader see their binary is newer. Generated pages are the opposite
 # case and do stamp: see aaru, whose page is produced from --help at build time.
 
+UPSTREAM_VERSION := $(shell dpkg-parsechangelog -SVersion | sed -e 's/-[^-]*$$//')
+
 %:
 	dh $@
 
 # The upstream binary is prebuilt and statically linked — there is nothing to
-# configure, compile or test.
+# configure or compile (the self-test is below).
 #
 # On arm64, swap in the linux-arm64 binary. The .orig tarball (Debtransform-Tar)
 # is the linux-x64 zip, so bin/redumper arrives as the x86-64 build; the arm64
@@ -32,6 +34,16 @@ ifeq ($(DEB_HOST_ARCH),arm64)
 endif
 
 override_dh_auto_test:
+
+# Run the binary in the package tree, on the builder's CPU; on arm64 the only run
+# of that binary before a user's. redumper exits 0 on some errors, so its output
+# decides. --version touches no drive.
+execute_before_dh_builddeb:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	rc=0; out=$$(debian/redumper/usr/bin/redumper --version) || rc=$$?; \
+	test "$$rc:$$out" = "0:redumper (build: b$(UPSTREAM_VERSION))" \
+	    || { echo "selftest: redumper --version exited $$rc and printed '$$out'" >&2; exit 1; }
+endif
 
 # Do not touch the upstream release binary: it is statically linked and
 # shipped as-is by upstream. Stripping / dwz would only risk corrupting it and

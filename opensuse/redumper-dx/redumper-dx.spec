@@ -115,6 +115,17 @@ EOF
 
 install -D -p -m 0644 %{SOURCE5} %{buildroot}%{bash_completions_dir}/redumper-dx
 
+%check
+# The packaged binary has to run on the build architecture and name this build.
+# redumper exits 0 on some errors, so its output decides, not only the status.
+# --version touches no drive.
+rc=0
+out=$(%{buildroot}%{_bindir}/redumper-dx --version) || rc=$?
+[ "$rc:$out" = "0:redumper (build: b%{version})" ] || {
+    echo "selftest: redumper-dx --version exited $rc and printed '$out'" >&2
+    exit 1
+}
+
 %post
 %set_permissions %{_bindir}/redumper-dx
 
