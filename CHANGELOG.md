@@ -24,6 +24,13 @@ Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
 lines are indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-25
+
+- `aaru` and `aaru5` on Fedora 45 and rawhide now require `openssl3-libs`.
+  Until this day they stopped with "No usable version of libssl was found" at
+  their first checksum: OpenSSL 4 is the system library there, and these .NET
+  builds do not load it.
+
 ## 2026-12-16
 
 - Ubuntu 26.10 for every package on OBS, x86_64 and aarch64 (`ciderpress2`
