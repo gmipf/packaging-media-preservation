@@ -62,6 +62,9 @@ Source9:        dvdauth.bash-completion
 # Older rpm configs (EL8) do not define %%{bash_completions_dir}; this is the
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
+
+# %%check runs the packaged programs with it (discimagecreator-build.sh selftest).
+Source10:       discimagecreator-build.sh
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  gcc-c++
@@ -255,6 +258,11 @@ ln -s discimagecreator %{buildroot}%{bash_completions_dir}/DiscImageCreator.out
 install -D -p -m 0644 %{SOURCE7} %{buildroot}%{bash_completions_dir}/eccedc
 install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/unscrambler
 install -D -p -m 0644 %{SOURCE9} %{buildroot}%{bash_completions_dir}/dvdauth
+
+%check
+# Run the four programs just installed, on this builder's CPU (selftest in
+# discimagecreator-build.sh).
+sh %{SOURCE10} selftest %{buildroot}%{dicdir}
 
 %post
 # Make the udev rule take effect on drives that are ALREADY connected. The file

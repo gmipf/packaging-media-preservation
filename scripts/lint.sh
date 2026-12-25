@@ -223,7 +223,7 @@ fi
 # %check). They are DECLARED here instead of filtered blindly, and the list is
 # checked both ways -- a spec that gains a %check must leave it, and a new spec
 # without one is red.
-NO_CHECK="aaru discimagecreator mpf"
+NO_CHECK="aaru mpf"
 if have rpmlint; then
     mapfile -t specs < <(git ls-files 'fedora/*.spec' 'opensuse/*.spec')
     out=$(rpmlint "${specs[@]}" 2>&1)

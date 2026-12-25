@@ -66,6 +66,9 @@ Source9:        https://raw.githubusercontent.com/gmipf/packaging-media-preserva
 # path it stands for everywhere it does.
 %{!?bash_completions_dir:%global bash_completions_dir %{_datadir}/bash-completion/completions}
 
+# %%check runs the packaged programs with it (discimagecreator-build.sh selftest).
+Source10:       https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/fedora/discimagecreator/discimagecreator-build.sh
+
 Source99:       https://raw.githubusercontent.com/gmipf/packaging-media-preservation/main/opensuse/discimagecreator/discimagecreator-rpmlintrc
 
 ExclusiveArch:  x86_64 aarch64
@@ -263,6 +266,11 @@ ln -s discimagecreator %{buildroot}%{bash_completions_dir}/DiscImageCreator.out
 install -D -p -m 0644 %{SOURCE7} %{buildroot}%{bash_completions_dir}/eccedc
 install -D -p -m 0644 %{SOURCE8} %{buildroot}%{bash_completions_dir}/unscrambler
 install -D -p -m 0644 %{SOURCE9} %{buildroot}%{bash_completions_dir}/dvdauth
+
+%check
+# Run the four programs just installed, on this builder's CPU (selftest in
+# discimagecreator-build.sh).
+sh %{SOURCE10} selftest %{buildroot}%{dicdir}
 
 %post
 %set_permissions %{dicdir}/DiscImageCreator.out

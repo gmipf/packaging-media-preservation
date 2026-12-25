@@ -93,6 +93,14 @@ override_dh_auto_build:
 # No meson tests we want to run.
 override_dh_auto_test:
 
+# Run the four programs in the package tree, after stripping, on the builder's CPU
+# (selftest in debian/discimagecreator-build.sh, the same file as
+# fedora/discimagecreator/).
+execute_before_dh_builddeb:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	sh debian/discimagecreator-build.sh selftest debian/discimagecreator/usr/lib/discimagecreator
+endif
+
 # meson installs the dumper to /usr/bin/DiscImageCreator and its data to
 # /usr/share/DiscImageCreator/. Reorganize into the libexec + lowercase-data
 # layout (parity with fedora): real binaries under /usr/lib/discimagecreator/,
