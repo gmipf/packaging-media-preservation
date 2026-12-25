@@ -159,12 +159,20 @@ jobs:
       # en_US.UTF-8: without glibc-langpack-en it warns that it cannot set
       # that locale, and rpmlint reports the warning (run 49617425681).
       - name: Install the linters
-        run: >-
-          dnf -y -q --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
-          install git-core tar gzip /usr/bin/dpkg-parsechangelog /usr/bin/shellcheck
-          /usr/bin/xmllint /usr/bin/desktop-file-validate /usr/bin/yamllint /usr/bin/packit
-          /usr/bin/rpmlint /usr/bin/groff rpm-build systemd-rpm-macros python3-rpm-macros
-          glibc-langpack-en python3 bash-completion /usr/bin/dash /usr/bin/cmp /usr/bin/jq
+        # Repeated: Fedora's mirror list was unreachable for a moment on 2026-12-25
+        # (check-repo run 51717243230), and a red job here mails a failure.
+        run: |
+          for wait in 30 90 240 0; do
+            dnf -y -q --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264 \
+              install git-core tar gzip /usr/bin/dpkg-parsechangelog \
+              /usr/bin/shellcheck /usr/bin/xmllint \
+              /usr/bin/desktop-file-validate /usr/bin/yamllint /usr/bin/packit \
+              /usr/bin/rpmlint /usr/bin/groff rpm-build systemd-rpm-macros \
+              python3-rpm-macros glibc-langpack-en python3 bash-completion \
+              /usr/bin/dash /usr/bin/cmp /usr/bin/jq && break
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
 
       # Not packaged for Fedora. The release binary, pinned by version AND by
       # checksum -- the hash below was read from a download verified against the
