@@ -92,7 +92,9 @@ sed -e 's|@VERSION@|%{version}|g' -e 's|@LIBDIR@|%{_libdir}|g' %{SOURCE2} > aaru
 %install
 install -D -p -m 0755 aaru-tui %{buildroot}%{tuidir}/aaru-tui
 install -d %{buildroot}%{_bindir} %{buildroot}%{ncursesdir}
-ln -s %{_libdir}/libncursesw.so.5 %{buildroot}%{ncursesdir}/libncursesw.so.6
+# Relative, as openSUSE wants it: an absolute link is rewritten to this by
+# brp-25-symlink, which the build service runs after %%install.
+ln -s ../../libncursesw.so.5 %{buildroot}%{ncursesdir}/libncursesw.so.6
 sh %{SOURCE3} wrapper %{tuidir}/aaru-tui %{ncursesdir} > %{buildroot}%{_bindir}/aaru-tui
 chmod 0755 %{buildroot}%{_bindir}/aaru-tui
 install -D -p -m 0644 aaru-tui.1 %{buildroot}%{_mandir}/man1/aaru-tui.1
@@ -100,7 +102,14 @@ install -D -p -m 0644 aaru-tui.1 %{buildroot}%{_mandir}/man1/aaru-tui.1
 %check
 # Run the program just installed, on this builder's CPU: the screen has to name
 # this version. On aarch64 the only run of the arm64 build before a user's.
-sh %{SOURCE3} selftest %{buildroot}%{tuidir}/aaru-tui %{version} %{buildroot}%{ncursesdir}
+# The shipped ncurses link dangles inside the buildroot, which holds no system
+# libraries (openSUSE's ncurses 6 would be loaded instead: exit 255). So a copy
+# of the link goes into a tree that has the ncurses 5 library where an installed
+# system has it.
+mkdir -p check%{ncursesdir}
+ln -sf %{_libdir}/libncursesw.so.5 check%{_libdir}/libncursesw.so.5
+cp -P %{buildroot}%{ncursesdir}/libncursesw.so.6 check%{ncursesdir}/
+sh %{SOURCE3} selftest %{buildroot}%{tuidir}/aaru-tui %{version} "$PWD/check%{ncursesdir}"
 sh -n %{buildroot}%{_bindir}/aaru-tui
 # After every post-install step of this distro's rpm: still the upstream file.
 cmp aaru-tui %{buildroot}%{tuidir}/aaru-tui
