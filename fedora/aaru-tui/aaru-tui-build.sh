@@ -56,6 +56,11 @@ case "${1:-}" in
         [ $# -eq 3 ] || [ $# -eq 4 ] || fail "usage: aaru-tui-build.sh selftest <aaru-tui-binary> <version> [<library-dir>]"
         BIN=$2
         WANT=$(printf '%s' "$3" | tr '~' '-')
+        LIBDIR=${4:-}
+        # The test starts the program from another directory, and debian/rules
+        # passes paths relative to the source tree.
+        case $BIN in /*) ;; *) BIN=$PWD/$BIN ;; esac
+        case $LIBDIR in "" | /*) ;; *) LIBDIR=$PWD/$LIBDIR ;; esac
         [ -x "$BIN" ] || fail "selftest: $BIN not found or not executable"
         dir=$(mktemp -d)
         trap 'rm -rf "$dir"' EXIT
@@ -71,7 +76,7 @@ http_proxy=http://127.0.0.1:9
 https_proxy=http://127.0.0.1:9'
         [ "$got" = "$expect" ] || { printf '%s\n' "$got" >&2; fail "selftest: the wrapper does not hand over the closed proxy"; }
 
-        wrapper "$BIN" "${4:-}" > "$dir/aaru-tui"
+        wrapper "$BIN" "$LIBDIR" > "$dir/aaru-tui"
         chmod 0755 "$dir/aaru-tui"
         python3 - "$dir" "$WANT" <<'PY'
 import fcntl, os, pty, re, select, signal, struct, sys, termios, time
