@@ -44,6 +44,7 @@ case "$TOOL" in
   mpf)      PKG=mpf;               SPEC=fedora/mpf/mpf.spec;                             BR=build-mpf ;;
   dic)      PKG=discimagecreator;  SPEC=fedora/discimagecreator/discimagecreator.spec;  BR=build-dic ;;
   aaru)     PKG=aaru;              SPEC=fedora/aaru/aaru.spec;                           BR=build-aaru ;;
+  aaru-tui) PKG=aaru-tui;          SPEC=fedora/aaru-tui/aaru-tui.spec;                   BR=build-aaru-tui ;;
   aaru5)    PKG=aaru5;             SPEC=fedora/aaru5/aaru5.spec;                         BR=build-aaru5 ;;
   # Pinned redumper build + the GUI coupled to it. Note the branch names are
   # NOT prefixes of build-redumper in the regex sense — .packit.yaml anchors
@@ -59,7 +60,7 @@ case "$TOOL" in
   greaseweazle) PKG=greaseweazle;  SPEC=fedora/greaseweazle/greaseweazle.spec;           BR=build-greaseweazle ;;
   redumper-dx)  PKG=redumper-dx;   SPEC=fedora/redumper-dx/redumper-dx.spec;             BR=build-redumper-dx ;;
   disc-xplorer) PKG=disc-xplorer;  SPEC=fedora/disc-xplorer/disc-xplorer.spec;           BR=build-disc-xplorer ;;
-  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan|ciderpress2|ps3dec|greaseweazle|redumper-dx|disc-xplorer>" >&2; exit 2 ;;
+  *) echo "usage: $0 <redumper|mpf|dic|aaru|aaru-tui|aaru5|redumper-rgui|redumper-mpf|redumper-gui|dreamdump|protectionscan|ciderpress2|ps3dec|greaseweazle|redumper-dx|disc-xplorer>" >&2; exit 2 ;;
 esac
 
 ROOT=$(git rev-parse --show-toplevel)
