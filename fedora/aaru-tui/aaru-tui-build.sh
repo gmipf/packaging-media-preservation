@@ -93,7 +93,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 # escape sequences out, then look for the version the title bar shows
 strip = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b[=>]")
 version = re.compile(rb"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\+[0-9a-f]{7}")
-out, shown, end = b"", None, time.time() + 600
+out, shown, gone, end = b"", None, False, time.time() + 600
 while time.time() < end and not shown:
     ready, _, _ = select.select([fd], [], [], 0.5)
     if not ready:
@@ -101,20 +101,40 @@ while time.time() < end and not shown:
     try:
         chunk = os.read(fd, 65536)
     except OSError:
-        break
+        chunk = b""
     if not chunk:
+        gone = True
         break
     out += chunk
     found = version.search(strip.sub(b"", out))
     shown = found and found.group(1).decode()
-try:
-    os.killpg(pid, signal.SIGKILL)
-except ProcessLookupError:
-    pass
-os.waitpid(pid, 0)
+# A program that closed the terminal by itself gets time to exit, so that its
+# own status is reported and not our kill.
+status, limit = None, time.time() + (20 if gone else 0)
+while status is None:
+    done, code = os.waitpid(pid, os.WNOHANG)
+    if done:
+        status = code
+    elif time.time() >= limit:
+        break
+    else:
+        time.sleep(0.2)
+if status is None:
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    status = os.waitpid(pid, 0)[1]
+    ended = "still running, killed by the test"
+elif os.WIFSIGNALED(status):
+    ended = f"died of signal {os.WTERMSIG(status)}"
+else:
+    ended = f"exited with status {os.WEXITSTATUS(status)}"
 if shown != want:
     sys.stderr.write(strip.sub(b" ", out).decode("utf-8", "replace")[-2000:] + "\n")
-    sys.exit(f"aaru-tui-build.sh: selftest: expected {want} on the screen, saw {shown or 'no version'}")
+    sys.stderr.write(f"last bytes of {len(out)}: {out[-600:]!r}\n")
+    sys.exit(f"aaru-tui-build.sh: selftest: expected {want} on the screen, saw "
+             f"{shown or 'no version'}; the program {ended}")
 PY
         echo "selftest ok: aaru-tui is $WANT on $(uname -m) and the wrapper keeps it off the network" >&2
         ;;
