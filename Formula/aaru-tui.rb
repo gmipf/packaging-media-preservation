@@ -69,19 +69,33 @@ class AaruTui < Formula
     ENV["TERM"] = "xterm-256color"
     escapes = %r{\e\[[0-?]*[ -/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)|\e[()][A-Z0-9]|\e[=>]}
     shown = nil
+    screen = "".b
     PTY.spawn(bin/"aaru-tui") do |output, _input, pid|
       output.winsize = [40, 120]
-      screen = "".b
-      deadline = Time.now + 300
-      while shown.nil? && Time.now < deadline
-        next unless output.wait_readable(1)
+      begin
+        # Homebrew stops a test after 300 s: give up well before that, so the
+        # screen can still be reported.
+        deadline = Time.now + 120
+        while shown.nil? && Time.now < deadline
+          next unless output.wait_readable(1)
 
-        screen << output.readpartial(65536)
-        shown = screen.gsub(escapes, "")[/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\+\h{7}/, 1]
+          screen << output.readpartial(65536)
+          shown = screen.gsub(escapes, "")[/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\+\h{7}/, 1]
+        end
+      rescue EOFError, Errno::EIO
+        # the program ended on its own
       end
       Process.kill("KILL", pid)
+      # macOS keeps a killed process until its pending terminal output is read,
+      # and Process.wait would not return.
+      begin
+        output.readpartial(65536) while output.wait_readable(1)
+      rescue EOFError, Errno::EIO
+        # nothing left
+      end
       Process.wait(pid)
     end
-    assert_equal version.to_s, shown
+    puts screen.gsub(escapes, " ")[/.{0,2000}\z/m] if shown.nil?
+    assert_equal version.to_s, shown.to_s
   end
 end
