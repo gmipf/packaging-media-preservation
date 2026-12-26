@@ -13,7 +13,7 @@
 
 Name:           aaru-tui
 Version:        %{aaruver}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Browse and inspect disk and disc images in a terminal
 
 License:        GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT
