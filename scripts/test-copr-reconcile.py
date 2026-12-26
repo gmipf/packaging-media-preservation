@@ -337,18 +337,27 @@ def chroot_checks():
              "epel-8-x86_64": {"state": "succeeded", "pkg_version": "1.1-1"},
              "epel-10-x86_64": {"state": "running", "pkg_version": None},
              "epel-11-x86_64": {"state": "failed", "pkg_version": WANT}}
-    try:
-        rec.expected_chroots(["fedora-stable"], chroots, fedora)
-        unread = False
-    except ValueError:
-        unread = True
+    def readable(target):
+        try:
+            rec.expected_chroots([target], chroots, fedora)
+        except ValueError:
+            return False
+        return True
+
+    # The script reads .packit.yaml only on a schedule: a target form it cannot
+    # read would be red there, hours after the push that wrote it (25.12.2026).
+    unreadable = sorted({t for job in rec.jobs(HERE.parent) for t in job[4] if not readable(t)})
     return {
+        "every target in .packit.yaml can be read": unreadable == [],
+        "rhel+epel-10 named: that one, not epel-10": readable("rhel+epel-10-x86_64")
+        and got("rhel+epel-10-x86_64") == ["rhel+epel-10-x86_64"],
+        "there is no rhel+epel-all alias": not readable("rhel+epel-all-x86_64"),
         "fedora-all: no end-of-life release, one arch": got("fedora-all-x86_64")
         == ["fedora-44-x86_64", "fedora-rawhide-x86_64"],
         "epel-all: every EPEL, rhel+epel too": got("epel-all-x86_64")
         == ["epel-10-x86_64", "epel-11-x86_64", "epel-8-x86_64", "rhel+epel-10-x86_64"],
         "epel-10: that one, not rhel+epel": got("epel-10-x86_64") == ["epel-10-x86_64"],
-        "an unknown target form is refused": unread,
+        "an unknown target form is refused": not readable("fedora-stable"),
         "lacking: old version, failed, never built; not the one in flight": rec.lacking(
             WANT, {"fedora-44-x86_64", "fedora-rawhide-x86_64", "epel-8-x86_64", "epel-10-x86_64",
                    "epel-11-x86_64", "rhel+epel-10-x86_64"}, built)

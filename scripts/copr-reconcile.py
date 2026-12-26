@@ -246,11 +246,12 @@ def expected_chroots(targets, chroots, fedora):
     form this does not know: an unread target is not a covered one."""
     out = set()
     for target in targets:
-        m = re.fullmatch(r"(fedora|epel)-(all|\d+)-(x86_64|aarch64)", target)
+        # rhel+epel is only ever named with a release; epel-all covers it too.
+        m = re.fullmatch(r"(fedora|epel|rhel\+epel(?!-all))-(all|\d+)-(x86_64|aarch64)", target)
         if not m:
             raise ValueError(f"cannot read the packit target {target!r}")
         dist, rel, arch = m.groups()
-        prefix = "(?:epel|rhel\\+epel)" if dist == "epel" and rel == "all" else dist
+        prefix = "(?:epel|rhel\\+epel)" if dist == "epel" and rel == "all" else re.escape(dist)
         for c in chroots:
             got = re.fullmatch(rf"{prefix}-(\d+|rawhide)-{arch}", c)
             if got and rel in ("all", got[1]) and (dist != "fedora" or got[1] in fedora):
