@@ -319,7 +319,9 @@ builds MPF bundles (`redumper-mpf`, `aaru5`, `dreamdump`). It reads MPF's
 `publish-nix.sh` at the commit our mpf packages ship (not at MPF's master, which
 is ahead while mpf is held or behind), and takes a version only when all of its
 Linux downloads of a dumper name the same one (`scripts/upstream-version.py`);
-`scripts/status.sh` asks the same way. Each pin is taken on its own: one that
+`scripts/status.sh` asks the same way. `watch-mpf-rolling.yml` starts it right
+after an MPF bump, so the pins follow without waiting for its schedule (which
+stays as the fallback). Each pin is taken on its own: one that
 cannot be moved (the `aaru5` stop, a failed guard, a download that is not there,
 a version lower than ours) is put back and turns the run red at the end, and the
 others are still committed, pushed, triggered and tested.

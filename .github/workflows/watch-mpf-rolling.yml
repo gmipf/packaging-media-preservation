@@ -450,6 +450,31 @@ jobs:
     uses: ./.github/workflows/obs-trigger.yml
     secrets: inherit
 
+  # The consumer pins (redumper-mpf, aaru5, dreamdump) follow the MPF commit we
+  # ship: start watch-consumer-pins right after a bump instead of leaving them to
+  # its schedule, which GitHub fired only every 4-8 h in December 2026. A start
+  # that does not get through is a warning, not a red run: that schedule still
+  # moves the pins, so there is nothing for a person to do.
+  # (scripts/lint.sh checks that the workflow named here exists and takes a
+  # dispatch, and that this job may send it: workflow-perms.py.)
+  pins:
+    needs: watch
+    if: always() && needs.watch.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Start watch-consumer-pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wait in 20 60 0; do
+            gh workflow run watch-consumer-pins.yml --repo "$GITHUB_REPOSITORY" --ref main && exit 0
+            [ "$wait" = 0 ] || sleep "$wait"
+          done
+          echo "::warning::watch-consumer-pins could not be started (see above). Its own schedule still moves the pins, only later."
+
   # Build and test the bumped formula and cask on real Macs. A push made with the
   # workflow's own token starts no other workflow, so homebrew.yml would not run
   # on this commit by itself. always(): the checks after the push (glibc guard,

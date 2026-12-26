@@ -9,12 +9,19 @@ a permission stops watching altogether. actionlint does not check this
 (measured 2026-12-01: rc 0 with `actions: write` missing in a caller), and
 nothing else would say so before the push.
 
+The same question for `gh workflow run <x>.yml` in a `run:` block: the target
+must exist and take a workflow_dispatch, and the job must grant actions: write.
+Such a start may end in a warning only (watch-mpf-rolling's job pins), so a
+renamed target or a missing permission would otherwise never be heard of.
+
   workflow-perms.py [<repo root>]
-      0 every call grants enough · 1 a call grants less, or cannot be checked
-      (the calling job names no permissions and neither does its workflow:
-      then the repository's default decides, which no file shows).
+      0 every call and start grants enough · 1 one does not, or cannot be
+      checked (the job names no permissions and neither does its workflow:
+      then the repository's default decides, which no file shows; a start
+      whose target is not a literal file name).
 """
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -43,6 +50,36 @@ def load(path):
     return yaml.safe_load(path.read_text()) or {}
 
 
+def takes_dispatch(wf):
+    # YAML 1.1 reads the bare key `on` as True.
+    on = wf.get("on", wf.get(True)) or {}
+    return "workflow_dispatch" in ([on] if isinstance(on, str) else on)
+
+
+def starts(job):
+    """What each `gh workflow run` of this job names (comment lines aside)."""
+    for step in job.get("steps") or []:
+        script = str((step or {}).get("run", "")).replace("\\\n", " ")
+        for line in script.splitlines():
+            if not line.lstrip().startswith("#"):
+                yield from re.findall(r"\bgh\s+workflow\s+run\s+(\S+)", line)
+
+
+def start_faults(wf_dir, where, target, granted):
+    """What keeps one `gh workflow run` from ever working; [] for nothing."""
+    if not re.fullmatch(r"[\w.-]+\.ya?ml", target):
+        return [f"{where}: `gh workflow run {target}` names no literal workflow file, so it cannot be checked"]
+    faults = []
+    path = wf_dir / target
+    if not path.is_file():
+        faults.append(f"{where}: starts {target}, which does not exist")
+    elif not takes_dispatch(load(path)):
+        faults.append(f"{where}: starts {target}, which has no workflow_dispatch trigger")
+    if (granted or {}).get("actions", 0) < LEVEL["write"]:
+        faults.append(f"{where}: starts {target} without stating actions: write")
+    return faults
+
+
 def main(argv):
     root = pathlib.Path(argv[0]) if argv else pathlib.Path(
         subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
@@ -52,11 +89,15 @@ def main(argv):
     if not files:
         print(f"no workflow in {wf_dir} -- the layout moved", file=sys.stderr)
         return 1
-    probs, calls = [], 0
+    probs, calls, dispatches = [], 0, 0
     for f in files:
         wf = load(f)
         top = perms(wf.get("permissions"))
         for job_id, job in (wf.get("jobs") or {}).items():
+            own = perms((job or {}).get("permissions"))
+            for target in starts(job or {}):
+                dispatches += 1
+                probs += start_faults(wf_dir, f"{f.name} job {job_id}", target, top if own is None else own)
             uses = (job or {}).get("uses", "")
             if not uses.startswith("./.github/workflows/"):
                 continue
@@ -89,7 +130,8 @@ def main(argv):
     if probs:
         print("\n".join(probs), file=sys.stderr)
         return 1
-    print(f"workflow permissions: all {calls} calls of this repository's workflows grant what they ask for")
+    print(f"workflow permissions: all {calls} calls of this repository's workflows grant what they ask for, "
+          f"and all {dispatches} `gh workflow run` can work")
     return 0
 
 

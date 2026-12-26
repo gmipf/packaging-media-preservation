@@ -50,6 +50,7 @@ name: watch-consumer-pins
 # again, which is the point: the exception has to be re-stated to keep existing.
 
 on:
+  # watch-mpf-rolling.yml also starts this right after an MPF bump (its job pins).
   schedule:
     - cron: '47 * * * *'
   workflow_dispatch:
