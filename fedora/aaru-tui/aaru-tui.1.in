@@ -77,7 +77,10 @@ directly skips the script, and the report is sent.
 .SH FILES
 .TP
 .I /usr/bin/aaru\-tui
-The start script described above.
+The start script described above. On openSUSE it also makes the program load
+ncurses 5, from
+.IR @LIBDIR@/aaru\-tui/ncurses5/ :
+with openSUSE's ncurses 6 it does not start.
 .TP
 .I @LIBDIR@/aaru\-tui/aaru\-tui
 Upstream's self\-contained .NET program, unmodified.

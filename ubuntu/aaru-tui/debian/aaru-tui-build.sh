@@ -1,8 +1,11 @@
 #!/bin/sh
 # Build-time helper for the aaru-tui package.
 #
-#   aaru-tui-build.sh wrapper <aaru-tui-path>
-#   aaru-tui-build.sh selftest <aaru-tui-binary> <version>
+#   aaru-tui-build.sh wrapper <aaru-tui-path> [<library-dir>]
+#   aaru-tui-build.sh selftest <aaru-tui-binary> <version> [<library-dir>]
+#
+# <library-dir> is openSUSE only: a directory the script puts in front of
+# LD_LIBRARY_PATH, with libncursesw.so.6 as a link to the ncurses 5 build.
 #
 # wrapper prints /usr/bin/aaru-tui. aaru-tui 6.0.0 reports to the Aaru
 # developers' Sentry server at every start, with the command line, and does not
@@ -31,17 +34,26 @@ http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9
 HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9
 export http_proxy https_proxy HTTP_PROXY HTTPS_PROXY
 unset no_proxy NO_PROXY
-exec $1 "\$@"
 EOF
+    if [ -n "${2:-}" ]; then
+        cat <<EOF
+# openSUSE builds ncurses 6 without the variables aaru-tui's screen driver reads
+# (stdscr, COLOR_PAIRS), so it stops before it draws anything. Its ncurses 5
+# build has them: the directory below holds libncursesw.so.6 as a link to that.
+LD_LIBRARY_PATH=$2\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH
+EOF
+    fi
+    printf 'exec %s "$@"\n' "$1"
 }
 
 case "${1:-}" in
     wrapper)
-        [ $# -eq 2 ] || fail "usage: aaru-tui-build.sh wrapper <aaru-tui-path>"
-        wrapper "$2"
+        [ $# -eq 2 ] || [ $# -eq 3 ] || fail "usage: aaru-tui-build.sh wrapper <aaru-tui-path> [<library-dir>]"
+        wrapper "$2" "${3:-}"
         ;;
     selftest)
-        [ $# -eq 3 ] || fail "usage: aaru-tui-build.sh selftest <aaru-tui-binary> <version>"
+        [ $# -eq 3 ] || [ $# -eq 4 ] || fail "usage: aaru-tui-build.sh selftest <aaru-tui-binary> <version> [<library-dir>]"
         BIN=$2
         WANT=$(printf '%s' "$3" | tr '~' '-')
         [ -x "$BIN" ] || fail "selftest: $BIN not found or not executable"
@@ -59,7 +71,7 @@ http_proxy=http://127.0.0.1:9
 https_proxy=http://127.0.0.1:9'
         [ "$got" = "$expect" ] || { printf '%s\n' "$got" >&2; fail "selftest: the wrapper does not hand over the closed proxy"; }
 
-        wrapper "$BIN" > "$dir/aaru-tui"
+        wrapper "$BIN" "${4:-}" > "$dir/aaru-tui"
         chmod 0755 "$dir/aaru-tui"
         python3 - "$dir" "$WANT" <<'PY'
 import fcntl, os, pty, re, select, signal, struct, sys, termios, time

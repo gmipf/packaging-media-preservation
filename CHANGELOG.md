@@ -29,7 +29,9 @@ lines are indented. Every other line is free text and is not checked.
 - Added `aaru-tui` on Fedora, EPEL, openSUSE, Debian, Ubuntu and macOS. Aaru's
   text user interface, which browses and inspects image files. Not on EPEL 8.
   Upstream's program sends a report to the Aaru developers' server at every
-  start without asking; the packages start it so that nothing is sent.
+  start without asking; the packages start it so that nothing is sent. On
+  openSUSE they also make it load ncurses 5: with openSUSE's ncurses 6 it does
+  not start.
 
 ## 2026-12-25
 

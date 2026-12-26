@@ -10,6 +10,13 @@
 %global aaruver            6.0.0
 %global aarutag            v%{aaruver}
 %global tuidir             %{_libdir}/aaru-tui
+# openSUSE builds ncurses 6 reentrant: it has no stdscr or COLOR_PAIRS variable,
+# which aaru-tui's screen driver reads, so it dies before it draws (exit 255,
+# measured 2026-12-26 on Leap 16.0, 16.1 and Tumbleweed). The ncurses 5 build
+# has both. The start script puts this directory in front of LD_LIBRARY_PATH; it
+# holds libncursesw.so.6, the name the program loads first, as a link to
+# libncursesw.so.5.
+%global ncursesdir         %{tuidir}/ncurses5
 
 Name:           aaru-tui
 Version:        %{aaruver}
@@ -45,35 +52,17 @@ BuildRequires:  diffutils
 # %%check runs the program, so what it loads at run time is needed in the build
 # root as well. .NET loads ICU and OpenSSL with dlopen, the text UI loads
 # ncurses the same way (measured 2026-12-26 from /proc/<pid>/maps), so no
-# automatic dependency names them. openSUSE names ICU and zlib differently.
-%if 0%{?suse_version}
+# automatic dependency names them.
 BuildRequires:  libicu
 BuildRequires:  libopenssl3
 BuildRequires:  libz1
 BuildRequires:  libstdc++6
-%else
-BuildRequires:  libicu
-BuildRequires:  openssl-libs
-BuildRequires:  zlib
-BuildRequires:  libstdc++
-%endif
-BuildRequires:  libncursesw.so.6()(64bit)
+BuildRequires:  libncursesw.so.5()(64bit)
 
 Requires:       libicu
-Requires:       libncursesw.so.6()(64bit)
-%if 0%{?suse_version}
 Requires:       libopenssl3
 Requires:       libz1
-%else
-Requires:       openssl-libs
-Requires:       zlib
-%endif
-# Fedora 45 made OpenSSL 4 the system library. This .NET build looks for
-# libssl.so.3 and older only.
-%if 0%{?fedora} >= 45
-BuildRequires:  openssl3-libs
-Requires:       openssl3-libs
-%endif
+Requires:       libncursesw.so.5()(64bit)
 
 %description
 aaru-tui is the text user interface of the Aaru data preservation suite. It
@@ -102,15 +91,16 @@ sed -e 's|@VERSION@|%{version}|g' -e 's|@LIBDIR@|%{_libdir}|g' %{SOURCE2} > aaru
 
 %install
 install -D -p -m 0755 aaru-tui %{buildroot}%{tuidir}/aaru-tui
-install -d %{buildroot}%{_bindir}
-sh %{SOURCE3} wrapper %{tuidir}/aaru-tui > %{buildroot}%{_bindir}/aaru-tui
+install -d %{buildroot}%{_bindir} %{buildroot}%{ncursesdir}
+ln -s %{_libdir}/libncursesw.so.5 %{buildroot}%{ncursesdir}/libncursesw.so.6
+sh %{SOURCE3} wrapper %{tuidir}/aaru-tui %{ncursesdir} > %{buildroot}%{_bindir}/aaru-tui
 chmod 0755 %{buildroot}%{_bindir}/aaru-tui
 install -D -p -m 0644 aaru-tui.1 %{buildroot}%{_mandir}/man1/aaru-tui.1
 
 %check
 # Run the program just installed, on this builder's CPU: the screen has to name
 # this version. On aarch64 the only run of the arm64 build before a user's.
-sh %{SOURCE3} selftest %{buildroot}%{tuidir}/aaru-tui %{version}
+sh %{SOURCE3} selftest %{buildroot}%{tuidir}/aaru-tui %{version} %{buildroot}%{ncursesdir}
 sh -n %{buildroot}%{_bindir}/aaru-tui
 # After every post-install step of this distro's rpm: still the upstream file.
 cmp aaru-tui %{buildroot}%{tuidir}/aaru-tui
@@ -125,6 +115,8 @@ cmp aaru-tui %{buildroot}%{tuidir}/aaru-tui
 %{_bindir}/aaru-tui
 %dir %{tuidir}
 %{tuidir}/aaru-tui
+%dir %{ncursesdir}
+%{ncursesdir}/libncursesw.so.6
 %{_mandir}/man1/aaru-tui.1*
 
 %changelog
@@ -134,4 +126,6 @@ cmp aaru-tui %{buildroot}%{tuidir}/aaru-tui
 - /usr/bin/aaru-tui starts it with its proxy variables pointing at a closed
   local port: upstream's program reports to the Aaru developers' server at
   every start without asking.
+- The start script also makes it load ncurses 5: openSUSE's ncurses 6 lacks
+  the variables its screen driver reads, and it would not start.
 - aaru-tui(1) is written for this package; upstream ships no manpage.
