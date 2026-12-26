@@ -126,6 +126,7 @@ outright. That is a property of the container, not a bug in the package — see 
 | `redumper`, `redumper-rgui`, `redumper-mpf`, `redumper-dx` | release zip + `LICENSE` + `README.md` | all |
 | `aaru5` | one release tarball | all |
 | `aaru` | binary tarball + source tarball (icons, `.desktop`, MIME xml) | all |
+| `aaru-tui` | one release tarball per arch | all |
 | `discimagecreator` | DIC + EccEdc + DVDAuth + unscrambler, built from source | all |
 | `mpf` | three zips from the rolling release (Check, CLI, Avalonia) | all |
 | `dreamdump` | upstream source tarball as the `.orig` (read at build for the manpage and the opcode guard) + the amd64/arm64 release binaries as extras | all |

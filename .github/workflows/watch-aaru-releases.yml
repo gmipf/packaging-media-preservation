@@ -5,6 +5,11 @@ name: watch-aaru-releases
 # URLs follow from it. Pre-releases are not taken: the 6.0.0 ones were tracked
 # only while there was no stable 6.
 #
+# aaru-tui (the text user interface) follows the same releases in its own step
+# and with its own marker, after aaru: a release without TUI builds does not
+# hold aaru back. A release that still lacks them a day after it was published
+# makes the run red (job tui-gap).
+#
 # Red instead (scripts/upstream-version.py): a newer release outside 5.x whose
 # tag is not of that form, a v7 included -- a new major is not a bump -- and a
 # highest release older than the one we ship.
@@ -28,7 +33,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     outputs:
-      changed: ${{ steps.sync.outputs.changed }}
+      changed: ${{ steps.sync.outputs.changed == 'true' || steps.tui.outputs.changed == 'true' }}
+      tui_gap: ${{ steps.tui.outputs.gap }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -163,6 +169,100 @@ jobs:
           git commit -q -m "trigger: aaru build (branch landing README)"
           bash scripts/push-retry.sh -f origin trigger-tmp:build-aaru || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
 
+      - name: Sync aaru-tui spec with upstream release
+        id: tui
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SPEC=fedora/aaru-tui/aaru-tui.spec
+          MARKER=fedora/aaru-tui/.upstream-tag
+          UB=ubuntu/aaru-tui
+          # the step above ends on its trigger branch after a bump
+          git checkout -q main
+
+          UPSTREAM_TAG=$(gh api 'repos/aaru-dps/Aaru/releases?per_page=20' \
+                         | python3 scripts/upstream-version.py release aaru "$MARKER")
+          LOCAL_TAG=$(cat "$MARKER" 2>/dev/null || echo none)
+          if [ "$UPSTREAM_TAG" = "$LOCAL_TAG" ]; then
+            echo "aaru-tui: tag unchanged ($LOCAL_TAG)"
+            exit 0
+          fi
+          VERSION=${UPSTREAM_TAG#v}
+
+          # All four builds this package takes, or none: Linux amd64 and arm64
+          # for the packages, both macOS zips for the formula.
+          release=$(gh api "repos/aaru-dps/Aaru/releases/tags/$UPSTREAM_TAG")
+          names=$(jq -r '.assets[].name' <<<"$release")
+          missing=
+          for f in linux_amd64.tar.xz linux_arm64.tar.xz macos.zip macos_aarch64.zip; do
+            grep -qxF "aaru-tui-${VERSION}_$f" <<<"$names" || missing="$missing aaru-tui-${VERSION}_$f"
+          done
+          if [ -n "$missing" ]; then
+            published=$(jq -r .published_at <<<"$release")
+            age=$(( $(date +%s) - $(date -d "$published" +%s) ))
+            if [ "$age" -lt 86400 ]; then
+              echo "::notice::Aaru $UPSTREAM_TAG ($published) has no$missing yet; aaru-tui stays at $LOCAL_TAG for now"
+            else
+              echo "gap=Aaru $UPSTREAM_TAG ($published) has no$missing; aaru-tui stays at $LOCAL_TAG" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          echo "aaru-tui: $LOCAL_TAG -> $UPSTREAM_TAG"
+          echo "$UPSTREAM_TAG" > "$MARKER"
+          sed -i "s|^%global aaruver .*|%global aaruver            ${VERSION}|" "$SPEC"
+          sed -i "s/^Release:.*/Release:        1%{?dist}/" "$SPEC"
+          CL_ENTRY=$(mktemp)
+          {
+            printf '* %s gmipf <gmipf64@gmail.com> - %s-1\n' \
+              "$(LC_ALL=C date -u +'%a %b %d %Y')" "$VERSION"
+            printf -- '- Automated sync to upstream Aaru %s; Release reset to 1.\n' "$UPSTREAM_TAG"
+            printf '\n'
+          } > "$CL_ENTRY"
+          sed -i "/^%changelog/r $CL_ENTRY" "$SPEC"
+          rm -f "$CL_ENTRY"
+
+          echo "$UPSTREAM_TAG" > "$UB/.upstream-tag"
+          bash scripts/deb/bump-changelog.sh "$UB" "$VERSION" \
+            "Automated sync to upstream Aaru ${UPSTREAM_TAG}."
+          bash scripts/opensuse-bump.sh aaru-tui "$VERSION" "$UPSTREAM_TAG" \
+            "Automated sync to upstream Aaru ${UPSTREAM_TAG}." \
+            aaruver="$VERSION"
+          command -v rpmspec >/dev/null || sudo apt-get install -y -qq rpm >/dev/null
+          bash scripts/obs/gen-deb.sh aaru-tui
+          # before the commit, as above: a zip that cannot be downloaded stops
+          # this step with nothing committed, and the next run tries again
+          python3 scripts/brew-sync.py --write aaru-tui
+
+          git add "$SPEC" "$MARKER" "$UB/.upstream-tag" "$UB/debian/changelog" \
+                  opensuse/aaru-tui/aaru-tui.spec opensuse/aaru-tui/.upstream-tag \
+                  opensuse/aaru-tui/aaru-tui.dsc opensuse/aaru-tui/debian.tar.gz \
+                  opensuse/aaru-tui/_service Formula/aaru-tui.rb
+          if git diff --cached --quiet; then
+            echo "aaru-tui: unchanged after rewrite"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git config user.name "rolling-watcher"
+          git config user.email "actions@github.com"
+          git commit -m "chore: aaru-tui ${UPSTREAM_TAG}"
+          # main can move under us, as above
+          pushed=
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "::warning::push to main rejected (attempt $attempt) -- rebasing onto the new tip"
+            git fetch -q origin main
+            git rebase origin/main
+          done
+          [ -n "$pushed" ] || { echo "::error::could not push to main after 3 attempts"; exit 1; }
+          git checkout -q -B trigger-tmp
+          # shellcheck disable=SC2016  # the backticks are Markdown, meant literally
+          printf '# build-aaru-tui — aaru-tui (Fedora/COPR trigger branch)\n\nAuto-managed **trigger branch** for the `aaru-tui` package: a push here fires\nthe aaru-tui COPR build via Packit, nothing else rebuilds. Canonical source is\n`main` (do not edit here). Packaging: `fedora/aaru-tui/`.\n' > README.md
+          git add README.md
+          git commit -q -m "trigger: aaru-tui build (branch landing README)"
+          bash scripts/push-retry.sh -f origin trigger-tmp:build-aaru-tui || echo "trigger_failed=1" >> "$GITHUB_OUTPUT"
+
       # The version is on main and OBS is refreshed regardless (the obs job runs
       # `always()`), but a COPR trigger branch could not be pushed even after
       # retries. That build is late, not lost: copr-reconcile.yml compares every
@@ -171,9 +271,26 @@ jobs:
       # Nothing here needs a person, so this run stays green: a red mail that
       # asks for nothing only teaches its reader to skip red mails.
       - name: Note a COPR trigger that copr-reconcile will catch up
-        if: steps.sync.outputs.trigger_failed == '1'
+        if: steps.sync.outputs.trigger_failed == '1' || steps.tui.outputs.trigger_failed == '1'
         run: |
           echo "::warning::A COPR trigger branch could not be pushed after retries (see the step above). The version is on main and OBS was asked to refresh; copr-reconcile.yml re-pushes the trigger within six hours."
+
+  # Upstream published a release without the TUI builds and a day has passed:
+  # someone has to look. A job of its own, so the watch job stays green and OBS,
+  # the formula tests and the checks still run for what did move.
+  tui-gap:
+    needs: watch
+    if: always() && needs.watch.outputs.tui_gap != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: aaru-tui has no build of the newest release
+        env:
+          GAP: ${{ needs.watch.outputs.tui_gap }}
+        run: |
+          echo "::error::$GAP"
+          exit 1
 
   # Tell OBS to re-pull the recipe from main and rebuild what actually changed.
   # OBS fetches the recipe itself, so there is nothing to upload — this only asks

@@ -2,8 +2,8 @@
 
 ```sh
 sudo dnf copr enable gmipf/media-preservation
-# on Enterprise Linux 8 leave out aaru (aaru5 is there)
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
+# on Enterprise Linux 8 leave out aaru and aaru-tui (aaru5 is there)
+sudo dnf install redumper discimagecreator aaru aaru-tui aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2    # x86_64 only
 sudo dnf install disc-xplorer   # Fedora and EL 10 only
 ```
@@ -21,6 +21,8 @@ sudo dnf install epel-release
 On Enterprise Linux 8, MPF cannot compress or read its log archives (`*_logs.zip`): the library it uses for them needs glibc 2.34, and EL8 has 2.28. Reading one there writes its files as 0 bytes over the logs next to it, and MPF reads an archive whenever it lies next to the dump. The `mpf-*` commands keep log compression off on EL8, and `mpf-check`/`mpf-cli` refuse to run on such an archive or next to one. In `mpf-gui`, do not check a dump that has a `_logs.zip` next to it.
 
 `aaru` (Aaru 6) is built for Fedora and Enterprise Linux 9 and 10, not for 8: it does not start there.
+
+`aaru-tui` is Aaru's text user interface: it browses a folder of disk and disc images and shows their format, partitions, filesystems and sectors; it reads image files only. Upstream's program sends a report to the Aaru developers' server at every start, with its command line, without asking; the package starts it with its proxy variables pointing at a closed local port, so nothing is sent. Built for Fedora and Enterprise Linux 9 and 10.
 
 `aaru5` is the version-pinned stable Aaru 5.4 CLI that MPF drives; it installs as `/usr/bin/aaru5` and co-exists with the rolling `aaru` v6.
 

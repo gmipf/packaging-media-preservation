@@ -24,6 +24,13 @@ Ubuntu (ubuntu/), macOS (Formula/ and Casks/). A line may wrap; continuation
 lines are indented. Every other line is free text and is not checked.
 -->
 
+## 2026-12-26
+
+- Added `aaru-tui` on Fedora, EPEL, openSUSE, Debian, Ubuntu and macOS. Aaru's
+  text user interface, which browses and inspects image files. Not on EPEL 8.
+  Upstream's program sends a report to the Aaru developers' server at every
+  start without asking; the packages start it so that nothing is sent.
+
 ## 2026-12-25
 
 - `aaru` (Aaru 6) is no longer built for EPEL 8. It never started there: its

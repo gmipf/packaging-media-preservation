@@ -1,0 +1,93 @@
+.TH AARU\-TUI 1 "" "Aaru @VERSION@" "User Commands"
+.SH NAME
+aaru\-tui \- browse and inspect disk and disc images in a terminal
+.SH SYNOPSIS
+.B aaru\-tui
+.SH DESCRIPTION
+.B aaru\-tui
+is the text user interface of the Aaru data preservation suite. It starts in
+the current directory, takes no arguments and reads image files: it shows what
+kind of image a file is, its partitions and filesystems, and its sectors as
+hexadecimal. It dumps nothing and writes nothing to an image; dumping and
+converting are what the
+.BR aaru (1)
+command is for.
+.SH KEYS
+.SS File browser
+.TP
+.B Enter
+Open the selected directory or image.
+.TP
+.B F1
+Help.
+.TP
+.B F2
+Sector viewer for the selected file.
+.TP
+.B F4
+Go to a path.
+.TP
+.B F10
+Quit.
+.SS Image view
+.TP
+.B Esc
+Back to the file browser.
+.TP
+.B F1
+Help.
+.TP
+.B F10
+Quit.
+.SS Sector viewer
+.TP
+.B F2\fR, \fPF3
+Next and previous sector.
+.TP
+.B F4
+Go to a sector.
+.TP
+.B F5
+Toggle long sector mode.
+.TP
+.B Esc
+Back.
+.TP
+.B F10
+Quit.
+.SH NETWORK
+Upstream's
+.B aaru\-tui
+sends a report to the Aaru developers' server
+.RI ( sentry.claunia.com )
+every time it starts, with its command line, and does not ask first. The
+.BR aaru (1)
+command only does that after you agreed. This package starts it through
+.IR /usr/bin/aaru\-tui ,
+a script that points the proxy variables
+.RB ( http_proxy ,
+.B https_proxy
+and their upper case forms) at a closed local port and clears
+.BR no_proxy ,
+so no report is sent.
+.B aaru\-tui
+needs no network for anything else. Running the program in
+.I @LIBDIR@/aaru\-tui/
+directly skips the script, and the report is sent.
+.SH FILES
+.TP
+.I /usr/bin/aaru\-tui
+The start script described above.
+.TP
+.I @LIBDIR@/aaru\-tui/aaru\-tui
+Upstream's self\-contained .NET program, unmodified.
+.SH SEE ALSO
+.BR aaru (1),
+.BR redumper (1)
+.PP
+Upstream documentation, bug tracker and release notes:
+.UR https://github.com/aaru-dps/Aaru
+.UE .
+.SH LICENSE
+GPL\-3.0\-or\-later and LGPL\-2.1\-or\-later components, plus MIT third\-party
+code; the license texts are installed with the package.

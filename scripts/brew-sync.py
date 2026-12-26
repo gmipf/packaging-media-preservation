@@ -97,6 +97,18 @@ FORMULAE = {
             (AARU_DL_RX + r"/aaru-[0-9][0-9a-z.-]*_macos\.zip", AARU_DL + "/aaru-{VER}_macos.zip"),
         ],
     },
+    # Aaru's text user interface, same releases, its own zips.
+    "aaru-tui": {
+        "spec": "fedora/aaru-tui/aaru-tui.spec",
+        "fields": {"VER": r"^%global\s+aaruver\s+([0-9.]+)\s*$"},
+        "version": None,  # the url gives it
+        "slots": [
+            (AARU_DL_RX + r"/aaru-src-[0-9][0-9a-z.-]*\.tar\.xz", AARU_DL + "/aaru-src-{VER}.tar.xz"),
+            (AARU_DL_RX + r"/aaru-tui-[0-9][0-9a-z.-]*_macos_aarch64\.zip",
+             AARU_DL + "/aaru-tui-{VER}_macos_aarch64.zip"),
+            (AARU_DL_RX + r"/aaru-tui-[0-9][0-9a-z.-]*_macos\.zip", AARU_DL + "/aaru-tui-{VER}_macos.zip"),
+        ],
+    },
     "redumper": {
         "spec": "fedora/redumper/redumper.spec",
         "fields": {"V": r"^Version:\s*(\d+)\s*$"},

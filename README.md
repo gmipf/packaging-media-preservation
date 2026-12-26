@@ -20,6 +20,7 @@ byte-identical copies from releases of this repository.
 | [redumper](https://github.com/superg/redumper) | disc dumper | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [DiscImageCreator](https://github.com/saramibreak/DiscImageCreator) | disc and floppy dumper | ✅ | ✅ | ✅ | ✅ | ✅ ¹ |
 | [Aaru](https://github.com/aaru-dps/Aaru) | dumper and image toolkit (v6) | ✅ ⁹ | ✅ | ✅ | ✅ | ✅ ³ |
+| [Aaru TUI](https://github.com/aaru-dps/Aaru) (`aaru-tui`) | Aaru's text user interface: browses and inspects image files ¹⁰ | ✅ ⁹ | ✅ | ✅ | ✅ | ✅ |
 | [Aaru 5.4](https://github.com/aaru-dps/Aaru) (`aaru5`) | the stable Aaru CLI that MPF drives | ✅ | ✅ | ✅ | ✅ | — |
 | [MPF](https://github.com/SabreTools/MPF) | dumping frontend (GUI and CLI) | ✅ | ✅ | ✅ | ✅ | ✅ ² |
 | [Redumper-GUI](https://github.com/Deterous/Redumper-GUI) | graphical frontend for redumper | ✅ | ✅ | 26.04, 26.10 | 13 | ✅ ⁴ |
@@ -53,8 +54,13 @@ and libsoup versions it needs.
 the build `redumper-dx` pins on Linux. Apple silicon only: upstream stopped
 building for Intel Macs with 2.2.1.
 
-⁹ Fedora and Enterprise Linux 9 and 10. Aaru 6 does not start on Enterprise
-Linux 8 (its bundled SQLite needs glibc 2.34); `aaru5` is the Aaru there.
+⁹ Fedora and Enterprise Linux 9 and 10. Aaru 6, `aaru-tui` with it, does not
+start on Enterprise Linux 8 (its bundled libraries need glibc 2.34); `aaru5` is
+the Aaru there.
+
+¹⁰ upstream's program sends a report to the Aaru developers' server at every
+start, with its command line, without asking. The packages start it so that
+nothing is sent.
 
 On Linux, redumper, `redumper-mpf`, `redumper-rgui`, `redumper-dx`, dreamdump,
 DiscImageCreator (with `eccedc`, `unscrambler` and `dvdauth`), Aaru (`aaru` and
@@ -80,8 +86,8 @@ Which package reached which distribution when: [CHANGELOG.md](CHANGELOG.md).
 ```sh
 sudo dnf install epel-release    # enterprise Linux only, not on Fedora
 sudo dnf copr enable gmipf/media-preservation
-# on Enterprise Linux 8 leave out aaru (aaru5 is there)
-sudo dnf install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
+# on Enterprise Linux 8 leave out aaru and aaru-tui (aaru5 is there)
+sudo dnf install redumper discimagecreator aaru aaru-tui aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle
 sudo dnf install ciderpress2      # x86_64 only
 sudo dnf install disc-xplorer     # Fedora and EL 10 only
 ```
@@ -92,7 +98,7 @@ sudo dnf install disc-xplorer     # Fedora and EL 10 only
 REPO=https://download.opensuse.org/repositories/home:gmipf:media-preservation
 sudo zypper addrepo "$REPO/16.0/home:gmipf:media-preservation.repo"
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
+sudo zypper install redumper discimagecreator aaru aaru-tui aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -115,7 +121,7 @@ echo "deb [signed-by=/usr/share/keyrings/media-preservation.gpg] $REPO/ /" \
   | sudo tee /etc/apt/sources.list.d/media-preservation.list
 
 sudo apt update
-sudo apt install redumper discimagecreator aaru aaru5 mpf dreamdump protectionscan greaseweazle
+sudo apt install redumper discimagecreator aaru aaru-tui aaru5 mpf dreamdump protectionscan greaseweazle
 sudo apt install ciderpress2      # amd64 only
 ```
 
@@ -131,6 +137,7 @@ brew trust gmipf/media-preservation
 brew install gmipf/media-preservation/redumper gmipf/media-preservation/discimagecreator
 brew install gmipf/media-preservation/mpf
 brew install gmipf/media-preservation/aaru
+brew install gmipf/media-preservation/aaru-tui
 brew install gmipf/media-preservation/protectionscan
 brew install gmipf/media-preservation/ciderpress2
 brew install gmipf/media-preservation/ps3dec

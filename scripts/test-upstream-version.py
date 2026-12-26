@@ -15,6 +15,7 @@ The releases are cut down from what the upstreams listed on 2026-12-23; the
 markers come from those lists, never from the tree, which the watchers move.
 """
 import base64
+import datetime
 import json
 import os
 import pathlib
@@ -397,6 +398,38 @@ def part4_releases():
             check(f"{workflow}: {label}", ok, f"exit {rc}, took {took}: {out.strip()[-300:]}")
 
 
+def part4_tui():
+    """watch-aaru-releases.yml, step tui: aaru-tui moves only to a release that
+    has all four TUI builds; a release still without them a day after it was
+    published is reported (output gap, which job tui-gap turns red)."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    builds = ["linux_amd64.tar.xz", "linux_arm64.tar.xz", "macos.zip", "macos_aarch64.zip"]
+    for label, tag, have, age, want_marker, want_gap in (
+        ("today", "v6.0.0", builds, 48, "v6.0.0", False),
+        ("a newer release with all builds", "v6.0.1", builds, 1, "v6.0.1", False),
+        ("a fresh release without them yet", "v6.0.1", [], 1, "v6.0.0", False),
+        ("a day old release without them", "v6.0.1", [], 25, "v6.0.0", True),
+        ("one build missing", "v6.0.1", builds[:3], 25, "v6.0.0", True),
+    ):
+        with tempfile.TemporaryDirectory() as t:
+            tree = Tree(t)
+            tree.write("fedora/aaru-tui/.upstream-tag", "v6.0.0\n")
+            tree.write("fedora/aaru-tui/aaru-tui.spec", SPEC)
+            tree.write("ubuntu/aaru-tui/.upstream-tag", "v6.0.0\n")
+            when = (now - datetime.timedelta(hours=age)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            listed = [{"tag_name": tag, "draft": False, "prerelease": False, "published_at": when}]
+            tree.answer("repos/aaru-dps/Aaru/releases?per_page=20", listed)
+            tree.answer(f"repos/aaru-dps/Aaru/releases/tags/{tag}", {
+                "published_at": when,
+                "assets": [{"name": f"aaru-tui-{tag[1:]}_{b}"} for b in have] + [{"name": "Aaru.zip"}]})
+            rc, out = tree.step("watch-aaru-releases.yml", "tui")
+            took = tree.read("fedora/aaru-tui/.upstream-tag").strip()
+            gap = "gap=" in tree.read("output")
+            check(f"watch-aaru-releases.yml aaru-tui: {label}",
+                  rc == 0 and took == want_marker and gap == want_gap,
+                  f"exit {rc}, marker {took}, gap {gap}: {out.strip()[-300:]}")
+
+
 def dic(master, date="2026-12-16T13:47:06Z", status="ahead", helper=None, helper_status="ahead"):
     """(exit, output, the marker afterwards) of the DIC step."""
     pinned, helpers = "e" * 40, {"EccEdc": "1" * 40, "DVDAuth": "2" * 40, "unscrambler": "3" * 40}
@@ -542,7 +575,7 @@ def part5():
                   f"exit {rc}, pin {after}: {out.strip()[-300:]}")
 
 
-for part in (part1, part2, part2b, part3, part4_releases, part4_dic, part4_consumers, part5):
+for part in (part1, part2, part2b, part3, part4_releases, part4_tui, part4_dic, part4_consumers, part5):
     part()
 if failures:
     print(f"{failures} of {count} checks failed")

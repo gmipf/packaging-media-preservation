@@ -108,6 +108,19 @@ packages:
         # fetches into this directory.
         - bash -c "ls -1 aaru-*_linux_amd64.tar.xz | head -1"
 
+  # Aaru's text user interface, from the same releases as `aaru`.
+  aaru-tui:
+    paths:
+      - fedora/aaru-tui/
+    specfile_path: aaru-tui.spec
+    upstream_project_url: https://github.com/aaru-dps/Aaru
+    actions:
+      get-current-version:
+        - bash -c "rpmspec -q --queryformat '%{version}\n' aaru-tui.spec | head -1"
+      create-archive:
+        - bash -c "spectool -g aaru-tui.spec 1>&2"
+        - bash -c "ls -1 aaru-tui-*_linux_amd64.tar.xz | head -1"
+
   # Stable Aaru 5.x, packaged SEPARATELY from the v6 `aaru` above
   # (different binary name / libdir / manpage — co-installable). MPF only
   # supports stable Aaru, so this is the build it drives for floppy/optical
@@ -468,6 +481,25 @@ jobs:
     trigger: commit
     branch: ^build-aaru$
     packages: [aaru]
+    update_release: false
+    owner: gmipf
+    project: media-preservation
+    targets:
+      - fedora-all-x86_64
+      - epel-9-x86_64
+      - epel-10-x86_64
+      - rhel+epel-10-x86_64
+      - fedora-all-aarch64
+      - epel-9-aarch64
+      - epel-10-aarch64
+      - rhel+epel-10-aarch64
+
+  # aaru-tui: no EPEL 8 either, its embedded libaaruformat, compression and
+  # SQLite libraries need glibc 2.34 (EPEL_OUT in test-package-coverage.py).
+  - job: copr_build
+    trigger: commit
+    branch: ^build-aaru-tui$
+    packages: [aaru-tui]
     update_release: false
     owner: gmipf
     project: media-preservation

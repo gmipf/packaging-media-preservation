@@ -1,0 +1,10 @@
+aaru-tui (6.0.0-1) UNRELEASED; urgency=medium
+
+  * Initial package: upstream's self-contained aaru-tui 6.0.0 for amd64 and
+    arm64. /usr/bin/aaru-tui starts it with its proxy variables pointing at a
+    closed local port, because upstream's program reports to the Aaru
+    developers' server at every start without asking. aaru-tui(1) is written
+    for this package; upstream ships no manpage.
+
+ -- gmipf <gmipf64@gmail.com>  Sat, 26 Dec 2026 02:45:00 +0000
+

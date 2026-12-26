@@ -45,6 +45,7 @@ epels = [row["target"] for row in table.rows if row["lane"] == "copr" and row["t
 # name the other majors one by one, so a new EPEL row still has to reach them.
 EPEL_OUT = {
     "aaru": {"epel-8": "Aaru 6's bundled SQLite needs glibc 2.34, EL 8 has 2.28 (measured 2026-12-25)"},
+    "aaru-tui": {"epel-8": "its embedded libaaruformat, compression and SQLite libraries need glibc 2.34"},
 }
 problems = []
 if not watchers or len(packages) < 10:

@@ -46,7 +46,7 @@ here is red.
 ```sh
 sudo zypper addrepo https://download.opensuse.org/repositories/home:gmipf:media-preservation/16.0/home:gmipf:media-preservation.repo
 sudo zypper refresh
-sudo zypper install redumper discimagecreator aaru aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
+sudo zypper install redumper discimagecreator aaru aaru-tui aaru5 mpf redumper-gui dreamdump protectionscan ps3dec greaseweazle disc-xplorer
 sudo zypper install ciderpress2   # x86_64 only
 ```
 
@@ -369,6 +369,7 @@ alike.
 | greaseweazle     | **source build** (Python + C)     | vendored bitarray/crcmod/pyserial in a private directory; manpage from every action's help; upstream's udev rule; selftest converts three image formats to flux and back |
 | aaru5            | single-file .NET + sidecar `.so`  | auto ELF deps; static manpage; udev |
 | aaru             | self-contained .NET (single-file) | two tarballs; manpage from `--help`; udev; icons/MIME/desktop |
+| aaru-tui         | self-contained .NET (single-file) | both arch tarballs; start script keeps upstream's report off the network; selftest on a pseudo terminal; no capability, it reads image files only |
 | mpf              | self-contained .NET × 3           | `mpf` meta + `mpf-check`/`mpf-cli`/`mpf-gui`; caps per subpackage; 5 icons |
 | protectionscan   | self-contained .NET (single-file) | both arch zips sha256-pinned; manpage from `--help`; selftest scan; no capability, it reads files only |
 | ciderpress2      | self-contained .NET (folder)      | x86_64 only (no arm64 upstream); zip sha256-pinned; manpage from `cp2 help`; upstream's tests on the source's TestData; no capability, it reads files only |

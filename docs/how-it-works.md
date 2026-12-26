@@ -22,6 +22,14 @@ Back to the [README](../README.md). Drive permissions have their own page:
   `/usr/bin/aaru` starts the GUI with `setpriv --no-new-privs`, so it runs
   without `cap_sys_rawio` (a file capability breaks its file dialogs), and
   vendor SCSI commands need the command line.
+- **Aaru's text user interface** (`aaru-tui`) is repackaged from the same
+  releases. It browses a directory and shows each image's format, partitions,
+  filesystems and sectors; it reads image files only. Upstream's program sends a
+  report to the Aaru developers' server at every start, with its command line,
+  without asking (the `aaru` command line does that only after consent), so
+  `/usr/bin/aaru-tui` starts it with its proxy variables pointing at a closed
+  local port. The build starts it on a pseudo terminal and fails unless the
+  screen names the packaged version.
 - **Aaru 5.4.x** (`aaru5`) is the stable 5.4 CLI that MPF drives, repackaged; it
   installs as `/usr/bin/aaru5` alongside the rolling `aaru` v6. It is
   version-pinned: **watched hourly, bumped by hand on purpose** — the version MPF
@@ -248,6 +256,11 @@ rewrites the spec on a new release and lets Packit handle the rebuild:
   hourly, takes the highest `v6.<minor>.<patch>` release and rewrites
   `%global aaruver` on a bump. Pre-releases are not taken. The workflow
   loud-fails on a v7+ major or a tag in another form.
+- **aaru-tui** follows the same releases, in a second step of
+  `watch-aaru-releases.yml` with its own marker, so a release without TUI
+  builds does not hold `aaru` back. It moves only when the release has all four
+  builds (Linux amd64 and arm64, both macOS zips); a release still without
+  them a day after it was published turns the run red.
 - **protectionscan** follows BinaryObjectScanner's numbered releases.
   `watch-protectionscan.yml` polls hourly, takes the latest release
   (`<major>.<minor>.<patch>`; upstream's `rolling` pre-release carries debug

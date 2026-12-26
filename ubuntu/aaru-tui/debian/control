@@ -1,0 +1,46 @@
+Source: aaru-tui
+Section: utils
+Priority: optional
+Maintainer: gmipf <gmipf64@gmail.com>
+# The selftest runs the program on a pseudo terminal (python3), so what it
+# loads while it runs has to be in the build root: ICU (libicu-dev also names
+# this series' runtime package for ${dep:icu}), OpenSSL, ncurses, zlib.
+# libssl3: what the binary dlopens (libssl.so.3); on Ubuntu 26.10 libssl-dev is
+# OpenSSL 4. xz-utils: debian/rules unpacks the arm64 tarball.
+Build-Depends: debhelper-compat (= 13),
+               libicu-dev,
+               libncursesw6,
+               libssl3,
+               python3,
+               xz-utils,
+               zlib1g
+Standards-Version: 4.6.2
+Homepage: https://github.com/aaru-dps/Aaru
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/gmipf/packaging-media-preservation.git
+Vcs-Browser: https://github.com/gmipf/packaging-media-preservation
+
+Package: aaru-tui
+# Upstream's self-contained release builds for linux_amd64 and linux_arm64;
+# debian/rules installs the one matching the build arch.
+Architecture: amd64 arm64
+# dh_shlibdeps sees the program's own NEEDED. ICU, OpenSSL and ncurses are
+# loaded with dlopen (measured from /proc/<pid>/maps), so they are named here.
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         ${dep:icu},
+         libncursesw6,
+         libssl3,
+         zlib1g
+Description: browse and inspect disk and disc images in a terminal
+ aaru-tui is the text user interface of the Aaru data preservation suite. It
+ browses a directory in the terminal and shows what kind of image each file is,
+ its partitions and filesystems, and its sectors as hexadecimal. It reads image
+ files only: it dumps nothing from drives and writes nothing to an image. The
+ aaru package is the command line and graphical program that does that.
+ .
+ Upstream's program sends a report to the Aaru developers' server at every
+ start, with its command line, without asking. /usr/bin/aaru-tui starts it with
+ its proxy variables pointing at a closed local port, so nothing is sent.
+ .
+ Self-contained .NET program, repackaged unmodified from the upstream release.

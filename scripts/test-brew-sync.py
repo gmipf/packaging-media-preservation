@@ -151,6 +151,22 @@ check("rewrite: aaru downloads the source and both zips of the new tag",
       sorted(u.rsplit("/", 1)[1] for u in calls),
       ["aaru-6.0.9_macos.zip", "aaru-6.0.9_macos_aarch64.zip", "aaru-src-6.0.9.tar.xz"])
 
+# aaru-tui: the same tag form, its own zips.
+T = b.FORMULAE["aaru-tui"]
+t_rb, t_spec = read("Formula/aaru-tui.rb"), read(T["spec"])
+t_line = next(x for x in t_spec.split("\n") if x.startswith("%global aaruver"))
+t_next = t_spec.replace(t_line, "%global aaruver            6.0.9")
+assert t_next != t_spec, "fixture did not apply"
+check("drift: aaru-tui as committed", b.drift(T, t_rb, t_spec), [])
+check("drift: next Aaru release -> source and both TUI zips", len(b.drift(T, t_rb, t_next)), 3)
+calls.clear()
+t_new = b.rewrite(T, t_rb, t_next, fetch=fake)
+check("rewrite: aaru-tui in step afterwards", b.drift(T, t_new, t_next), [])
+check("rewrite: aaru-tui downloads the source and both TUI zips",
+      sorted(u.rsplit("/", 1)[1] for u in calls),
+      ["aaru-src-6.0.9.tar.xz", "aaru-tui-6.0.9_macos.zip", "aaru-tui-6.0.9_macos_aarch64.zip"])
+calls.clear()
+
 # --- revision: a source moved under the same version ----------------------------------
 def revision(text):
     revs = [int(m.group(2)) for m in map(b.REVISION_LINE.match, text.split("\n")) if m]
