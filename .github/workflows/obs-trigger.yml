@@ -191,6 +191,7 @@ jobs:
           # package is gone. Both are real findings, and repeating them just delays
           # the report by half a minute.
           rc=0
+          asked=()
           for pkg in $pkgs; do
             code=""
             for attempt in 1 2 3 4; do
@@ -213,6 +214,7 @@ jobs:
 
             if [ "$code" = "200" ]; then
               echo ":: $pkg — services re-run requested"
+              asked+=("$pkg")
             else
               # Keep going: one broken package must not hide the others. The
               # response body carries OBS's reason (it never echoes the token).
@@ -225,6 +227,11 @@ jobs:
             echo "::error::mpf was not refreshed: whether MPF's rolling release still carries the pinned zips could not be told (step 'May OBS fetch mpf's zips now?'). OBS keeps building the mpf it has; the next run of this workflow asks again."
             rc=1
           fi
+          # OBS took the request; whether it could then fetch every Source:
+          # URL shows only afterwards. A download that fails for a moment
+          # leaves the package broken until the next refresh (dreamdump,
+          # 2026-12-28), so wait and ask again where a service failed.
+          [ "${#asked[@]}" -eq 0 ] || python3 scripts/obs-services.py "${asked[@]}"
           exit $rc
 
   # Its own job, so the token that can start workflows is never in the same job
