@@ -6,14 +6,14 @@
 # plus short SHA: dicsnap = <YYYYMMDDHHMMSS>.<short-SHA>. watch-dic-releases
 # rewrites dicsnap / diccommit on every new master commit; diccommit is the
 # full SHA used for the source archive.
-%global dicsnap      20261227144414.96e8c580
-%global diccommit    96e8c580fb34d1331555c07b83fe78c6b2c181d2
+%global dicsnap      20261228012623.3247cc83
+%global diccommit    3247cc83bf9bcf26718c870e14654fc74952ea19
 # The three helpers track master as well (their release tags lagged behind:
 # EccEdc 20240901 lacked two fixes master has). The watcher re-pins them; the
 # same pins stand in the other spec and in debian/rules, and
 # scripts/dic-helpers.sh keeps all three places equal (lint.sh checks).
 %global eccedccommit    427dd5713718f5a4d2f500da0ce457ce1bebd8a2
-%global dvdauthcommit   6580393584f8c5657df5e29aa9819860dea7545f
+%global dvdauthcommit   dd27b3d90ea54716fc3721e5fc4f88c64cdcbc29
 %global unscramblcommit ffbf48a271e734c8fd34128d76d4c0b6c51f541f
 
 %global dicdir       %{_libexecdir}/%{name}
@@ -327,6 +327,9 @@ udevadm trigger --subsystem-match=block --sysname-match='fd[0-9]*' --action=chan
 %{bash_completions_dir}/dvdauth
 
 %changelog
+* Mon Dec 28 2026 gmipf <gmipf64@gmail.com> - 20261228012623.3247cc83-0
+- Automated master-snapshot sync to upstream DiscImageCreator commit 3247cc83 (committed 20261228012623 UTC). Helpers synced to their master commits: DVDAuth dd27b3d9.
+
 * Sun Dec 27 2026 gmipf <gmipf64@gmail.com> - 20261227144414.96e8c580-0
 - Automated master-snapshot sync to upstream DiscImageCreator commit 96e8c580 (committed 20261227144414 UTC).
 
