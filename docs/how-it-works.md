@@ -104,7 +104,8 @@ workflow push for two days). It is also red when `main`'s recipe differs from
 what built the version COPR has (a change without a Release bump is never
 built), and when a chroot the package's job names lacks that version (a new
 EPEL, a chroot a build skipped). The lint requires every package to have such a
-job, for both architectures of its spec and for Fedora and EPEL. And it is red
+job, for both architectures of its spec and for Fedora and EPEL, and a case in
+`scripts/build-tool.sh`. And it is red
 whenever COPR lacks a version `main` had two days ago, however new the current
 one is. mpf is the exception: see its entry below. For OBS,
 `obs-trigger` asks for every recipe to be re-read once a day, and asks again

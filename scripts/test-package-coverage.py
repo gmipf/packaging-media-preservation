@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""No package without a watcher or a COPR job, no lane marker that disagrees --
-run in lint.
+"""No package without a watcher, a COPR job or a build-tool.sh case, no lane
+marker that disagrees -- run in lint.
 
 Until 2026-12-23 only scripts/status.sh asked, so both waited for a person.
 redumper-gui once had no watcher at all, and nothing said so for two days. The
@@ -18,7 +18,9 @@ nothing to compare with.
         too (a Rust package with a rust-targets.tsv EPEL cell that says out:
         for the EPELs named one by one, or for none when no EPEL cell says
         ship; a package in EPEL_OUT: for every EPEL row but the ones declared
-        there, named one by one); 1 otherwise
+        there, named one by one); and every such job's package and branch have
+        a case in scripts/build-tool.sh, whose usage line names each case;
+        1 otherwise
 """
 import pathlib
 import re
@@ -85,7 +87,26 @@ for pkg in packages:
             pkg in rust and any(re.fullmatch(rf"epel-\d+-{arch}", t) for t in targets[pkg]))
         if needs_epel and not epel:
             problems.append(f"{pkg}: its copr_build job lacks epel-all-{arch}")
+# scripts/build-tool.sh is the one supported way to build by hand, and it keeps
+# its own list of tools and trigger branches.
+helper = (root / "scripts" / "build-tool.sh").read_text()
+cases = re.findall(r"^\s*([\w-]+)\)\s+PKG=([\w-]+);\s+SPEC=(\S+);\s+BR=([\w-]+)\s*;;", helper, re.M)
+usage = re.search(r"usage: \$0 <([^>]*)>", helper)
+branches = {(pkg, (job.get("branch") or "").strip("^$")) for job in packit["jobs"]
+            if job.get("job") == "copr_build" and job.get("trigger") == "commit" for pkg in job["packages"]}
+if not cases or not usage:
+    problems.append("scripts/build-tool.sh: no case lines or no usage line found -- the layout moved")
+else:
+    for tool, pkg, spec, branch in cases:
+        if (pkg, branch) not in branches:
+            problems.append(f"build-tool.sh {tool}: .packit.yaml has no copr_build job for {pkg} on {branch}")
+        if pkg not in packages or spec != f"fedora/{pkg}/{pkg}.spec":
+            problems.append(f"build-tool.sh {tool}: {spec} is not the spec of a package {pkg}")
+    for pkg in sorted({pkg for pkg, _ in branches} - {case[1] for case in cases}):
+        problems.append(f"{pkg}: scripts/build-tool.sh has no case for it -- it cannot be built by hand")
+    if sorted(usage[1].split("|")) != sorted(case[0] for case in cases):
+        problems.append("build-tool.sh: the usage line does not list exactly the tools of its cases")
 if problems:
     print("\n".join(problems), file=sys.stderr)
     sys.exit(1)
-print(f"ok   all {len(packages)} packages have a watcher, a COPR job and agreeing lane markers")
+print(f"ok   all {len(packages)} packages have a watcher, a COPR job, a build-tool.sh case and agreeing lane markers")
