@@ -11,7 +11,7 @@
 %global _build_id_links none
 
 Name:           redumper
-Version:        792
+Version:        793
 Release:        1%{?dist}
 Summary:        A low-level byte-perfect CD disc dumper
 
@@ -121,6 +121,9 @@ esac || {
 %{bash_completions_dir}/redumper
 
 %changelog
+* Mon Dec 28 2026 gmipf <gmipf64@gmail.com> - 793-1
+- Automated sync to upstream redumper release b793; Release reset to 1.
+
 * Sun Dec 27 2026 gmipf <gmipf64@gmail.com> - 792-1
 - Automated sync to upstream redumper release b792; Release reset to 1.
 
