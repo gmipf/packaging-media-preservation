@@ -101,15 +101,19 @@ jobs:
       # spec and script in it with Homebrew's rules (5501 findings, 2026-10-13).
       # The first `brew style` of a runner installs its gems from rubygems.org; on
       # 2026-12-28 the runner could not resolve that name for a moment (run
-      # 52215804659, macos-15-intel). A style run only reads, so it gets a second
-      # try; a real finding is still there then.
+      # 52215804659, macos-15-intel). A style run only reads, so it gets two more
+      # tries, after one minute and after five (the pauses of
+      # scripts/brew-audit-retry.sh, which says why); a real finding is still
+      # there then.
       - name: brew style
         run: |
           set -euo pipefail
           retry() {
-            "$@" && return 0
-            echo "::warning::$1 $2 failed, trying once more in 60s"
-            sleep 60
+            for pause in 60 300; do
+              "$@" && return 0
+              echo "::warning::$1 $2 failed, trying again in ${pause}s"
+              sleep "$pause"
+            done
             "$@"
           }
           names=() casks=()
@@ -359,8 +363,8 @@ jobs:
       # schedule-health.py. Red here only when the oldest release the cask
       # missed is 72 hours old or more (scripts/cask-lag.py says why that
       # long), so a watcher that skips it without saying so still shows. Once,
-      # on the cask_lag leg: it asks GitHub's releases, not this Mac. Tried
-      # twice, a minute apart, like the audits: the answer comes from GitHub's
+      # on the cask_lag leg: it asks GitHub's releases, not this Mac. Tried up
+      # to three times, like the audits: the answer comes from GitHub's
       # servers.
       - name: Casks against upstream
         if: matrix.cask_lag
@@ -373,14 +377,16 @@ jobs:
             brew info --cask --json=v2 "${casks[@]}" > "$RUNNER_TEMP/info.json" || return 1
             python3 scripts/cask-lag.py "$RUNNER_TEMP/info.json"
           }
-          if out=$(lag 2>&1); then
-            echo "$out"
-          else
+          for pause in 60 300; do
+            if out=$(lag 2>&1); then
+              echo "$out"
+              exit 0
+            fi
             echo "${out//::error::/error: }"
-            echo "::warning::the casks against upstream failed, trying once more in 60s"
-            sleep 60
-            lag
-          fi
+            echo "::warning::the casks against upstream failed, trying again in ${pause}s"
+            sleep "$pause"
+          done
+          lag
 
   # GitHub is often short of macOS arm64 runners, and cancels a job it finds
   # none for after 15 minutes: the run would end red and send a failure mail,

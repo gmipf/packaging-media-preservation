@@ -2,9 +2,11 @@
 """Tests for scripts/brew-audit-retry.sh and for how homebrew.yml uses it.
 
 Part 1 runs the script against a stub brew that answers with a given exit
-code per call: green at once, red once and then green, red twice. It checks
-the exit code, the number of calls, that the second call repeats the first
-one's arguments word for word, and the warning or error line.
+code per call: green at once, red once or twice and then green, red three
+times. It checks the exit code, the number of calls, that every call repeats
+the first one's arguments word for word, the warning or error line, and the
+pauses between the calls when nothing sets them (a stub sleep writes them
+down).
 
 Part 2 reads homebrew.yml: every `brew audit` there goes through the script,
 in the formula step and in the cask step.
@@ -52,7 +54,8 @@ def calls(log):
     return [c.strip("\n").split("\n") for c in log.read_text().split("--\n") if c.strip("\n")]
 
 
-def run(tmp, rcs, args):
+def run(tmp, rcs, args, delays="0 0"):
+    """delays=None leaves the script's own pauses, with a sleep that only logs."""
     stubs = tmp / "bin"
     stubs.mkdir(exist_ok=True)
     brew = stubs / "brew"
@@ -61,8 +64,14 @@ def run(tmp, rcs, args):
     log = tmp / "log"
     log.unlink(missing_ok=True)
     env = dict(os.environ)
-    env.update(PATH=f"{stubs}:{env['PATH']}", STUB_RCS=rcs, STUB_LOG=str(log),
-               BREW_AUDIT_RETRY_DELAY="0")
+    env.update(PATH=f"{stubs}:{env['PATH']}", STUB_RCS=rcs, STUB_LOG=str(log))
+    env.pop("BREW_AUDIT_RETRY_DELAYS", None)
+    if delays is None:
+        sleep = stubs / "sleep"
+        sleep.write_text('#!/bin/sh\necho "$1" >> "$STUB_LOG.sleep"\n')
+        sleep.chmod(0o755)
+    else:
+        env["BREW_AUDIT_RETRY_DELAYS"] = delays
     r = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True)
     return r, calls(log)
 
@@ -88,9 +97,20 @@ def part1():
         check("red, then green: no error", "::error::" not in r.stdout, r.stdout)
 
         r, c = run(t, "1 1 0", ARGS)
-        check("red twice: exit not 0", r.returncode != 0, f"exit {r.returncode}")
-        check("red twice: two calls, no third", len(c) == 2, f"{len(c)} calls")
-        check("red twice: error", "::error::brew audit" in r.stdout, r.stdout)
+        check("red twice, then green: exit 0", r.returncode == 0, f"exit {r.returncode}")
+        check("red twice, then green: three calls", c == [WANT, WANT, WANT], f"{c}")
+        check("red twice, then green: no error", "::error::" not in r.stdout, r.stdout)
+
+        r, c = run(t, "1 1 1 0", ARGS)
+        check("red three times: exit not 0", r.returncode != 0, f"exit {r.returncode}")
+        check("red three times: three calls, no fourth", len(c) == 3, f"{len(c)} calls")
+        check("red three times: error", "::error::brew audit" in r.stdout
+              and "failed 3 times" in r.stdout, r.stdout)
+
+        r, c = run(t, "1 1 1 0", ARGS, delays=None)
+        slept = (t / "log.sleep")
+        slept = slept.read_text().split() if slept.exists() else []
+        check("own pauses: a minute, then five", slept == ["60", "300"], f"{slept}")
 
 
 def part2():

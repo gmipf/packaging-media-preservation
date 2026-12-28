@@ -411,8 +411,9 @@ programs names the macOS they were built for, and `homebrew.yml` checks that
 against the programs themselves (redumper and Aaru: macOS 12, MPF: 14);
 DiscImageCreator and Greaseweazle are compiled on the Mac they are installed
 on. An audit that fails
-is run once more a minute later, because `--online` also asks upstream's
-servers, which time out now and then; one that fails twice stays red. The cask
+is run again a minute later and, if need be, once more five minutes after that,
+because `--online` also asks upstream's servers, and those or the runner's own
+network fail now and then; one that fails three times stays red. The cask
 audits leave out one question, whether upstream has a newer version than the
 cask: every watcher runs `homebrew.yml`, so a release of one app's upstream
 would turn whichever watcher ran next red, hours before that app's own watcher
