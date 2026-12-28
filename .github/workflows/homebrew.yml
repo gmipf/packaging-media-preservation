@@ -99,16 +99,26 @@ jobs:
       # Only the formulae and casks: the tap is the whole packaging repository, and
       # `brew style <tap>` would run rubocop, shellcheck and shfmt over every
       # spec and script in it with Homebrew's rules (5501 findings, 2026-10-13).
+      # The first `brew style` of a runner installs its gems from rubygems.org; on
+      # 2026-12-28 the runner could not resolve that name for a moment (run
+      # 52215804659, macos-15-intel). A style run only reads, so it gets a second
+      # try; a real finding is still there then.
       - name: brew style
         run: |
           set -euo pipefail
+          retry() {
+            "$@" && return 0
+            echo "::warning::$1 $2 failed, trying once more in 60s"
+            sleep 60
+            "$@"
+          }
           names=() casks=()
           for f in Formula/*.rb; do names+=("gmipf/media-preservation/$(basename "$f" .rb)"); done
           for f in Casks/*.rb; do casks+=("gmipf/media-preservation/$(basename "$f" .rb)"); done
           [ "${#names[@]}" -gt 0 ] || { echo "::error::no formula found -- the layout moved"; exit 1; }
           [ "${#casks[@]}" -gt 0 ] || { echo "::error::no cask found -- the layout moved"; exit 1; }
-          brew style --formula "${names[@]}"
-          brew style --cask "${casks[@]}"
+          retry brew style --formula "${names[@]}"
+          retry brew style --cask "${casks[@]}"
 
       # On Intel, Homebrew's bin is /usr/local/bin, where the runner image keeps
       # links to python.org's Pythons. python@3.15 then built but could not link
