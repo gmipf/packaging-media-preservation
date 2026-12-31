@@ -14,8 +14,9 @@ name: homebrew
 # macos-15-intel is GitHub's x86_64 image until August 2027 (changelog
 # 2025-09-19); after that the Intel half needs another label or goes.
 # Apple Silicon is macos-latest (macos-26). From 2026-12-23 to 2026-12-31 it was
-# macos-15: a macos-26 job got no runner from 2026-12-22 on, while a macos-15 job
-# started at once. If that happens again, macos-15 is the way out.
+# macos-15, which started at once while macos-26 jobs waited (2026-12-23). No
+# label is safe from the shortage: on 2026-12-29 a macos-15 job got no runner on
+# three attempts. runner-gate below deals with that.
 
 on:
   push:
