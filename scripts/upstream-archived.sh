@@ -36,9 +36,14 @@ fi
 kind=$1 project=$2 dir=$3
 marker=$dir/.upstream-archived.${project#*/}
 
+# Codeberg answers its API with 403 to a client that does not say who it is
+# ("use non-generic UA and include contact details", 2026-12-31, run
+# 52867244139), so the request names this repository.
+contact='packaging-media-preservation (+https://github.com/gmipf/packaging-media-preservation)'
+
 case $kind in
   github) fetch() { gh api "repos/$project"; } ;;
-  codeberg) fetch() { curl -fsSL --retry 4 "https://codeberg.org/api/v1/repos/$project"; } ;;
+  codeberg) fetch() { curl -fsSL --retry 4 -A "$contact" "https://codeberg.org/api/v1/repos/$project"; } ;;
   *) echo "::error::upstream-archived.sh: unknown kind '$kind' (github or codeberg)"; exit 1 ;;
 esac
 
