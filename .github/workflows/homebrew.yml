@@ -13,9 +13,9 @@ name: homebrew
 #
 # macos-15-intel is GitHub's x86_64 image until August 2027 (changelog
 # 2025-09-19); after that the Intel half needs another label or goes.
-# Apple Silicon is macos-15, not macos-latest: macos-latest means macos-26, which
-# got no runner from 2026-12-22 on, while a macos-15 job started at once
-# (measured 2026-12-23). Go back to macos-latest once a macos-26 job gets one.
+# Apple Silicon is macos-latest (macos-26). From 2026-12-23 to 2026-12-31 it was
+# macos-15: a macos-26 job got no runner from 2026-12-22 on, while a macos-15 job
+# started at once. If that happens again, macos-15 is the way out.
 
 on:
   push:
@@ -58,7 +58,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-latest
           # cask_lag: the one leg that also asks upstream about the casks. A
           # property of the leg, not its label repeated in an `if:`, so a new
           # label cannot switch the check off; Intel, which got a runner every
