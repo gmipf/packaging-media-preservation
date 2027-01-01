@@ -9,9 +9,9 @@
 class Discimagecreator < Formula
   desc "Low-level disc dumper plus EccEdc / DVDAuth / unscrambler helpers"
   homepage "https://github.com/saramibreak/DiscImageCreator"
-  url "https://github.com/saramibreak/DiscImageCreator/archive/5cb71fd301b7e0a5b422eebd478a307c7a6a9e5a.tar.gz"
-  version "20261231145633.5cb71fd3"
-  sha256 "efcc83fb84d839556a40e14a407df71db8dce3113a1c241a6e7261019bb55bab"
+  url "https://github.com/saramibreak/DiscImageCreator/archive/9aa0b25672f1ed0cd5f34c2dae91208470a26f55.tar.gz"
+  version "20270101145718.9aa0b256"
+  sha256 "8347719d539c1e81d80dbfe7db8a3da82d9952cf1e8d6251413c9cdff74a1e60"
   license all_of: ["Apache-2.0", "GPL-3.0-or-later", "GPL-2.0-or-later"]
 
   depends_on :macos
